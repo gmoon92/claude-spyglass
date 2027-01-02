@@ -15,6 +15,7 @@
  */
 
 import type { Database } from 'bun:sqlite';
+import { indexedBy } from './first-screen-indexes';
 
 /** API 응답 이상을 보는 창 — 화면 문구 "최근 1시간" 과 같다. */
 export const API_WINDOW_MS = 60 * 60 * 1000;
@@ -40,7 +41,7 @@ export function getCollectorDiagnosticCounts(db: Database, nowMs: number): Colle
   const headers = db.query(`
     SELECT COUNT(*)                                   AS responses,
            COALESCE(SUM(rate_limit_json <> '{}'), 0)  AS withHeaders
-      FROM proxy_requests INDEXED BY idx_proxy_requests_rate_limit
+      FROM proxy_requests ${indexedBy(db, 'idx_proxy_requests_limits', 'idx_proxy_requests_rate_limit')}
      WHERE rate_limit_json IS NOT NULL AND timestamp >= ? AND timestamp <= ?
   `).get(nowMs - LIMIT_HEADER_WINDOW_MS, nowMs) as { responses: number; withHeaders: number };
 

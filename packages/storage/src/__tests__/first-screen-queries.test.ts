@@ -1,8 +1,9 @@
-/** 첫 화면의 조회 — 적어 둔 색인만 타고, 5.8.1 이 더 만든 색인이 있든 없든 값이 같은가. 값은 모두 지어냈다. */
+/** 첫 화면의 조회 — 첫 화면의 색인이 하나도 없든, 한 표의 것만 섰든, 다 섰든 값이 같고, 적어 둔 색인만 타는가. 값은 모두 지어냈다. */
 import { afterEach, beforeEach, describe, expect, it, spyOn } from 'bun:test';
 import { Database } from 'bun:sqlite';
 import { runMigrations } from '../migrator';
 import { getCollectorDiagnosticCounts } from '../queries/collector-diagnostics';
+import { createIndex, FIRST_SCREEN_INDEXES } from '../queries/first-screen-indexes';
 import { countMyAsks } from '../queries/my-asks';
 import { getNow } from '../queries/now';
 import { getDayAlive } from '../queries/picture-alive';
@@ -14,17 +15,6 @@ const MIN = 60_000;
 const DAY = 24 * 60 * MIN;
 const NOW = new Date(2026, 8, 20, 15, 30).getTime();
 
-/** 5.8.1 이 켠 뒤에 만들던 색인. 이미 만든 DB 에는 모두 또는 일부가 남아 있다. */
-const OLD_INDEXES = [
-  "idx_proxy_requests_limits ON proxy_requests(timestamp, anthropic_org_id, response_time_ms, rate_limit_json) WHERE rate_limit_json IS NOT NULL",
-  "idx_requests_human_prompts ON requests(timestamp, session_id) WHERE type = 'prompt' AND prompt_origin = 'human'",
-  "idx_requests_prompts ON requests(session_id, timestamp, id, prompt_origin, turn_id) WHERE type = 'prompt'",
-  "idx_requests_tool_runs ON requests(session_id, tool_name, timestamp, agent_id, event_type, source, duration_ms, id) WHERE type = 'tool_call'",
-  "idx_requests_session_time_type ON requests(session_id, timestamp, type)",
-  "idx_events_tool_batch ON claude_events(session_id, agent_id, timestamp) WHERE event_type = 'PostToolBatch'",
-  "idx_events_main_stop ON claude_events(timestamp, session_id) WHERE event_type = 'Stop' AND agent_id IS NULL",
-  "idx_events_session_recent ON claude_events(session_id, timestamp, id, event_type, notification_type, agent_id)",
-];
 const MIDNIGHT = new Date(NOW).setHours(0, 0, 0, 0);
 let db: Database;
 let n = 0;
@@ -71,21 +61,30 @@ const screen = () => ({
   week: getLimitWeek(db, NOW),
   counts: getCollectorDiagnosticCounts(db, NOW),
 });
-const addOld = (from: number, to: number) => { for (const index of OLD_INDEXES.slice(from, to)) db.run(`CREATE INDEX ${index}`); };
+const TABLES = [...new Set(FIRST_SCREEN_INDEXES.map((index) => index.table))];
+const make = (ok: (table: string) => boolean) => { for (const index of FIRST_SCREEN_INDEXES) if (ok(index.table)) createIndex(db, index); };
 const done = (from: number) => getDayAlive(db, { from, now: NOW, project: null, running: [] }).done;
 
 describe('첫 화면의 조회', () => {
-  it('5.8.1 의 색인이 하나도 없을 때, 일부만 있을 때, 다 있을 때 값이 같다', () => {
+  it('색인이 하나도 없을 때, 하나씩 늘 때, 다 섰을 때 값이 같다', () => {
     const before = screen();
     expect(before.picture.alive!.done.length).toBeGreaterThan(0);
     expect(before.picture.alive!.stuck.length).toBeGreaterThan(0);
-    for (let i = 0; i < OLD_INDEXES.length; i++) {
-      addOld(i, i + 1);
+    for (const index of FIRST_SCREEN_INDEXES) {
+      createIndex(db, index);
       expect(screen()).toEqual(before);
     }
   });
 
-  it('표를 통째로 읽지 않고, 통계나 다른 색인이 있어도 같은 색인을 탄다', () => {
+  it.each(TABLES)('%s 의 색인만 섰을 때 값이 같다', (table) => {
+    const before = screen();
+    make((t) => t === table);
+    expect(screen()).toEqual(before);
+  });
+
+  const CASES: Array<[string, (table: string) => boolean]> = [['하나도 없을 때', () => false], ['requests 의 것만 섰을 때', (t) => t === 'requests'], ['다 섰을 때', () => true]];
+  it.each(CASES)('표를 통째로 읽지 않고, 통계가 있어도 같은 색인을 탄다: %s', (_name, ok) => {
+    make(ok);
     const asked = new Set<string>();
     const real = db.query.bind(db);
     const spy = spyOn(db, 'query').mockImplementation(((sql: string) => { asked.add(sql); return real(sql); }) as typeof db.query);
@@ -95,10 +94,15 @@ describe('첫 화면의 조회', () => {
       .map((sql) => (real(`EXPLAIN QUERY PLAN ${sql}`).all() as Array<{ detail: string }>).map((row) => row.detail).join('\n'));
     const before = plans();
     expect(before.filter((plan) => /SCAN (?:\w+\.)?(?:requests|proxy_requests|claude_events|[repc])\b(?! USING)/.test(plan))).toEqual([]);
-    addOld(0, OLD_INDEXES.length);
+    const used = FIRST_SCREEN_INDEXES.filter((index) => before.some((plan) => new RegExp(`INDEX ${index.name}\\b`).test(plan))).map((index) => index.name);
+    expect(used).toEqual(FIRST_SCREEN_INDEXES.filter((index) => ok(index.table)).map((index) => index.name));
     db.run('ANALYZE');
     expect(plans()).toEqual(before);
   });
+});
+
+describe.each([['색인이 없을 때', false], ['색인이 다 섰을 때', true]] as const)('세는 규칙: %s', (_name, built) => {
+  beforeEach(() => make(() => built));
 
   it('내 부탁은 맡긴 대화의 것과 저절로 들어온 말을 빼고 센다', () => {
     ask('a', NOW - MIN, { prompt_origin: 'task_notification' });

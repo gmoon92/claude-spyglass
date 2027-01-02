@@ -9,7 +9,7 @@
  */
 import type { Database } from 'bun:sqlite';
 import { readCleanupFailures } from '../runtime/cleanup-failures';
-import { getCollectionSignals, getCollectorDiagnosticCounts, getSessionStats, getUsageLimits } from '@spyglass/storage';
+import { getCollectionSignals, getCollectorDiagnosticCounts, getFirstScreenIndexState, getSessionStats, getUsageLimits } from '@spyglass/storage';
 
 function read<T>(run: () => T): T | null {
   try {
@@ -25,6 +25,7 @@ export function readStatusDbFacts(db: Database, now: number) {
     diagnostics: read(() => getCollectorDiagnosticCounts(db, now)),
     limits: read(() => getUsageLimits(db, now)),
     cleanupFailures: read(() => readCleanupFailures(db)),
+    firstScreenIndexes: read(() => getFirstScreenIndexState(db)),
     /** 로컬 자정 이후 활동한 세션 수. */
     todaySessions: read(() => getSessionStats(db, now, new Date(now).setHours(0, 0, 0, 0)).total_sessions),
   };
@@ -32,4 +33,4 @@ export function readStatusDbFacts(db: Database, now: number) {
 
 export type StatusDbFacts = ReturnType<typeof readStatusDbFacts>;
 /** DB 를 읽지 못했을 때 — 판정은 "모름" 쪽으로 간다. */
-export const NO_DB_FACTS: StatusDbFacts = { signals: null, diagnostics: null, limits: null, cleanupFailures: null, todaySessions: null };
+export const NO_DB_FACTS: StatusDbFacts = { signals: null, diagnostics: null, limits: null, cleanupFailures: null, firstScreenIndexes: null, todaySessions: null };

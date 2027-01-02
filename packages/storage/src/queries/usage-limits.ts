@@ -28,6 +28,7 @@
 
 import type { Database } from 'bun:sqlite';
 import type { LimitWeek, LimitWeekPoint } from '@spyglass/types';
+import { indexedBy } from './first-screen-indexes';
 
 export interface UsageLimitWindow {
   /** 창 사용률(0~100). */
@@ -69,12 +70,12 @@ export interface UsageLimits {
  * 끝난 시각 정렬은 색인을 못 타므로 후보만 읽어 JS 에서 고른다. 동시에 도는 요청이 이보다 많을 일은 없다.
  */
 const LATEST_CANDIDATES = 20;
-const SQL_LATEST_CANDIDATES = `
-  SELECT timestamp, response_time_ms, anthropic_org_id, rate_limit_json FROM proxy_requests INDEXED BY idx_proxy_requests_rate_limit
+const latestCandidates = (db: Database): CandidateRow[] => db.query(`
+  SELECT timestamp, response_time_ms, anthropic_org_id, rate_limit_json FROM proxy_requests ${indexedBy(db, 'idx_proxy_requests_limits', 'idx_proxy_requests_rate_limit')}
   WHERE rate_limit_json IS NOT NULL
   ORDER BY timestamp DESC
   LIMIT ${LATEST_CANDIDATES}
-`;
+`).all() as CandidateRow[];
 
 /** 웹 상단 칸이 "○분 전" 을 붙이는 기준(quota-view.ts STALE_MS)과 같은 값. */
 export const USAGE_STALE_MS = 15 * 60_000;
@@ -84,7 +85,7 @@ const EMPTY: Omit<UsageLimits, 'state' | 'observed_at' | 'stale'> = {
 };
 
 export function getUsageLimits(db: Database, nowMs: number): UsageLimits {
-  const row = latestByEnd(db.query(SQL_LATEST_CANDIDATES).all() as CandidateRow[]);
+  const row = latestByEnd(latestCandidates(db));
   if (!row) return { state: 'unknown', observed_at: null, stale: false, ...EMPTY };
   const stale = nowMs - row.endedAt > USAGE_STALE_MS;
 
@@ -120,7 +121,7 @@ const HOUR_MS = 3_600_000;
 /** 7일 창이 차 온 길과 같은 계정의 바로 앞 창(T25). 마지막 관측의 계정과 창을 지금 것으로 본다. */
 export function getLimitWeek(db: Database, nowMs: number): LimitWeek {
   const none: LimitWeek = { since: null, resets_at: null, points: [], last: null };
-  const last = latestByEnd(db.query(SQL_LATEST_CANDIDATES).all() as CandidateRow[]);
+  const last = latestByEnd(latestCandidates(db));
   const resetsAt = last && weekResetOf(last.rate_limit_json);
   if (!last || !resetsAt) return none;
   const org = last.anthropic_org_id;
@@ -140,7 +141,7 @@ function weekResetOf(json: string): number | null {
 
 /** 한 주 넘게 떨어진 것은 바로 앞이 아니다. 창이 바뀌는 사이에 보낸 요청은 새 창의 값을 받아 오므로 건너뛴다. */
 function weekBefore(db: Database, org: string | null, since: number): LimitWeek['last'] {
-  const rows = db.query(`SELECT rate_limit_json AS json FROM proxy_requests INDEXED BY idx_proxy_requests_rate_limit
+  const rows = db.query(`SELECT rate_limit_json AS json FROM proxy_requests ${indexedBy(db, 'idx_proxy_requests_limits', 'idx_proxy_requests_rate_limit')}
     WHERE rate_limit_json IS NOT NULL AND anthropic_org_id IS ? AND timestamp < ? AND timestamp >= ? ORDER BY timestamp DESC LIMIT ${LATEST_CANDIDATES}`)
     .all(org, since, since - WEEK_MS) as { json: string }[];
   const resetsAt = rows.map((r) => weekResetOf(r.json)).find((at) => at !== null && at < since + WEEK_MS - HOUR_MS);
@@ -157,7 +158,7 @@ const PER_HOUR = 5;
  * 창 안에서 사용률은 줄지 않는다. 그래서 그 시간의 모든 기록을 풀지 않고 마지막 몇 개만 보고, 앞의 값보다 낮으면 앞의 값으로 둔다.
  */
 function weekPoints(db: Database, org: string | null, resetsAt: number, to: number): LimitWeekPoint[] {
-  const lastOf = db.query(`SELECT timestamp AS at, rate_limit_json AS json FROM proxy_requests INDEXED BY idx_proxy_requests_rate_limit
+  const lastOf = db.query(`SELECT timestamp AS at, rate_limit_json AS json FROM proxy_requests ${indexedBy(db, 'idx_proxy_requests_limits', 'idx_proxy_requests_rate_limit')}
     WHERE rate_limit_json IS NOT NULL AND timestamp >= ? AND timestamp < ? AND anthropic_org_id IS ? ORDER BY timestamp DESC LIMIT ${PER_HOUR}`);
   const points: LimitWeekPoint[] = [];
   const since = resetsAt - WEEK_MS;
@@ -182,7 +183,7 @@ interface Observation { account: string | null; endedAt: number; headers: Record
 
 /** 최근 30분의 한도 헤더 — 응답이 끝난 순. */
 function readPace(db: Database, nowMs: number): Observation[] {
-  const rows = db.query(`SELECT timestamp, response_time_ms, anthropic_org_id, rate_limit_json FROM proxy_requests INDEXED BY idx_proxy_requests_rate_limit
+  const rows = db.query(`SELECT timestamp, response_time_ms, anthropic_org_id, rate_limit_json FROM proxy_requests ${indexedBy(db, 'idx_proxy_requests_limits', 'idx_proxy_requests_rate_limit')}
     WHERE rate_limit_json IS NOT NULL AND timestamp >= ? AND timestamp <= ?`).all(nowMs - PACE_WINDOW_MS, nowMs) as CandidateRow[];
   return rows.flatMap((r) => {
     try {

@@ -7,6 +7,7 @@
  */
 import type { Database } from 'bun:sqlite';
 import { localDay } from './find';
+import { hasIndex } from './first-screen-indexes';
 import { projectNameIn } from './project-alias';
 import { scopeSql, type ProjectScope } from './project-scope';
 import { myTalksBetween } from './session-state';
@@ -22,12 +23,15 @@ export function countMyAsks(db: Database, from: number, now: number, project: Pr
   `).get(localDay(from), last, ...name.params) as { asks: number; unknown: number };
   if (ended.unknown > 0) return null;
   const scope = project ? scopeSql(project, 'r.session_id') : null;
+  // 시각으로 바로 찾는 색인이 아직 없으면, 내 대화를 먼저 골라 그 대화의 부탁만 읽는다.
+  const ready = hasIndex(db, 'idx_requests_human_prompts');
   const open = last === null ? from : Math.min(nextDay(last), today);
   const { n } = db.query(`
-    SELECT COUNT(*) AS n FROM requests r INDEXED BY idx_requests_session_type_ts_asc
-     WHERE r.session_id IN (SELECT value FROM json_each(?)) AND r.type = 'prompt' AND r.timestamp >= ? AND r.timestamp <= ?
-       AND r.prompt_origin = 'human' ${scope ? `AND ${scope.sql}` : ''}
-  `).get(JSON.stringify(myTalksBetween(db, open, now)), open, now, ...(scope?.params ?? [])) as { n: number };
+    SELECT COUNT(*) AS n FROM requests r ${ready ? 'INDEXED BY idx_requests_human_prompts' : 'INDEXED BY idx_requests_session_type_ts_asc'}
+     WHERE r.type = 'prompt' AND r.prompt_origin = 'human' AND r.timestamp >= ? AND r.timestamp <= ?
+       AND ${ready ? "NOT EXISTS (SELECT 1 FROM sessions s WHERE s.id = r.session_id AND s.hub_role = 'worker')" : 'r.session_id IN (SELECT value FROM json_each(?))'}
+       ${scope ? `AND ${scope.sql}` : ''}
+  `).get(open, now, ...(ready ? [] : [JSON.stringify(myTalksBetween(db, open, now))]), ...(scope?.params ?? [])) as { n: number };
   return ended.asks + n;
 }
 

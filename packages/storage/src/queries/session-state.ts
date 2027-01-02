@@ -15,6 +15,7 @@
 import type { Database } from 'bun:sqlite';
 import { projectAliasNumbers } from './alias-numbers';
 import { getEventsByTypesInRange, parsePayload, type ClaudeEvent } from './event';
+import { hasIndex, indexedBy } from './first-screen-indexes';
 import { canonicalProjectNameExpr } from './project-alias';
 import { LIVE_STALE_THRESHOLD_MS } from './session';
 
@@ -75,14 +76,14 @@ const ASKED_CALL_MS = 60_000;
 /** 그때 뒤로 그 에이전트가 다른 일로 넘어갔는가. 나란히 부른 다른 호출이 시작하거나 실패한 것은 넘어간 것이 아니다. */
 export function movedOnReader(db: Database): (call: { sessionId: string; agent: string; at: number; now: number }) => boolean {
   const query = db.query(`
-    SELECT 1 FROM claude_events INDEXED BY idx_events_session_time
+    SELECT 1 FROM claude_events ${indexedBy(db, 'idx_events_session_recent', 'idx_events_session_time')}
      WHERE session_id = ?1 AND timestamp > ?3 AND timestamp <= ?4 AND (
        (event_type = 'SessionEnd' AND ?2 <> '')
        OR (COALESCE(agent_id, '') = ?2 AND event_type NOT IN ('PermissionRequest', 'PostToolUseFailure')
            AND ${WORK_SQL(NOT_WORK.filter((t) => t !== 'SubagentStop'))})
      )
     UNION ALL
-    SELECT 1 FROM requests INDEXED BY idx_requests_session_timestamp
+    SELECT 1 FROM requests ${indexedBy(db, 'idx_requests_session_time_type', 'idx_requests_session_timestamp')}
      WHERE session_id = ?1 AND timestamp > ?3 AND timestamp <= ?4 AND source IS NOT 'subagent-transcript' AND (
        (type = 'tool_call' AND COALESCE(agent_id, '') = ?2 AND timestamp > ?3 + ${SIDE_BY_SIDE_MS})
        OR (type = 'prompt' AND (?2 = '' OR prompt_origin = 'human'))
@@ -128,7 +129,7 @@ function pendingAsks(db: Database, { now, activeSince, sessionIds }: { now: numb
   `).all(activeSince, now) as Array<{ id: string; agent: string; at: number }>;
   const movedOn = movedOnReader(db);
   const calls = db.query(`
-    SELECT id, tool_use_id AS useId, tool_detail AS detail, event_type IS NOT 'pre_tool' AS done FROM requests INDEXED BY idx_requests_session_type_ts_asc
+    SELECT id, tool_use_id AS useId, tool_detail AS detail, event_type IS NOT 'pre_tool' AS done FROM requests ${indexedBy(db, 'idx_requests_tool_runs', 'idx_requests_session_type_ts_asc')}
      WHERE session_id = ? AND type = 'tool_call' AND COALESCE(agent_id, '') = ? AND tool_name = ? AND timestamp BETWEEN ? AND ?
      ORDER BY timestamp DESC LIMIT 20
   `);
@@ -169,19 +170,21 @@ export function listSessionStates(
   const seen = db.query(`
     SELECT * FROM (
       SELECT s.id, ${canonicalProjectNameExpr(db, 's.project_name')} AS project, s.hub_role AS hubRole, s.ended_at AS endedAt,
-             MAX(COALESCE((SELECT MAX(timestamp) FROM claude_events INDEXED BY idx_events_session_time WHERE session_id = s.id AND timestamp <= ?1), 0),
-                 COALESCE((SELECT MAX(timestamp) FROM requests INDEXED BY idx_requests_session_timestamp WHERE session_id = s.id AND timestamp <= ?1), 0)) AS seenAt
+             MAX(COALESCE((SELECT MAX(timestamp) FROM claude_events ${indexedBy(db, 'idx_events_session_recent', 'idx_events_session_time')} WHERE session_id = s.id AND timestamp <= ?1), 0),
+                 COALESCE((SELECT MAX(timestamp) FROM requests ${indexedBy(db, 'idx_requests_session_time_type', 'idx_requests_session_timestamp')} WHERE session_id = s.id AND timestamp <= ?1), 0)) AS seenAt
         FROM sessions s ${sessionIds ? 'WHERE s.id IN (SELECT value FROM json_each(?3))' : ''}
     ) WHERE seenAt > 0 AND seenAt >= ?2
   `).all(now, askedSince, ...(sessionIds ? [JSON.stringify(sessionIds)] : [])) as Array<{ id: string; project: string; hubRole: string | null; endedAt: number | null; seenAt: number }>;
   const events = db.query(`
-    SELECT event_type, ${NOTE_SQL} AS notification_type, timestamp FROM claude_events INDEXED BY idx_events_session_time
+    SELECT event_type, ${NOTE_SQL} AS notification_type, timestamp FROM claude_events ${indexedBy(db, 'idx_events_session_recent', 'idx_events_session_time')}
      WHERE session_id = ? AND timestamp <= ? AND ${WORK_SQL(NOT_WORK)}
      ORDER BY timestamp DESC, id DESC LIMIT ${LOOK_BACK}
   `);
   // 답(response)은 뺀다 — 답을 마친 것은 Stop 이 말한다.
   const lastOf = (type: string): string => `SELECT MAX(timestamp) AS at FROM requests INDEXED BY idx_requests_session_type_ts_asc WHERE session_id = ?1 AND type = '${type}' AND timestamp <= ?2`;
-  const lastRequest = db.query(`SELECT COALESCE(MAX(at), 0) AS at FROM (${lastOf('prompt')} UNION ALL ${lastOf('tool_call')})`);
+  const lastRequest = db.query(hasIndex(db, 'idx_requests_session_time_type')
+    ? "SELECT COALESCE(MAX(timestamp), 0) AS at FROM (SELECT timestamp FROM requests INDEXED BY idx_requests_session_time_type WHERE session_id = ?1 AND timestamp <= ?2 AND type IN ('prompt', 'tool_call') ORDER BY timestamp DESC LIMIT 1)"
+    : `SELECT COALESCE(MAX(at), 0) AS at FROM (${lastOf('prompt')} UNION ALL ${lastOf('tool_call')})`);
 
   const asked = pendingAsks(db, { now, activeSince: askedSince, sessionIds: new Set(seen.map((s) => s.id)) });
   const sessions = seen.filter((s) => s.seenAt >= activeSince || asked.has(s.id));
