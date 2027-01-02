@@ -12,6 +12,7 @@ import type { LimitWeek, WeekLimitSource } from '@spyglass/types';
 import { weekLimitOf } from '../../../../types/src/picture';
 import { dayPath } from '../../app/today-route';
 import { useBeforePaint } from '../../hooks/use-before-paint';
+import { FIVE_HOURS_MS, gonePercent } from '../../lib/limit-time';
 import { useLate } from '../../lib/use-late';
 import { useLiveRead } from '../../lib/use-live-read';
 import { clockName, dayName, weekdayShort } from '../picture/words';
@@ -73,27 +74,28 @@ export function LimitPanel(): ReactElement {
         </div>
       ) : null}
       {week && week.used_percentage !== null && week.resets_at !== null ? (
-        <Line name={t('ui:panels.limit-seven')} used={week.used_percentage} gone={week.elapsed_percentage ?? undefined} foot={foot(week.used_percentage, weekReset(week.resets_at))} />
+        <Line name={t('ui:panels.limit-seven')} used={week.used_percentage} mark={week.elapsed_percentage ?? undefined} gone foot={foot(week.used_percentage, weekReset(week.resets_at))} />
       ) : null}
       {week?.used_percentage === null && week.refilled_at !== null ? (
         <p className="limit-again">{t('ui:panels.limit-seven')}: {t('ui:panels.limit-again', { when: weekReset(week.refilled_at) })}</p>
       ) : null}
-      {five ? <Line name={t('ui:panels.limit-five')} used={five.used_percentage} foot={foot(five.used_percentage, clockName(five.resets_at))} /> : null}
+      {five ? <Line name={t('ui:panels.limit-five')} used={five.used_percentage} mark={gonePercent(five.resets_at, FIVE_HOURS_MS, now)} foot={foot(five.used_percentage, clockName(five.resets_at))} /> : null}
     </>
   );
 }
 
 const round = (percent: number): number => Math.round(percent);
 
-function Line({ name, used, gone, foot }: { name: string; used: number; gone?: number; foot: string }): ReactElement {
+/** @param mark 지난 만큼의 눈금(%). gone 이면 글로도 적는다. */
+function Line({ name, used, mark, gone, foot }: { name: string; used: number; mark?: number; gone?: boolean; foot: string }): ReactElement {
   const { t } = useTranslation();
   return (
     <div className="limit-line">
       <div className="panel-pair">
-        <span>{name}{gone === undefined ? null : <small>{t('ui:panels.limit-gone', { percent: round(gone) })}</small>}</span>
+        <span>{name}{gone && mark !== undefined ? <small>{t('ui:panels.limit-gone', { percent: round(mark) })}</small> : null}</span>
         <b>{round(used)}%</b>
       </div>
-      <Meter used={used} mark={gone} />
+      <Meter used={used} mark={mark} />
       <small>{foot}</small>
     </div>
   );

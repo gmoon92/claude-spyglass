@@ -6,6 +6,7 @@
 import { useEffect, useMemo } from 'react';
 import type { DayPicture, NowResponse } from '@spyglass/types';
 import { useSessionsContext } from '../features/browse/use-sessions-context';
+import { FIVE_HOURS_MS, gonePercent } from '../lib/limit-time';
 import { findStatusItem, parseStatus, type StatusPayload } from '../lib/status-api';
 import { parseUsageToday, type UsageToday } from '../lib/usage-insights-api';
 import { useLiveRead } from '../lib/use-live-read';
@@ -95,8 +96,8 @@ export interface Limit {
 export function limitsOf(status: StatusPayload | null, now: number): Limit[] {
   const detail = findStatusItem(status, 'limits')?.detail;
   const atLeast = detail?.observed_at != null && now - detail.observed_at > STALE_MS;
-  return ([['week', detail?.seven_day, 7 * 24 * HOUR_MS], ['five', detail?.five_hour, 5 * HOUR_MS]] as const).flatMap(([name, limit, length]) =>
+  return ([['week', detail?.seven_day, 7 * 24 * HOUR_MS], ['five', detail?.five_hour, FIVE_HOURS_MS]] as const).flatMap(([name, limit, length]) =>
     !limit || limit.resets_at <= now ? [] : [{
-      name, used: Math.round(limit.used_percentage), elapsed: Math.min(100, Math.max(0, (1 - (limit.resets_at - now) / length) * 100)), resetsAt: limit.resets_at, atLeast,
+      name, used: Math.round(limit.used_percentage), elapsed: gonePercent(limit.resets_at, length, now), resetsAt: limit.resets_at, atLeast,
     }]);
 }

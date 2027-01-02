@@ -47,6 +47,7 @@ import {
   getSessionSubagentRuns,
   getSessionToolStats,
   listFlowTurnInfo,
+  listFailedTurns,
   listToolTurns,
   getTurnsBySession,
   listSessionTurns,
@@ -59,6 +60,9 @@ import {
   type TurnItem,
   type TurnRef,
   getModelMaxTokens,
+  readFailureCounts,
+  talkToolKey,
+  type ToolTurnRef,
 } from '@spyglass/storage';
 import { normalizeRequests, normalizeTurns, type NormalizedTurn } from '../domain/request-normalizer';
 import { enrichWithAnomalies, summarizeSessionAnomalies } from '../domain/anomaly-enricher';
@@ -68,7 +72,7 @@ import { pickFirstHumanPrompt } from '../domain/session-title';
 import { turnOrigin, turnOriginMap } from '../domain/turn-origin';
 import { hideBody } from '../domain/hide-body';
 import { changedTurns } from '../domain/turn-versions';
-import { keepNewReminderBlocks, type ToolTurn } from '@spyglass/types';
+import { keepNewReminderBlocks, type ToolErrorCounts, type ToolErrors, type ToolTurn } from '@spyglass/types';
 
 const TOOL_TURNS = 50;
 const TOOL_TURNS_WINDOW_MS = 30 * 24 * 60 * 60_000;
@@ -556,11 +560,21 @@ const helperFallthrough: RouteHandler = (_req, db, url, path, method) => {
     const tool = url.searchParams.get('tool');
     if (!tool) return jsonResponse({ success: false, error: 'tool is required' }, 400);
     const turns = listToolTurns(db, { tool, failed: url.searchParams.get('failed') === '1', fromTs: Date.now() - TOOL_TURNS_WINDOW_MS, limit: TOOL_TURNS });
-    const info = listFlowTurnInfo(db, turns.filter((r): r is typeof r & { turn_id: string } => r.turn_id !== null));
-    const data = turns.map((r): ToolTurn => {
-      const i = info.get(`${r.session_id}\u0000${r.turn_id}`);
-      return { sessionId: r.session_id, turnId: r.turn_id, at: r.at, text: i?.excerpt ?? null, project: i?.project ?? null };
-    });
+    return jsonResponse({ success: true, data: withAsks(db, turns) });
+  }
+
+  // GET /api/tool-stats/error-counts — 도구(TalkTool.key)마다 최근 30일에 실패한 횟수. 시간마다 세어 둔 수를 읽는다. 실패가 없는 도구는 없다.
+  if (path === '/api/tool-stats/error-counts' && method === 'GET') {
+    const counts = readFailureCounts(db, { fromTs: Date.now() - TOOL_TURNS_WINDOW_MS, sourceOnly: true }, talkToolKey);
+    return jsonResponse({ success: true, data: Object.fromEntries(counts) satisfies ToolErrorCounts });
+  }
+
+  // GET /api/tool-stats/errors?tool= — 「대화」에서 누른 도구가 최근 30일에 실패한 횟수와 그 요청들. tool 은 TalkTool.key 다.
+  if (path === '/api/tool-stats/errors' && method === 'GET') {
+    const key = url.searchParams.get('tool');
+    if (!key) return jsonResponse({ success: false, error: 'tool is required' }, 400);
+    const { count, turns } = listFailedTurns(db, { fits: (f) => talkToolKey(f.tool_name) === key, fromTs: Date.now() - TOOL_TURNS_WINDOW_MS, limit: TOOL_TURNS });
+    const data: ToolErrors = { count, turns: withAsks(db, turns) };
     return jsonResponse({ success: true, data });
   }
 
@@ -572,6 +586,15 @@ const helperFallthrough: RouteHandler = (_req, db, url, path, method) => {
 
   return null;
 };
+
+/** 요청마다 내가 친 말의 앞부분과 프로젝트를 붙인다. */
+function withAsks(db: Database, turns: readonly ToolTurnRef[]): ToolTurn[] {
+  const info = listFlowTurnInfo(db, turns.filter((r): r is ToolTurnRef & { turn_id: string } => r.turn_id !== null));
+  return turns.map((r): ToolTurn => {
+    const i = info.get(`${r.session_id}\u0000${r.turn_id}`);
+    return { sessionId: r.session_id, turnId: r.turn_id, at: r.at, text: i?.excerpt ?? null, project: i?.project ?? null, ...(r.times && { times: r.times }) };
+  });
+}
 
 /**
  * 도구 통계 응답 — /api/tool-stats 와 /api/projects/:name/tool-stats 공용.

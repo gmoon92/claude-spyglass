@@ -1360,6 +1360,7 @@
   "panels.tool-group.linked": "已连接的工具",
   "panels.tool-group.run": "命令",
   "panels.tool-group.search": "搜索",
+  "panels.tool-month-failed": "最近 30天有 {{n}}次失败",
   "panels.tool-no-match": "没有匹配的工具",
   "panels.tool-none": "还没有使用工具",
   "panels.tool-one": "只有1个请求的对话无需筛选",
