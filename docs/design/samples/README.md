@@ -28,6 +28,7 @@
 | 바탕과 면을 고르는 차례 | [surfaces.md](surfaces.md) |
 | 하지 않는 것의 본보기 | [dont.md](dont.md) |
 | 값 이름으로 찾기 | [names.md](names.md) |
+| 테마마다 다른 값의 이름 | [names-theme.md](names-theme.md) |
 
 ## 읽은 값 파일
 

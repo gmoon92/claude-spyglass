@@ -13,6 +13,7 @@ import { isTellingLine } from '../../../../types/src/code-history';
 import { FIND_PATH, SESSIONS_PATH, sessionPath } from '../../app/browse-route';
 import { underFile, useBack, useLeave, useStay } from '../../app/window/use-return';
 import { chooseProject, useFrameStore } from '../../components/frame/frame-store';
+import { OnePiece, useTurn } from '../../components/one-piece';
 import { useTopToday } from '../../components/frame/use-day';
 import { Icon } from '../../components/kit/Icon';
 import { PaneSearch } from '../../components/pane/PaneSearch';
@@ -170,9 +171,10 @@ export function TalksScreen(): ReactElement {
   const id = file !== null ? under && (talkIdOf(under) ?? came.current) : finding ? row?.sessionId ?? null : openId ?? first.current;
   if (file === null) came.current = id;
   // 패널은 오른쪽에 보이는 대화를 따른다.
-  useEffect(() => useFrameStore.setState({ talk: id }), [id]);
-  // 도구로 거른 것은 그 대화의 것이다. 다른 대화로 가면 푼다.
-  useEffect(() => { if (id !== null && useSiftStore.getState().talkId !== id) dropSift(); }, [id]);
+  useBeforePaint(() => useFrameStore.setState({ talk: id }), [id]);
+  // 도구로 거른 것은 그 대화의 것이다. 다른 대화가 선 뒤에 푼다. 누른 때에 풀면 아직 보이는 앞 대화의 목록이 사라진다.
+  const stood = useTurn((s) => s.shown);
+  useEffect(() => { if (id !== null && stood === id && useSiftStore.getState().talkId !== id) dropSift(); }, [id, stood]);
   const folded = FOLDS.flatMap((f) => (unfolded.includes(f) ? feeds[f].rows ?? [] : []));
   const known = [...listed, ...folded].find((r) => r.sessionId === id) ?? null;
   const alone = useTalk(known || file !== null ? null : id, talks.again);
@@ -313,7 +315,7 @@ export function TalksScreen(): ReactElement {
         </div>
       </div>
       {change ? <section className="talks-body"><CodeChangeView key={`${change.id} ${q}`} hit={change} line={q} /></section> : id === null ? <section className="talks-body" /> : (
-        <TalkBody key={id} id={id} talk={talk} name={name} absent={alone.absent} topToday={topToday} turn={turn} cell={cell} asks={asks} words={finding && !cell ? q.split(/\s+/) : NO_WORDS} back={back} onTurn={openTurn} onAsks={() => (finding ? leave : keep)(historyPath(id))} />
+        <OnePiece of={id}><TalkBody id={id} talk={talk} name={name} absent={alone.absent} topToday={topToday} turn={turn} cell={cell} asks={asks} words={finding && !cell ? q.split(/\s+/) : NO_WORDS} back={back} onTurn={openTurn} onAsks={() => (finding ? leave : keep)(historyPath(id))} /></OnePiece>
       )}
     </div>
   );

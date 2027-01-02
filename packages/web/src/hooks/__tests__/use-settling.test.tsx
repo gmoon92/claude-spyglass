@@ -104,11 +104,18 @@ it('빠지는 것은 이름표를 떼어도 보이던 바탕 그대로 옅어진
   sheet.remove();
   expect([ghosts()[0].style.backgroundColor, ghosts()[0].style.boxShadow]).toEqual(['rgb(9, 8, 7)', '0 0 1px red']);
 });
-it('빠진 줄의 자리에 새로 서는 줄은 목록의 바탕을 입어 두 글이 포개지지 않는다. 빈 자리에 서는 줄은 입지 않는다', async () => {
+it('빠진 줄의 바로 그 자리에 서는 줄은 반쯤 짙은 데서 나타나고 빠진 줄은 바로 없어진다. 빈 자리에 서는 줄은 옅은 데서 나타난다', async () => {
   await show(<Rows by="1" rows={['a', 'b']} />);
   const now = await since(() => show(<Rows by="2" rows={['x', 'b', 'y']} />));
-  const worn = now.filter((m) => m.frames[0].opacity === 0).map((m) => [m.name, m.frames[0].backgroundColor, m.frames.at(-1)!.backgroundColor]);
-  expect(worn).toEqual([['x', 'rgb(1, 2, 3)', 'rgb(1, 2, 3)'], ['y', undefined, undefined]]);
+  expect(now.map((m) => [m.name, m.frames[0].opacity, m.frames.at(-1)!.opacity])).toEqual([['x', .5, 1], ['y', 0, 1]]);
+  expect(ghosts()).toEqual([]);
+});
+it('빠지는 줄과 어긋나게 겹치는 새 줄은 목록의 바탕을 입어 두 글이 포개지지 않는다', async () => {
+  await show(<Rows by="1" rows={['a', 'b']} />);
+  drift = { x: 3 };
+  const now = await since(() => show(<Rows by="2" rows={['x', 'b']} />));
+  expect(wentOut(now)).toEqual(['a']);
+  expect(now.filter((m) => m.name === 'x').map((m) => [m.frames[0].opacity, m.frames[0].backgroundColor])).toEqual([[0, 'rgb(1, 2, 3)']]);
 });
 it('새 기록이 들어와 밀린 줄은 움직이지 않는다', async () => {
   await show(<Rows by="1" rows={['a', 'b']} />);
@@ -140,12 +147,12 @@ it('목록이 짧아져 굴린 자리가 당겨지면 화면에서 보이던 자
   box.mockImplementation(function (this: Element) { scrolled = document.querySelectorAll('[data-slides="r0"]').length ? 100 : 0; return before.call(this); });
   expect(slid(await since(() => show(<Rows by="2" rows={many.slice(10)} />)))).toEqual([]);
 });
-it('화면 밖에서 오는 줄은 미끄러지지 않고 옅게 나타난다', async () => {
+it('화면 밖에서 오는 줄은 미끄러지지 않고, 줄이 있던 자리에서 반쯤 짙은 데서 나타난다', async () => {
   const many = Array.from({ length: 20 }, (_, i) => `r${i}`);
   await show(<Rows by="1" rows={many} />);
   const now = await since(() => show(<Rows by="2" rows={[...many].reverse()} />));
   expect(slid(now)).toEqual([]);
-  expect(cameIn(now)).toHaveLength(10);
+  expect(now.map((m) => m.frames[0].opacity)).toEqual(Array(10).fill(.5));
 });
 it('「동작 줄이기」면 바로 바뀐다', async () => {
   calm = true;
@@ -180,14 +187,50 @@ function Fold({ open }: { open: boolean }): ReactElement {
   useFoldSlide(fold, open, '.scroll');
   return <div className="scroll"><p data-at="up">위</p><div><div ref={fold}><button type="button" data-at="head">누른 줄</button>{open && <div data-at="in">속</div>}</div><p data-at="next">다음</p></div><p data-at="last">끝</p></div>;
 }
-it('펴면 속은 옅게 나타나고 밑의 것만 미끄러진다. 접으면 펴던 것까지 멈추고 바로 바뀐다', async () => {
+const cutOf = (of: Move[]) => of.flatMap((m) => (m.frames[0].clipPath ? [[m.name, m.frames[0].clipPath, m.frames.at(-1)!.clipPath]] : []));
+it('펴면 속은 열린 만큼만 잘려 보이며 나타나고 밑의 것이 미끄러진다. 접으면 거꾸로다. 줄은 바탕을 입지 않는다', async () => {
   await show(<Fold open={false} />);
   const opened = await since(() => show(<Fold open />));
   expect(cameIn(opened)).toEqual(['속']);
+  expect(cutOf(opened)).toEqual([['속', 'inset(0 0 10px)', 'inset(0 0 0px)']]);
   expect(slid(opened)).toEqual([['다음', 'translate(0px, -10px)'], ['끝', 'translate(0px, -10px)']]);
-  expect(await since(() => show(<Fold open={false} />))).toEqual([]);
-  expect(opened.filter((m) => m.el.isConnected).map((m) => [m.name, m.cancelled])).toEqual([['다음', true], ['끝', true]]);
-  expect(ghosts()).toEqual([]);
+  const shut = await since(() => show(<Fold open={false} />));
+  expect(wentOut(shut)).toEqual(['속']);
+  expect(cutOf(shut)).toEqual([['속', 'inset(0 0 0px)', 'inset(0 0 10px)']]);
+  expect(slid(shut)).toEqual([['다음', 'translate(0px, 10px)'], ['끝', 'translate(0px, 10px)']]);
+  expect([...opened, ...shut].filter((m) => m.frames[0].backgroundColor)).toEqual([]);
+});
+it('펴는 도중에 접으면 그때 열린 높이에서 닫힌다', async () => {
+  await show(<Fold open={false} />);
+  await show(<Fold open />);
+  document.querySelector<HTMLElement>('[data-at=in]')!.style.clipPath = 'inset(0px 0px 4px)';
+  expect(cutOf(await since(() => show(<Fold open={false} />)))).toEqual([['속', 'inset(0 0 4px)', 'inset(0 0 10px)']]);
+});
+
+/** 패널의 높이는 20 이고, 속이 열려 있으면 10 만큼 더 높다. */
+function Card({ name, open }: { name: string; open: boolean }): ReactElement {
+  const fold = useRef<HTMLDivElement>(null);
+  useFoldSlide(fold, open, '.panels');
+  return <section data-panel={name} style={{ paddingBottom: '5px' }}><div ref={fold}><button type="button">줄</button>{open && <p data-at={name}>속</p>}</div></section>;
+}
+const cards = (up: boolean, down: boolean) => show(<div className="panels"><Card name="up" open={up} /><Card name="down" open={down} /></div>);
+const tallCards = () => vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function (this: Element) {
+  const at = boxOf(this);
+  return this.matches('section') ? new DOMRect(0, at.top, 50, this.querySelector('p:not([data-fading])') ? 30 : 20) : at;
+});
+it('접는 동안 패널의 테두리도 글과 함께 줄고, 늘린 만큼 바깥에서 빼서 아래를 밀지 않는다', async () => {
+  tallCards();
+  await cards(true, true);
+  const shrinks = (await since(() => cards(false, true))).filter((m) => m.frames[0].paddingBottom);
+  expect(shrinks.map((m) => [m.el.dataset.panel, ...m.frames.map((f) => [f.paddingBottom, f.marginBottom])])).toEqual([['up', ['15px', '-10px'], ['5px', '0px']]]);
+  const again = await since(() => cards(true, true));
+  expect([shrinks[0].cancelled, again.some((m) => m.frames[0].paddingBottom)], '다시 펴면 줄던 것을 멈춘다').toEqual([true, false]);
+});
+it('위를 접어 미끄러지는 패널을 잇달아 접어도 미끄러지던 것이 멈추지 않는다', async () => {
+  tallCards();
+  await cards(true, true);
+  const now = await since(async () => { await cards(false, true); await cards(false, false); });
+  expect(now.filter((m) => m.el.dataset.panel === 'down' && m.frames[0].transform)).toHaveLength(1);
 });
 
 function Side({ scene, on }: { scene: string; on: string[] }): ReactElement | null {

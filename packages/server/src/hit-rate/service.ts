@@ -18,7 +18,7 @@ import { homedir } from 'node:os';
 import { basename, dirname, join, resolve } from 'node:path';
 import { Glob } from 'bun';
 import type { Database } from 'bun:sqlite';
-import { logVerbose, listCallBatches, listCompactionTimes, listEarlierCalls, listFlowCalls, listForkedSpans, listHitRateEvents, listLoadedRulePaths, listManualOnlyDocNames, listMatchDocs, listMetaDocNames, listReloadedSkills, listRuleRoots, loadBashCommands, type BatchedCall, type MeasureQuery, namerOf, rawKeptFrom, TOOL_COMMAND_MAX, type TurnHitSummaryRow, useWindowStart } from '@spyglass/storage';
+import { humanDaysByProject, logVerbose, listCallBatches, listCompactionTimes, listEarlierCalls, listFlowCalls, listForkedSpans, listHitRateEvents, listLoadedRulePaths, listManualOnlyDocNames, listMatchDocs, listMetaDocNames, listReloadedSkills, listRuleRoots, loadBashCommands, type BatchedCall, type MeasureQuery, namerOf, rawKeptFrom, TOOL_COMMAND_MAX, type TurnHitSummaryRow, useWindowStart } from '@spyglass/storage';
 import { extractRules, isBroadRule, makeSignatureMatcher, type HitRule } from './rules';
 import { reloadedInTranscript } from './transcript-reloads';
 import { buildGroups, judgeRuleMisses, type JudgeCommand, type JudgeDeps, type JudgePrompt, type JudgeResult, type RuleHit, type TurnVerdict } from './judge';
@@ -28,8 +28,9 @@ import { promptInputOf } from '../hook/prompt-origin';
 import { directDocOfPrompt } from './direct-call';
 import { buildDocsOverview, mergeDocsHealth, type DocsOverview } from '../docs-health/overview';
 import { docRuleRoots } from '../docs-health/doc-copies';
-import { docUses, type DocUse } from '../docs-health/doc-uses';
+import { docUses, keepDocUses, type DocUse } from '../docs-health/doc-uses';
 import { keepList } from '../docs-health/kept-list';
+import { foldersRan, skillFolders } from '../docs-health/ran-folder';
 import { attachMissCandidates, computeMissCandidates } from './miss-service';
 import type { MissCandidatesResult } from './miss-candidates';
 import type { SessionMissesData } from './session-misses';
@@ -97,11 +98,13 @@ export type MissedTurns = Record<string, Array<{ session_id: string; turn_id: st
 
 /** 문서 건강 한 번 계산(캐시 없음) — 동기 경로(getDocsHealth)와 Worker(docs-health/compute-worker)가 같이 쓴다. */
 export function computeDocsHealth(db: Database, range: DocsHealthRange, now: number = Date.now()): DocsHealthResult {
-  const judged = judgeRange(db, range, now);
-  const merged = mergeDocsHealth(judged.result, buildDocsOverview(db, range, now));
   const whole = range.project === undefined && range.session === undefined && range.to >= now && range.from === useWindowStart(now);
-  const uses = whole ? docUses(db, merged, now, { from: range.from, hits: turnHitsOf(judged) }).docs.map(({ days, ...use }) => ({ ...use, last_used: days.at(-1) ?? null })) : null;
-  return { uses, ...attachMissCandidates(merged, computeMissCandidates(db, range)), rules: rulesToShow(db, judged.result, range.project), missed: judged.missed, ...computeDocsFlow(db, range, judged), rules_unread: judged.rules_unread };
+  const judged = judgeRange(db, range, now);
+  const talked = whole ? humanDaysByProject(db, { fromTs: range.from, toTs: now + 1 }) : null;
+  const merged = mergeDocsHealth(judged.result, buildDocsOverview(db, range, now));
+  const uses = whole ? docUses(db, merged, now, { from: range.from, hits: turnHitsOf(judged) }) : null;
+  if (uses && talked) keepDocUses(db, now, { ...uses, seen: { talked, ran_folders: foldersRan(judged.ranCommands(), merged.docs.flatMap(skillFolders)) } });
+  return { uses: uses?.docs.map(({ days, ...use }) => ({ ...use, last_used: days.at(-1) ?? null })) ?? null, ...attachMissCandidates(merged, computeMissCandidates(db, range)), rules: rulesToShow(db, judged.result, range.project), missed: judged.missed, ...computeDocsFlow(db, range, judged), rules_unread: judged.rules_unread };
 }
 
 /**
@@ -582,7 +585,7 @@ function judgeRange(
   db: Database,
   range: DocsHealthRange,
   now: number,
-): { result: RuleMissesResult; turns: TurnVerdict[]; uncounted: ReadonlySet<string>; prompts: JudgePrompt[]; rules_unread: boolean; missed: MissedTurns } {
+): { result: RuleMissesResult; turns: TurnVerdict[]; uncounted: ReadonlySet<string>; prompts: JudgePrompt[]; rules_unread: boolean; missed: MissedTurns; ranCommands: () => Generator<string> } {
   const { rules, unread_roots } = collectRules(db);
   const rules_unread = unread_roots.size > 0;
   const manualOnly = listManualOnlyDocNames(db);
@@ -599,7 +602,7 @@ function judgeRange(
   const matcher = makeSignatureMatcher(rules.flatMap((r) => r.signatures));
   const visibleMatch = (cmd: string): boolean => matcher(cmd) !== null;
   // 이미 아는 원문: tool_command(Migration 082) 또는 잘리지 않은 앞 80자. 상한(4,096자)에 닿은 원문은 뒤가 잘렸을 수 있어 모름.
-  const knownCommand = (b: (typeof events.bash)[number]): string | null =>
+  const knownCommand = (b: (typeof events.other_bash)[number]): string | null =>
     b.command !== null && b.command.length < TOOL_COMMAND_MAX ? b.command : b.truncated ? null : b.detail;
   // payload 를 풀 행: 원문을 모르는 행(082 이전·채우기 전) + 원문에 서명이 맞은 행(저장소 판정에 cwd 가 필요).
   //   원문을 알고 서명이 없는 행은 판정에 쓰이지 않아 풀지 않는다 — 콜드 계산의 행마다 payload 조회를 없앤다.
@@ -635,7 +638,13 @@ function judgeRange(
   for (const { doc, verdict, session_id, turn_id, at } of judged.turns) {
     if (verdict === 'manual' && !uncounted.has(doc)) (missed[doc] ??= []).push({ session_id, turn_id, at });
   }
-  return { turns: judged.turns, uncounted, prompts, rules_unread, missed, result: {
+  /** 기간 안에 돌린 명령 모두. 잘린 것은 원문을 푼다. */
+  function* ranCommands(): Generator<string> {
+    const rows = [...events.bash, ...events.other_bash];
+    const whole = loadBashCommandsMemo(db, rows.filter((b) => knownCommand(b) === null).map((b) => b.id), now);
+    for (const b of rows) yield whole.get(b.id)?.command ?? b.command ?? b.detail;
+  }
+  return { turns: judged.turns, uncounted, prompts, rules_unread, missed, ranCommands, result: {
     range: { from: range.from, to: range.to },
     rules: rules.map((r) => ({ ...r, broad: isBroadRule(r.signatures), auto_invocable: !manualOnly.has(r.doc) })),
     rule_hits: judged.docs.map((h) => {

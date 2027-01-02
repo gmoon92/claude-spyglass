@@ -87,10 +87,13 @@ function fold({ el, from, box, seen, scrolled }: Closing, place: HTMLElement): (
  * @param band 열린 것의 위를 덮고 있는 것. 그 밑에 가린 부분은 접는 모습에 나오지 않는다.
  */
 export function useOpenFromPress(place: RefObject<HTMLElement>, selector: string, opened: string | null, band: string): void {
-  const now = useRef<{ el: HTMLElement; from: Press } | null>(null);
+  const now = useRef<Press | null>(null);
   const closing = useRef<Closing | null>(null);
   const gone = useRef<() => void>();
-  if (opened === null && now.current && place.current) closing.current = beforeClose(now.current.el, now.current.from, place.current, band);
+  if (opened === null && now.current && place.current) {
+    const el = place.current.querySelector<HTMLElement>(selector);
+    closing.current = el && beforeClose(el, now.current, place.current, band);
+  }
   useEffect(() => () => gone.current?.(), []);
   useBeforePaint(() => {
     gone.current?.();
@@ -101,7 +104,9 @@ export function useOpenFromPress(place: RefObject<HTMLElement>, selector: string
     const from = press;
     press = null;
     if (!canMove(el) || !from || performance.now() - from.at > PRESS_MS) return;
-    now.current = { el, from };
+    now.current = from;
+    // 보던 상세를 둔 채 다음 것을 읽는 중이다. 이미 열려 있으므로 다시 펼치지 않는다(components/one-piece).
+    if (el.dataset.phase === 'leaving') return;
     const { left, right, top, bottom } = el.getBoundingClientRect();
     const cuts = cutOf(from, { left, top, right: Math.min(right, window.innerWidth), bottom: Math.min(bottom, window.innerHeight) });
     // 창 밖으로 이어지는 칸은 밑을 그만큼 더 자른다.

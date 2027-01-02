@@ -26,10 +26,10 @@
 | 이름 | css 의 이름 |
 |---|---|
 | `--wash` | <!--n-->`.win-wash`<!--/n--> |
-| `--glass` | <!--n-->`.today :is(.today-strip, .today-cards button)` `.today-lead code` `.win :is(.win-side, .panel, .win-seg, .win-project, .win-lang, .win-masked, .win-rewind, .panels-button)` `.win-head :is(.win-project, .win-masked, .win-rewind)`<!--/n--> |
+| `--glass` | <!--n-->`.today :is(.today-strip, .today-cards button)` `.today-lead code` `.trim-keys` `.win :is(.win-side, .panel, .win-seg, .win-project, .win-lang, .win-masked, .win-rewind, .panels-button)` `.win-head :is(.win-project, .win-masked, .win-rewind)`<!--/n--> |
 | `--glass-on` | <!--n-->`.picture .picture-grip` `.today :is(.today-strip, .today-cards button):hover`<!--/n--> |
-| `--face` | <!--n-->`.docs` `.mac-board` `.menubar` `.menubar-limit[data-near] .meter i:last-child` `.panels[data-over] .panel` `.talks` `.talks-way .none::after` `.talks-way .notices::after` `.theme-thumb` `.today[data-opened]` `.today[data-opened] .today-pic`<!--/n--> |
-| `--lift` | <!--n-->`.kit .kit-btn.plain` `.kit-card` `.look .look-langs > button` `.look .look-modes > [aria-pressed=true]` `.mac-board .mac-held` `.menubar .btn.plain` `.menubar-ask` `.menubar-stop` `.panel-do` `.panel-menu` `.panel-say button` `.picture-failed button` `.picture-grip:hover` `.picture-note` `.talks :is(.talks-row, .talks-found)[aria-current]` `.talks .talks-kinds button[aria-pressed=true]` `.today-kinds` `.tool-groups button[aria-pressed=true]` `.win-head .win-seg button[aria-pressed=true]` `.win-note-alone`<!--/n--> |
-| `--bg` | <!--n-->`.code-diff` `.docs .again-hit pre` `.docs-flow-open` `.kit-field` `.look-modes` `.menubar-asked :is(code, .choice)` `.panel-text` `.talks code`<!--/n--> |
+| `--face` | <!--n-->`.docs` `.mac-board` `.menubar` `.menubar-limit[data-near] .meter i:last-child` `.panels[data-over] .panel` `.talks` `.talks-way .none::after` `.talks-way .notices::after` `.theme-thumb` `.today[data-opened]` `.today[data-opened] .today-pic` `.trim .trim-mark` `.trim-under > section`<!--/n--> |
+| `--lift` | <!--n-->`.kit .kit-btn.plain` `.kit-card` `.look .look-langs > button` `.look .look-modes > [aria-pressed=true]` `.mac-board .mac-held` `.menubar .btn.plain` `.menubar-ask` `.menubar-stop` `.notice-card` `.panel-do` `.panel-menu` `.panel-say button` `.picture-failed button` `.picture-grip:hover` `.picture-note` `.talks :is(.talks-row, .talks-found)[aria-current]` `.talks .talks-kinds button[aria-pressed=true]` `.today-kinds` `.tool-groups button[aria-pressed=true]` `.trim .trim-mark:hover` `.trim-tip` `.win-head .win-seg button[aria-pressed=true]` `.win-note-alone`<!--/n--> |
+| `--bg` | <!--n-->`.code-diff` `.docs .again-hit pre` `.docs-flow-open` `.kit-field` `.look-modes` `.menubar-asked :is(code, .choice)` `.panel-text` `.talks code` `.trim-list details ul` `.trim-list pre`<!--/n--> |
 
 지금의 앱이 쓰는 css 만 센다(`app`, `components`, `features`, `menubar`, `themes`). 수와 파일은 다시 만들 때 새로 센다.

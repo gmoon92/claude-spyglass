@@ -391,7 +391,7 @@ export {
 // 프로젝트 범위 — 대시보드 집계를 한 프로젝트로 좁힘(?project=, 프로젝트 선택 전체 적용)
 export { resolveProjectScope, scopeSql, inScope, type ProjectScope } from './queries/project-scope';
 
-export { ranCommands } from './queries/ran-commands';
+export { ranCommands, ranHooks } from './queries/ran-commands';
 
 // 규칙 기반 놓침 판정용 사건 읽기 (HR2, GET /api/docs-health) — 읽기 전용, 저장하지 않음
 export {

@@ -277,10 +277,15 @@ export function valueTables(ctx) {
   const namesMd = () => [
     '# 값 이름으로 찾기', '', '이 글이 답하는 물음: css 에서 본 이 이름은 무슨 값이고 어디를 보나?', '', MARK, '',
     '## 뼈대의 값(모든 테마가 같다)', '', ...table(['이름', '값', '보는 곳'], sorted(baseNames).map((n) => [code(n), code(baseVars[n]), SEE.find(([re]) => re.test(n))?.[1] ?? '—'])),
-    '', '## 테마마다 다른 값', '', ...table(['이름', '있는 테마', '보는 곳'], themeNames.map((n) => [code(n), themes.filter((t) => n in t.light).map((t) => t.name).join(', '),
-      n === '--shadow' ? '[그림자](shadows.md)' : themes.map((t) => `[${t.name}](color-${t.id}.md)`).join(' ')])),
+    '', '테마마다 다른 값은 [테마마다 다른 값](names-theme.md)에 있다.',
     '', '## 값 파일 밖에서 만드는 이름', '', '부품이 제 안에서만 쓰는 이름이다. 밖에서 쓰지 않는다.', '',
     ...table(['이름', '만드는 파일'], uniq(decls.filter((d) => d.prop.startsWith('--') && !baseNames.includes(d.prop) && !themeNames.includes(d.prop) && !/tokens\.css$/.test(d.file)).map((d) => d.prop)).map((n) => [code(n), where(decls.filter((d) => d.prop === n))])),
+  ].join('\n') + '\n';
+  // 테마가 늘 때마다 길어지는 표라 따로 한 장이다(한 장은 200줄까지)
+  const namesThemeMd = () => [
+    '# 테마마다 다른 값', '', '이 글이 답하는 물음: css 에서 본 이 이름은 어느 테마에 있고 어디를 보나?', '', MARK, '',
+    ...table(['이름', '있는 테마', '보는 곳'], themeNames.map((n) => [code(n), themes.filter((t) => n in t.light).map((t) => t.name).join(', '),
+      n === '--shadow' ? '[그림자](shadows.md)' : themes.map((t) => `[${t.name}](color-${t.id}.md)`).join(' ')])),
   ].join('\n') + '\n';
 
   // ───── 하지 않는 것의 본보기 ─────
@@ -320,13 +325,13 @@ export function valueTables(ctx) {
       ['간격과 모서리(쓰는 수)', 'spacing.md'], ['선 굵기', 'lines.md'], ['그림자', 'shadows.md'], ['커서', 'cursors.md'], ['누를 것의 크기와 상태, 입력칸', 'states.md'],
       ['움직임의 길이', 'durations.md'], ['창 너비마다 달라지는 것', 'widths.md'], ['화살표와 글자 기호', 'symbols.md'], ['줄 높이와 글자 사이', 'type-detail.md'],
       ['틀의 간격, Mac 창 단추', 'frame.md'], ['목록의 줄, 가로 막대, 고른 것', 'rows.md'], ['바탕과 면을 고르는 차례', 'surfaces.md'],
-      ['하지 않는 것의 본보기', 'dont.md'], ['값 이름으로 찾기', 'names.md'],
+      ['하지 않는 것의 본보기', 'dont.md'], ['값 이름으로 찾기', 'names.md'], ['테마마다 다른 값의 이름', 'names-theme.md'],
     ],
     files: [
       ['spacing.md', spacingMd()], ['lines.md', linesMd()], ['lines.svg', linesSvg()], ['shadows.md', shadowsMd()], ['shadows.svg', shadowsSvg()],
       ['cursors.md', cursorsMd()], ['states.md', statesMd()], ['durations.md', durationsMd()], ['widths.md', widthsMd()], ['symbols.md', symbolsMd()],
       ['type-detail.md', typeDetailMd()],
-      ['frame.md', frameMd()], ['rows.md', rowsMd()], ['surfaces.md', surfacesMd()], ['surfaces.svg', surfacesSvg()], ['names.md', namesMd()], ['dont.md', dontMd()], ['dont.svg', dontSvg()],
+      ['frame.md', frameMd()], ['rows.md', rowsMd()], ['surfaces.md', surfacesMd()], ['surfaces.svg', surfacesSvg()], ['names.md', namesMd()], ['names-theme.md', namesThemeMd()], ['dont.md', dontMd()], ['dont.svg', dontSvg()],
     ],
   };
 }

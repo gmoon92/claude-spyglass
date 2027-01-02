@@ -21,6 +21,7 @@ import { useRewind, useRewindStore } from '../../components/frame/rewind';
 import { useFrame, useSlim } from '../../components/frame/use-frame';
 import { onPanels, useNarrow, usePanelsStore } from '../../components/panels/panels-store';
 import { ComputerBoard } from '../../components/panels/this-computer/ComputerBoard';
+import { OnePiece, TODAY } from '../../components/one-piece';
 import type { PictureItem } from '../../components/picture/items';
 import { Picture } from '../../components/picture/Picture';
 import { useNow } from '../../components/picture/surroundings';
@@ -83,7 +84,7 @@ export function TodayScreen(): ReactElement {
   const band = useMemo(() => bandPick(place, day.value), [pathname, search, day.value]); // eslint-disable-line react-hooks/exhaustive-deps
   useAwayRange(away?.since ?? null, end);
   const whole = useRef<HTMLDivElement>(null);
-  useOpenFromPress(whole, '.detail, .mac-board', opened ? pathname + search : null, '.today-pic');
+  useOpenFromPress(whole, '.detail:not([data-phase=coming]), .mac-board', opened ? pathname + search : null, '.today-pic');
 
   const lead = useRef<HTMLDivElement>(null);
   const dock = useRef<HTMLDivElement>(null);
@@ -149,7 +150,9 @@ export function TodayScreen(): ReactElement {
       </div>
       {place.kind === 'computer' && <ComputerBoard />}
       {(place.kind === 'day' || place.kind === 'hour') && (
-        <Detail key={pathname + search} place={place} onShut={shut} onRead={(id, turn) => leave(historyPath(id, turn))} />
+        <OnePiece of={pathname + search} by={TODAY}>
+          <Detail place={place} onShut={shut} onRead={(id, turn) => leave(historyPath(id, turn))} />
+        </OnePiece>
       )}
       {place.kind === 'asks' && <AskRest asks={glance.asks} stopped={stopped} onShut={shut} onGone={() => navigate(ROUTE_PATHS.browse, { replace: true })} onRead={onAsk} />}
       {place.kind === 'rest' && <RestTalks onShut={shut} onTalk={(id) => leave(sessionPath(id))} onAll={() => leave(SESSIONS_PATH)} />}

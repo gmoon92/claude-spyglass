@@ -10,7 +10,7 @@
 
 | 값 | 모양 | 수 | 쓰는 곳 |
 |---|---|---|---|
-| `default` | 보통 화살표 | <!--n-->7<!--/n--> | <!--n-->`.again-hit summary` `.kit button` `.menubar` `.menubar button` `.picture` `.today button` `.win-head button` `.win-note-alone button` `.win-side button`<!--/n--> |
+| `default` | 보통 화살표 | <!--n-->8<!--/n--> | <!--n-->`.again-hit summary` `.kit button` `.menubar` `.menubar button` `.picture` `.today button` `.trim-list summary` `.win-head button` `.win-note-alone button` `.win-side button`<!--/n--> |
 | `ew-resize` | 좌우 화살표 | <!--n-->1<!--/n--> | <!--n-->`.picture .picture-grip`<!--/n--> |
 | `grab` | 편 손(끌 수 있음) | <!--n-->2<!--/n--> | <!--n-->`.picture-grip[data-ring]` `html[data-desktop-app] .win-grip`<!--/n--> |
 | `grabbing` | 쥔 손(끄는 중) | <!--n-->1<!--/n--> | <!--n-->`.picture-grip[data-ring].held`<!--/n--> |

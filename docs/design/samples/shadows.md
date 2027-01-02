@@ -15,12 +15,13 @@
 | 풍경 | `0 18px 44px rgba(30, 70, 95, .18)` | `0 18px 50px rgba(0, 0, 0, .42)` |
 | 돌 | `0 18px 44px rgba(40, 25, 80, .18)` | `0 18px 50px rgba(0, 0, 0, .5)` |
 | 시계 | `0 18px 44px rgba(40, 70, 110, .18)` | `0 18px 50px rgba(0, 0, 0, .45)` |
+| 나무 | `0 18px 44px rgba(60, 80, 40, .18)` | `0 18px 50px rgba(0, 0, 0, .45)` |
 
 ## 떠 있는 것
 
 | 값 | 속성 | 수 | 파일 |
 |---|---|---|---|
-| `var(--shadow), 0 0 0 1px var(--line)` | box-shadow | <!--n-->4<!--/n--> | <!--n-->panels/panels.css, picture/picture.css, today/today.css<!--/n--> |
+| `var(--shadow), 0 0 0 1px var(--line)` | box-shadow | <!--n-->6<!--/n--> | <!--n-->docs/trim/trim.css, notice/notice.css, panels/panels.css, picture/picture.css, today/today.css<!--/n--> |
 
 ## 안쪽 테두리
 
@@ -28,7 +29,7 @@
 |---|---|---|---|
 | `inset 0 0 0 1.5px var(--hand, var(--ink))` | box-shadow | <!--n-->1<!--/n--> | <!--n-->picture/picture.css<!--/n--> |
 | `inset 0 0 0 1px var(--dim)` | box-shadow | <!--n-->1<!--/n--> | <!--n-->code-history/code.css<!--/n--> |
-| `inset 0 0 0 1px var(--line)` | box-shadow | <!--n-->27<!--/n--> | <!--n-->app/window/frame.css, code-history/code.css, docs/docs-flow.css, kit/kit.css, menubar/menubar.css, panels/made-files/made-files.css, panels/panels.css, panels/this-computer/this-computer.css, picture/picture.css, settings/look-sheet.css, talks/talks.css, themes/theme-picker.css, today/today.css<!--/n--> |
+| `inset 0 0 0 1px var(--line)` | box-shadow | <!--n-->31<!--/n--> | <!--n-->app/window/frame.css, code-history/code.css, docs/docs-flow.css, docs/trim/trim.css, kit/kit.css, menubar/menubar.css, notice/notice.css, panels/made-files/made-files.css, panels/panels.css, panels/this-computer/this-computer.css, picture/picture.css, settings/look-sheet.css, talks/talks.css, themes/theme-picker.css, today/today.css<!--/n--> |
 | `inset 0 0 0 2px var(--brand-mark)` | box-shadow | <!--n-->1<!--/n--> | <!--n-->docs/docs.css<!--/n--> |
 | `inset 0 0 0 2px var(--brand)` | box-shadow | <!--n-->1<!--/n--> | <!--n-->kit/kit.css<!--/n--> |
 | `inset 0 0 0 2px var(--dim)` | box-shadow | <!--n-->1<!--/n--> | <!--n-->panels/hook-tools/hook-tools.css<!--/n--> |
@@ -51,6 +52,7 @@
 
 | 값 | 속성 | 수 | 파일 |
 |---|---|---|---|
+| `0 0 8px var(--air-2), 0 0 3px var(--air-2)` | text-shadow | <!--n-->1<!--/n--> | <!--n-->docs/trim/trim.css<!--/n--> |
 | `0 1px 12px var(--bg)` | text-shadow | <!--n-->4<!--/n--> | <!--n-->menubar/menubar.css, today/today.css<!--/n--> |
 | `0 1px 18px var(--bg)` | text-shadow | <!--n-->1<!--/n--> | <!--n-->today/today.css<!--/n--> |
 | `drop-shadow(0 1px 9px var(--bg))` | filter | <!--n-->1<!--/n--> | <!--n-->today/today.css<!--/n--> |

@@ -4,6 +4,9 @@
 .detail { container-type: inline-size; padding: var(--space-5) var(--space-6) var(--space-6); animation: detail-in var(--move) var(--ease); }
 @keyframes detail-in { from { opacity: 0; translate: 0 12px; } }
 @media (prefers-reduced-motion: reduce) { .detail { animation: none; } }
+/* 앞 상세를 보는 동안 읽는 새 상세. 너비는 재야 하므로 자리에서 빼지 않고 높이만 없앤다 */
+.detail[data-came] { animation: none; }
+.detail[data-phase=coming] { visibility: hidden; overflow: hidden; height: 0; padding-block: 0; }
 .detail button:hover { color: var(--ink); }
 .detail h2 { font-size: var(--text-head); font-weight: var(--w-big); margin: 0; }
 .detail h2 small { font-weight: var(--w); }

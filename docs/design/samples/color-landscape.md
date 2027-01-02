@@ -91,3 +91,30 @@
 | `--bloom-summer` | `#fffbe9` | `#fff0c8` |
 | `--bloom-autumn` | `#f5a800` | `#ffc94d` |
 | `--bloom-winter` | `#e0618f` | `#ff9dbb` |
+| `--air-1` | `#d3e6ea` | `#0d2234` |
+| `--air-2` | `#f6ecd6` | `#2b4453` |
+| `--disc` 쓰는 곳 없음 | `#fff6de` | `#2f5262` |
+| `--soil` 쓰는 곳 없음 | `#c3cfb9` | `#16303a` |
+| `--soil-low` | `#a9bda8` | `#0b1c27` |
+| `--grass` 쓰는 곳 없음 | `#86a374` | `#3f6a62` |
+| `--bark` 쓰는 곳 없음 | `#6a5143` | `#8f705b` |
+| `--bark-lit` 쓰는 곳 없음 | `#987762` | `#b9967b` |
+| `--tree-ring` 쓰는 곳 없음 | `#dcc2a2` | `#e6ccab` |
+| `--leaf-1` 쓰는 곳 없음 | `#2f7468` | `#3f8f83` |
+| `--leaf-2` | `#4f9a7b` | `#63b393` |
+| `--leaf-3` | `#86b970` | `#9ccb86` |
+| `--dry` 쓰는 곳 없음 | `#a98d70` | `#d8c2a4` |
+| `--tangle` 쓰는 곳 없음 | `#96517a` | `#cf8db4` |
+| `--load` 쓰는 곳 없음 | `#7c6a58` | `#ab9780` |
+| `--sprout` | `#ffc12e` | `#ffd766` |
+| `--sprout-line` 쓰는 곳 없음 | `#9a6a00` | `#d09a2a` |
+| `--tree-glow` 쓰는 곳 없음 | `#ffe48a` | `#ffcf5c` |
+| `--bloom` 쓰는 곳 없음 | `#f08bb0` | `#ffb0c8` |
+| `--bloom-eye` 쓰는 곳 없음 | `#fff2c9` | `#fff0c4` |
+| `--cut` 쓰는 곳 없음 | `#f2dfc4` | `#f0dcc0` |
+| `--view-high` | `#0d2234` | `#0d2234` |
+| `--view-low` | `#2b4453` | `#2b4453` |
+| `--view-far` | `#3f8f83` | `#3f8f83` |
+| `--view-land` | `#16303a` | `#16303a` |
+| `--view-far-shape` | `path(evenodd, "M0 96 40 66 66 84 104 50 150 92 196 62 264 98V114H0Z")` | `path(evenodd, "M0 96 40 66 66 84 104 50 150 92 196 62 264 98V114H0Z")` |
+| `--view-land-shape` | `path("M0 104Q66 88 132 100T264 98V114H0Z")` | `path("M0 104Q66 88 132 100T264 98V114H0Z")` |

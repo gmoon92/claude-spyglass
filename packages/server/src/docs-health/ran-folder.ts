@@ -3,8 +3,11 @@
  *
  * 돌리는 꼴은 셀 수 없이 많다(변수에 담기, env -C, 파이썬의 sys.path). 그래서 반대로 가른다: 폴더가 적혔으면 돌린 것이고,
  * 글(.md)만 가리키거나 그 토막이 보기만 하는 명령일 때만 아니다. 모르면 돌린 것으로 본다.
- * 호출: unused-docs.ts
+ * 호출: unused-docs.ts, hit-rate/service computeDocsHealth(판정하며 읽은 명령으로 미리 봐 둔다).
  */
+import { basename, dirname } from 'node:path';
+import type { DocHealthRow } from './overview';
+
 const escaped = (text: string): string => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
 const SEEN_ONLY = /^\s*(?:#|(?:ls|cat|head|tail|wc|find|grep|rg|sed|stat|file|du|tree|diff|echo|printf|sort|uniq|cut|tr|nl|jq)(?!\S)|git(?:\s+-[Cc]\s+\S+|\s+--\S+)*\s+(?:log|diff|show|status|blame|ls-files|grep|add|commit)(?!\S))/;
@@ -33,4 +36,24 @@ export function ranIn(folder: string): (command: string) => boolean {
     return text.split(/&&|\|\||[;\n]|(?<![>&])&(?![>&])/).some((part) =>
       (whole.test(part) || (nameToo && inParent.test(part))) && (MAY_RUN.test(part) || !part.split('|').every((p) => SEEN_ONLY.test(p))));
   };
+}
+
+export const isSkillFile = (path: string): boolean => path.endsWith('/SKILL.md');
+
+/** 그 문서의 스킬 폴더(`skills/이름`). 스킬이 아니면 없다. */
+export const skillFolders = (doc: Pick<DocHealthRow, 'locations'>): string[] =>
+  doc.locations.flatMap(({ file_path }) => (file_path !== null && isSkillFile(file_path) ? [`${basename(dirname(dirname(file_path)))}/${basename(dirname(file_path))}`] : []));
+
+/** 명령이 파일을 돌린 폴더. */
+export function foldersRan(commands: Iterable<string>, folders: Iterable<string>): Set<string> {
+  const ran = new Set<string>();
+  const left = new Map([...folders].map((f) => [f, ranIn(f)]));
+  if (left.size === 0) return ran;
+  const any = new RegExp([...left.keys()].map((f) => escaped(basename(f))).join('|'));
+  for (const command of commands) {
+    if (!any.test(command)) continue;
+    for (const [folder, isRan] of left) if (isRan(command)) { ran.add(folder); left.delete(folder); }
+    if (left.size === 0) break;
+  }
+  return ran;
 }

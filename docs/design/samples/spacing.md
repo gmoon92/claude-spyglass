@@ -10,11 +10,11 @@
 
 | 이름 | 값 | 안쪽(padding) | 바깥(margin) | 사이(gap) |
 |---|---|---|---|---|
-| `--space-1` | `4px` | <!--n-->23<!--/n--> | <!--n-->31<!--/n--> | <!--n-->25<!--/n--> |
-| `--space-2` | `8px` | <!--n-->57<!--/n--> | <!--n-->51<!--/n--> | <!--n-->48<!--/n--> |
-| `--space-3` | `12px` | <!--n-->58<!--/n--> | <!--n-->35<!--/n--> | <!--n-->45<!--/n--> |
-| `--space-4` | `16px` | <!--n-->30<!--/n--> | <!--n-->19<!--/n--> | <!--n-->18<!--/n--> |
-| `--space-5` | `24px` | <!--n-->20<!--/n--> | <!--n-->11<!--/n--> | <!--n-->9<!--/n--> |
+| `--space-1` | `4px` | <!--n-->23<!--/n--> | <!--n-->34<!--/n--> | <!--n-->29<!--/n--> |
+| `--space-2` | `8px` | <!--n-->65<!--/n--> | <!--n-->56<!--/n--> | <!--n-->58<!--/n--> |
+| `--space-3` | `12px` | <!--n-->65<!--/n--> | <!--n-->38<!--/n--> | <!--n-->49<!--/n--> |
+| `--space-4` | `16px` | <!--n-->33<!--/n--> | <!--n-->20<!--/n--> | <!--n-->19<!--/n--> |
+| `--space-5` | `24px` | <!--n-->20<!--/n--> | <!--n-->11<!--/n--> | <!--n-->10<!--/n--> |
 | `--space-6` | `32px` | <!--n-->9<!--/n--> | <!--n-->3<!--/n--> | <!--n-->4<!--/n--> |
 | `--space-7` | `48px` | <!--n-->4<!--/n--> | <!--n-->0<!--/n--> | <!--n-->0<!--/n--> |
 
@@ -23,17 +23,18 @@
 | 이름 | 값 | 수 | 쓰는 곳의 보기 |
 |---|---|---|---|
 | `--radius-panel` | `18px` | <!--n-->4<!--/n--> | <!--n-->`.menubar` `.panel` `.talks-life` `.win-side`<!--/n--> |
-| `--radius-card` | `14px` | <!--n-->9<!--/n--> | <!--n-->`.code-diff` `.docs .docs-flow-wait` `.kit-card` `.mac-board .mac-held` `.panel-menu`<!--/n--> |
-| `--radius-ctl` | `10px` | <!--n-->40<!--/n--> | <!--n-->`.docs .again-hit pre` `.docs .again-pick > button:not(.kit-btn)` `.docs-flow-open` `.kit .kit-btn` `.kit-field`<!--/n--> |
-| `--radius-tag` | `6px` | <!--n-->11<!--/n--> | <!--n-->`.docs .again-answer .kit-btn` `.docs .docs-flow-mid` `.docs .docs-flow-n` `.docs .hook-turn` `.look .look-modes > button`<!--/n--> |
-| `--radius-bar` | `4px` | <!--n-->25<!--/n--> | <!--n-->`.axis b` `.axis b::before` `.detail-ask > button > i` `.detail-shares i` `.docs mark`<!--/n--> |
+| `--radius-card` | `14px` | <!--n-->12<!--/n--> | <!--n-->`.code-diff` `.docs .docs-flow-wait` `.kit-card` `.mac-board .mac-held` `.notice-card`<!--/n--> |
+| `--radius-ctl` | `10px` | <!--n-->43<!--/n--> | <!--n-->`.docs .again-hit pre` `.docs .again-pick > button:not(.kit-btn)` `.docs-flow-open` `.kit .kit-btn` `.kit-field`<!--/n--> |
+| `--radius-tag` | `6px` | <!--n-->13<!--/n--> | <!--n-->`.docs .again-answer .kit-btn` `.docs .docs-flow-mid` `.docs .docs-flow-n` `.docs .hook-turn` `.look .look-modes > button`<!--/n--> |
+| `--radius-bar` | `4px` | <!--n-->26<!--/n--> | <!--n-->`.axis b` `.axis b::before` `.detail-ask > button > i` `.detail-shares i` `.docs mark`<!--/n--> |
 
 ## 이름을 쓰지 않은 모서리
 
 | 값 | 속성 | 수 | 파일 |
 |---|---|---|---|
 | `18px` | border-radius | <!--n-->2<!--/n--> | <!--n-->app/window/frame.css<!--/n--> |
-| `50%` | border-radius | <!--n-->7<!--/n--> | <!--n-->app/window/frame.css, panels/hook-tools/hook-tools.css, panels/panels.css, picture/picture.css, talks/talks.css, today/today.css<!--/n--> |
+| `50%` | border-radius | <!--n-->8<!--/n--> | <!--n-->app/window/frame.css, docs/trim/trim.css, panels/hook-tools/hook-tools.css, panels/panels.css, picture/picture.css, talks/talks.css, today/today.css<!--/n--> |
+| `80% 0` | border-radius | <!--n-->1<!--/n--> | <!--n-->docs/trim/trim.css<!--/n--> |
 | `inherit` | border-radius | <!--n-->3<!--/n--> | <!--n-->app/window/frame.css, menubar/menubar.css<!--/n--> |
 | `initial` | border-radius | <!--n-->1<!--/n--> | <!--n-->app/window/frame.css<!--/n--> |
 
@@ -43,6 +44,7 @@
 |---|---|---|---|
 | `-2px` | margin-top | <!--n-->1<!--/n--> | <!--n-->panels/hook-tools/hook-tools.css<!--/n--> |
 | `-4px` | margin | <!--n-->1<!--/n--> | <!--n-->panels/hook-tools/hook-tools.css<!--/n--> |
+| `-9px` | margin-top | <!--n-->1<!--/n--> | <!--n-->notice/notice.css<!--/n--> |
 | `0 0 var(--space-4) calc(var(--space-3) + 8px)` | padding | <!--n-->1<!--/n--> | <!--n-->today/detail/detail.css<!--/n--> |
 | `0 8px 8px 16px` | margin | <!--n-->1<!--/n--> | <!--n-->app/window/frame.css<!--/n--> |
 | `0 calc(var(--space-2) + 24px) 0 calc(var(--space-3) + 28px)` | padding | <!--n-->1<!--/n--> | <!--n-->app/window/frame.css<!--/n--> |

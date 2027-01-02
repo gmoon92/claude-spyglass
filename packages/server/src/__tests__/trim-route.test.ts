@@ -294,6 +294,19 @@ describe('다듬은 것', () => {
     three.close();
   });
 
+  it('저장소 옆에 작업 복사본이 있어도 원본이 후보이고, 거기에 줄이기 전의 글이 남아 있어도 줄인 것이다', async () => {
+    const both = `- ${SAME[0]}\n- ${SAME[1]}\n`;
+    const w = world('beside');
+    const [a, b] = [w.file('CLAUDE.md', both), w.file('.claude/rules/watering.md', `${both}\n- 다른 글`)];
+    for (const path of [a, b]) w.load('t1', noon(1), path);
+    w.load('t2', noon(2), w.file('../garden.worktrees/look/.claude/rules/watering.md', `${both}\n- 다른 글`));
+    expect(item(await w.get(), 'repeated-rule')?.why).toMatchObject({ places: [b, a] });
+    w.db.query('UPDATE trim_seen SET seen_day = ?').run(dayOf(NOW + DAY)); // 복사본을 만든 다음 날까지 후보였다
+    writeFileSync(b, '- 다른 글\n');
+    for (let i = 0; i < 2; i++) expect((await w.get()).done).toMatchObject([{ kind: 'repeated-rule', from: b }]);
+    w.close();
+  });
+
   it('규칙 파일의 이름만 바꾸면 문장을 줄인 것이 아니고, 파일을 지우면 줄인 것이다', async () => {
     const w = world('rule-renamed');
     const both = `- ${SAME[0]}\n- ${SAME[1]}\n`;
