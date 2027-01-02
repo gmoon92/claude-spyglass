@@ -6,27 +6,89 @@
 
 ![테마 셋의 메인 색, 밝은 바탕과 어두운 바탕, 대화의 다섯 색, 글꼴, 대표 기호](samples/overview.svg)
 
-고칠 때의 순서는 셋이다: **① 무엇을 고치나 → ② 어느 글 → ③ 어느 파일.**
+찾는 길은 넷이다. 아는 것에서 시작하면 두 번 안에 닿는다.
+
+| 아는 것 | 길 |
+|---|---|
+| 하고 싶은 일 | [물음으로 찾기](#물음으로-찾기) |
+| 부품의 이름 | [부품 이름으로 찾기](#부품-이름으로-찾기) |
+| css 의 값 이름 | [값 이름으로 찾기](#값-이름으로-찾기) |
+| 화면의 이름 | [화면 이름으로 찾기](#화면-이름으로-찾기) |
+
 파일 경로는 저장소 루트에서 센다. `web/` 은 `packages/web/src/` 를 줄인 것이다.
 
-| ① 무엇을 고치나 | ② 어느 글 | ③ 어느 파일 |
-|---|---|---|
-| 색, 밝은 바탕과 어두운 바탕 | [color.md](color.md) | `web/themes/<이름>/tokens.css` |
-| 새 테마 | [themes/README.md](themes/README.md) | `web/themes/<이름>/` |
-| 테마 하나의 그림 | [themes/](themes/README.md) 의 테마 글 | `web/themes/<이름>/pictures.js`, `map.md` |
-| 그래프가 그리는 값, 눈금, 누를 것 | [charts.md](charts.md) | `web/components/picture/`, `web/themes/types.ts` |
-| 무엇이 어디에 있나, 좁은 창, 패널, 처음 읽는 동안 | [layout.md](layout.md) | `web/app/window/`, `web/components/panels/` |
-| 창을 줄이고 키울 때, 여닫을 때의 동작 | [window.md](window.md) | `web/app/window/` |
-| 단추, 입력칸, 작은 표, 상태 표시, 큰 판 | [components.md](components.md) | `web/components/kit/`, `web/themes/base.css` |
-| 글자 크기와 굵기, 줄바꿈 | [typography.md](typography.md) | `web/themes/base.css` |
-| 움직임 | [motion.md](motion.md) | `web/themes/base.css`, `web/lib/reduced-motion.ts` |
-| 기호 | [icons.md](icons.md) | `web/components/kit/Icon.tsx`, `web/app/window/icons.tsx` |
-| 앱 아이콘, 메뉴 막대의 모양 | [brand.md](brand.md) | `packages/desktop/build/`, `packages/desktop/src/assets/tray/` |
-| 키보드, 대비, 동작 줄이기 | [accessibility.md](accessibility.md) | `web/components/picture/Picture.tsx` |
-| 이 앱이 보이려는 것 | [concept.md](concept.md) | 없음 |
-| 화면의 말 | [기획의 말](../product/5.8/words.md) | `packages/web/locales/{ko,en,ja,zh}/ui.json` |
+## 물음으로 찾기
 
-색 번호, 기호의 그림, 글자와 단추의 본보기를 눈으로 보려면 [견본](samples/README.md)을 연다. 견본은 값 파일에서 뽑아 만든다.
+| 무엇을 고치나 | 어느 글 | 눈으로 보기 | 어느 파일 |
+|---|---|---|---|
+| 색은 무엇을 뜻하나, 밝고 어두운 바탕 | [color.md](color.md) | [견본](samples/README.md)의 테마마다의 색 | `web/themes/<이름>/tokens.css` |
+| 글자 크기와 굵기, 줄바꿈 | [typography.md](typography.md) | [글자](samples/type.md), [줄 높이와 글자 사이](samples/type-detail.md) | `web/themes/base.css` |
+| 간격은 얼마, 모서리는 얼마나 둥글게 | [components.md](components.md) | [간격과 모서리](samples/spacing.md) | `web/themes/base.css` |
+| 선은 몇 px | 없음 | [선 굵기](samples/lines.md) | css 곳곳 |
+| 그림자를 어디에 | [color.md](color.md) | [그림자](samples/shadows.md) | `web/themes/<이름>/tokens.css` |
+| 커서 모양 | 없음 | [커서](samples/cursors.md) | css 곳곳 |
+| 누를 것의 크기, 올림·누름·고름·못 누름 | [components.md](components.md) | [크기와 상태](samples/states.md) | `web/components/kit/kit.css` |
+| 화살표, 기호 | [icons.md](icons.md) | [기호](samples/icons.md), [화살표와 글자 기호](samples/symbols.md) | `web/components/kit/Icon.tsx` |
+| 움직임, 몇 초 | [motion.md](motion.md) | [움직임의 길이](samples/durations.md) | `web/themes/base.css`, `web/lib/` |
+| 창을 줄이고 키울 때 | [window.md](window.md), [layout.md](layout.md) | [창 너비](samples/widths.md) | `web/app/window/` |
+| 무엇이 어디에 있나, 처음 읽는 동안 | [layout.md](layout.md) | 아래 화면 표 | `web/app/window/` |
+| 그래프가 그리는 값, 눈금 | [charts.md](charts.md) | [선 굵기](samples/lines.md)의 「그림 안의 선」 | `web/components/picture/` |
+| 새 테마, 테마의 그림 | [themes/README.md](themes/README.md) | [한 장 견본](samples/overview.svg) | `web/themes/<이름>/` |
+| 키보드, 대비, 동작 줄이기 | [accessibility.md](accessibility.md) | 색 견본의 대비 | `web/components/picture/Picture.tsx` |
+| 흔히 어긋나는 모양 | 각 글의 「하지 않는 것」 | [본보기](samples/dont.md) | 없음 |
+| 앱 아이콘, 메뉴 막대의 그림 | [brand.md](brand.md) | 글 안의 그림 | `packages/desktop/build/`, `packages/desktop/src/assets/tray/` |
+| 화면의 말 | [기획의 말](../product/5.8/words.md) | 없음 | `packages/web/locales/{ko,en,ja,zh}/ui.json` |
+| 이 앱이 보이려는 것 | [concept.md](concept.md) | 없음 | 없음 |
+
+## 부품 이름으로 찾기
+
+| 부품 | 어느 글 | 어느 파일 |
+|---|---|---|
+| 단추(으뜸, 보통, 위험, 글) | [components.md](components.md) | `web/components/kit/kit.css` |
+| 이어진 고르기(하루, 한 주, 30일) | [components.md](components.md) | `web/app/window/frame.css` |
+| 입력칸 | [components.md](components.md), [상태 표](samples/states.md) | `web/components/kit/kit.css` |
+| 카드, 작은 표, 상태 표시 | [components.md](components.md), [부품 견본](samples/parts.md) | `web/components/kit/kit.css` |
+| 값 표(올리면 뜨는 것) | [components.md](components.md) | `web/components/picture/picture.css` |
+| 안내 카드 | [parts/notice-card.md](parts/notice-card.md) | 아직 정해지지 않음 |
+| 패널, 닫기 | [components.md](components.md), [layout.md](layout.md) | `web/components/panels/` |
+| 큰 판 | [parts/big-board.md](parts/big-board.md) | `web/components/panels/` |
+| 왼쪽 메뉴, 창 머리 | [layout.md](layout.md) | `web/app/window/` |
+| 손잡이(이전 시각) | [parts/time-travel.md](parts/time-travel.md) | `web/components/picture/` |
+| 파일의 줄 | [parts/made-files.md](parts/made-files.md) | `web/components/panels/made-files/` |
+| 설정의 항목 | [parts/settings.md](parts/settings.md) | `web/features/settings/` |
+| 기호 | [icons.md](icons.md) | `web/components/kit/Icon.tsx`, `web/app/window/icons.tsx` |
+| 그림(산, 돌, 시계) | [charts.md](charts.md), [themes/README.md](themes/README.md) | `web/themes/<이름>/pictures.js` |
+
+## 값 이름으로 찾기
+
+이름을 하나씩 찾으려면 [값 이름 모두](samples/names.md)를 열고 그 이름으로 찾는다.
+
+| 이름 | 무엇 | 견본 |
+|---|---|---|
+| `--bg`, `--face`, `--lift`, `--line`, `--ink`, `--sub`, `--dim` | 바탕, 면, 글의 진하기 | 테마의 색([견본](samples/README.md)) |
+| `--brand*`, `--call*`, `--live`, `--t1`~`--t5`, `--rest` | 뜻이 있는 색, 대화의 색 | [color.md](color.md) |
+| `--space-1`~`--space-7` | 간격 | [간격과 모서리](samples/spacing.md) |
+| `--radius-*` | 모서리 | [간격과 모서리](samples/spacing.md) |
+| `--text-*`, `--w*`, `--font`, `--mono` | 글자 | [글자](samples/type.md) |
+| `--quick`, `--move`, `--shut`, `--grow`, `--ease` | 움직임 | [움직임의 길이](samples/durations.md) |
+| `--ctl-h` | 누를 것의 높이 | [크기와 상태](samples/states.md) |
+| `--shadow` | 떠 있는 것의 그림자 | [그림자](samples/shadows.md) |
+| `--slim-at`, `--win-min-*` | 창의 너비 | [창 너비](samples/widths.md) |
+| `--bar-h`, `--nav-*`, `--panel-w` | 창의 틀 | [layout.md](layout.md) |
+| `--bar-min`, `--tick-line` | 그래프 | [charts.md](charts.md) |
+
+## 화면 이름으로 찾기
+
+| 화면 | 배치와 부품 | 그림과 움직임 | 무엇을 보이나(기획) | 파일 |
+|---|---|---|---|---|
+| 오늘 | [layout.md](layout.md), [이전 시각](parts/time-travel.md), [Mac 사용 현황](parts/mac-usage.md) | [charts.md](charts.md), [motion.md](motion.md) | [오늘](../product/5.8/today.md) | `web/features/today/` |
+| 대화 | [layout.md](layout.md), [생성·수정한 파일](parts/made-files.md) | [charts.md](charts.md) | [대화](../product/5.8/talks.md) | `web/features/talks/` |
+| 문서 | [layout.md](layout.md) | [charts.md](charts.md) | [문서](../product/5.8/documents.md) | `web/features/docs/` |
+| 설정 | [설정 화면](parts/settings.md) | 없음 | [패널](../product/5.8/panels.md) | `web/features/settings/` |
+| 코드 변경 이력, 줄일 수 있는 사용량, 훅·도구별 시간과 토큰 | [큰 판](parts/big-board.md) | [charts.md](charts.md) | [개발자 패널](../product/5.8/for-devs.md) | `web/features/code-history/`, `web/components/panels/` |
+| 메뉴 막대의 작은 창 | [brand.md](brand.md) | [themes/README.md](themes/README.md) | [창 밖](../product/5.8/outside-window.md) | `web/menubar/` |
+| 새 버전, 별 안내 | [안내 카드](parts/notice-card.md) | 없음 | 없음 | 아직 정해지지 않음 |
+| 나무 보기(다음 판) | 아직 없음 | 아직 없음 | [나무와 가지치기](../product/next/tree.md) | 아직 정해지지 않음 |
 
 ## 정한 것
 
