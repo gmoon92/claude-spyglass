@@ -240,6 +240,7 @@
   "code.earlier": "이 줄의 이전 변경",
   "code.files": "파일 {{n}}개에서 찾았습니다",
   "code.files_one": "파일 1개에서 찾았습니다",
+  "code.filling": "코드 변경 이력을 모으는 중입니다. 다 모이면 숫자가 보이고 내보낼 수 있습니다",
   "code.first": "기록에 있는 첫 변경입니다",
   "code.history-of": "{{name}}: 코드 변경 이력",
   "code.in-command": "이 줄이 들어 있는 명령",
