@@ -4,7 +4,7 @@
  * 책임:
  *  - 조회를 세 Worker 에 나눈다: 집계(HEAVY — 대시보드·사용량·통계·지표, 하다 만 일, 줄일 수 있는 사용량, 그리고 세션 하나를 처음부터 세는 isSessionDeep),
  *    세션 전체를 처음 받는 조회(isWholeSession)와 상태·「지금」(NOW_CARD)·사용량 한도(LIMITS), 나머지(목록·세션 상세·홈 요약·하루 그림). 집계나 큰 세션이
- *    길어도 목록과 홈, 다른 세션의 턴은 기다리지 않는다. 「지금」과 한도는 이미 도는 세션 전체 조회가 끝난 뒤에 돈다. 셋째 Worker 는 처음 쓸 때 — 켠 뒤 첫 상태 조회에서 — 띄운다.
+ *    길어도 목록과 홈, 다른 세션의 턴은 기다리지 않는다. 한도는 이미 도는 세션 전체 조회가 끝난 뒤에 돌고, 「지금」은 그동안 목록 줄로 간다. 셋째 Worker 는 처음 쓸 때 — 켠 뒤 첫 상태 조회에서 — 띄운다.
  *  - 세션 전체를 준 판 번호 표(domain/turn-versions.ts)는 답보다 먼저 목록 줄로 옮긴다 — 그 뒤 바뀐 턴은 목록 줄이 고른다.
  *  - 줄의 차례는 상태·알림 → 방금 누른 세션(isPressing, 나중에 누른 것부터)과 「지금」 → 나머지(온 차례)다.
  *  - 겹친 조회를 묶는다. 아직 시작하지 않은 같은 조회에 붙고, 그 조회는 가장 나중 요청의 기간으로 읽는다. 도는 조회에는 붙지 않는다 —
@@ -53,7 +53,7 @@ const AGAIN = '/api/again';
 const isWholeSession = ({ pathname, searchParams }: URL): boolean =>
   /^\/api\/sessions\/[^/]+\/turns$/.test(pathname) && searchParams.get('payload') === '0'
   && !searchParams.has('limit') && !searchParams.has('since_turn') && !searchParams.get('since_version');
-/** 「지금」과 그 곁의 작은 그림 — 짧지만, 켠 직후에는 같은 줄의 하루 그림 뒤에 서면 그만큼 늦다. 셋째 줄에서 한도보다 먼저 돈다. */
+/** 「지금」과 그 곁의 작은 그림 — 짧지만, 켠 직후에는 같은 줄의 하루 그림 뒤에 서면 그만큼 늦다. 셋째 줄에서 한도보다 먼저 돌고, 그 줄이 세션 전체를 읽는 몇 초 동안은 목록 줄에서 돈다. */
 const NOW_CARD = ['/api/now', '/api/picture/talk-mini'];
 /** 사용량 한도 — 곁의 패널이 첫 화면과 함께 묻는다. 파일 캐시가 비면 0.5초 안팎이라, 하루 그림이 기다리지 않게 셋째 줄에서 돈다. */
 const LIMITS = ['/api/usage/limits', '/api/usage/limits/week'];
@@ -170,6 +170,7 @@ function createLane(dbPath: string, name: string, opts: { setup: WorkerSetup; la
   };
 
   return {
+    running: (): Job | null => current,
     run(message: object, rank: Rank = 2): Job {
       const { promise, resolve } = Promise.withResolvers<Reply>();
       const job: Job = { message, rank, done: promise, settle: resolve, started: false };
@@ -241,8 +242,9 @@ export const toResponse = (r: Reply): Response => (failed(r)
   ? jsonResponse({ success: false, error: r.error, retry_after_ms: r.retryAfterMs }, 503)
   : new Response(r.body, { status: r.status, headers: { 'Content-Type': 'application/json' } }));
 
-/** 아직 시작하지 않은 조회와, 그 답을 기다리는 요청 수. */
-interface Waiting { asked: Asked; job: Job; askers: number }
+type Lane = ReturnType<typeof createLane>;
+/** 아직 시작하지 않은 조회와 그 줄, 그 답을 기다리는 요청 수. */
+interface Waiting { asked: Asked; job: Job; lane: Lane; askers: number }
 
 /** onRead: 화면의 조회마다 그 답을 알린다(graph-start.ts). */
 export function createReadRunner(dbPath: string, onRead?: (reading: Promise<Reply>) => void): ReadRunner {
@@ -256,10 +258,25 @@ export function createReadRunner(dbPath: string, onRead?: (reading: Promise<Repl
   });
   let waiting: Waiting[] = [];
 
+  const wholeSessions = new WeakSet<Job>();
+  let nowLane = whole;
+  let nowLeft = 0;
+  /** 앞의 「지금」이 끝나지 않았으면 그 줄을 따라간다 — 두 줄에서 함께 돌면 옛 답이 나중에 갈 수 있다. */
+  const laneOfNow = (): Lane => {
+    const running = whole.running();
+    if (nowLeft === 0) nowLane = running && wholeSessions.has(running) ? light : whole;
+    return nowLane;
+  };
+  const laneOf = (url: URL): Lane => {
+    const path = url.pathname;
+    if (isHeavy(path) || isSessionDeep(url) || [LEFT_WORK, SAVINGS, HOOK_TOOLS, AGAIN, TALK_NAMES].includes(path)) return heavy;
+    if (NOW_CARD.includes(path)) return laneOfNow();
+    return isWholeSession(url) || LIMITS.includes(path) ? whole : light;
+  };
+
   const read = (url: URL, signal?: AbortSignal): Promise<Reply> => {
     if (signal?.aborted) return Promise.resolve(LEFT);
     const asked = ask(url, Date.now());
-    const lane = isHeavy(url.pathname) || isSessionDeep(url) || url.pathname === LEFT_WORK || url.pathname === SAVINGS || url.pathname === HOOK_TOOLS || url.pathname === AGAIN || url.pathname === TALK_NAMES ? heavy : isWholeSession(url) || NOW_CARD.includes(url.pathname) || LIMITS.includes(url.pathname) ? whole : light;
     waiting = waiting.filter((w) => !w.job.started);
     const join = (w: Waiting): Promise<Reply> => {
       w.askers += 1;
@@ -267,7 +284,7 @@ export function createReadRunner(dbPath: string, onRead?: (reading: Promise<Repl
         w.askers -= 1;
         if (w.askers > 0) return;
         waiting = waiting.filter((other) => other !== w);
-        lane.drop(w.job);
+        w.lane.drop(w.job);
       }, { once: true });
       return w.job.done;
     };
@@ -275,11 +292,18 @@ export function createReadRunner(dbPath: string, onRead?: (reading: Promise<Repl
     if (same) {
       same.asked = asked;
       same.job.message = { get: url.href };
-      lane.again(same.job);
+      same.lane.again(same.job);
       return join(same);
     }
-    const job = lane.run({ get: url.href }, isPressing(url) || NOW_CARD.includes(url.pathname) ? 1 : 2);
-    const added: Waiting = { asked, job, askers: 0 };
+    const lane = laneOf(url);
+    const isNow = NOW_CARD.includes(url.pathname);
+    const job = lane.run({ get: url.href }, isPressing(url) || isNow ? 1 : 2);
+    if (isWholeSession(url)) wholeSessions.add(job);
+    if (isNow) {
+      nowLeft += 1;
+      void job.done.then(() => { nowLeft -= 1; });
+    }
+    const added: Waiting = { asked, job, lane, askers: 0 };
     waiting.push(added);
     // 시작하지 못하고 끝나기도 한다(Worker 가 죽음) — 남겨 두면 다음 요청이 그 실패를 받는다.
     void job.done.then(() => { waiting = waiting.filter((w) => w.job !== job); });

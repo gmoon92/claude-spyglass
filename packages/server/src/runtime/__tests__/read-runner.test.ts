@@ -175,14 +175,52 @@ describe('조회 나누기', () => {
     await day;
   });
 
-  it('긴 대화를 통째로 읽는 중이면 지금은 그다음이다 — 먼저 기다리던 한도와 다른 긴 대화보다 앞선다', async () => {
+  it('긴 대화를 통째로 읽는 중이면 지금은 목록 줄에서 바로 시작하고, 기다리기만 하는 긴 대화보다는 셋째 줄에서 앞선다', async () => {
+    const limits = runner.get(url('/api/usage/limits'));
+    await until(() => FakeWorker.all[2]?.got.length === 1);
+    const third = FakeWorker.all[2]!;
+    const big = runner.get(url('/api/sessions/big/turns?payload=0'));
+    const first = runner.get(url('/api/now?since=1'));
+    third.answer(1);
+    third.answer(2);
+    await Promise.all([limits, first]);
+    expect(asked(third)).toEqual(['/api/usage/limits', '/api/now?since=1', '/api/sessions/big/turns?payload=0']);
+    const card = ['/api/now?since=2', '/api/picture/talk-mini?ids=a'].map((p) => runner.get(url(p)));
+    light.answer(3);
+    light.answer(4);
+    await Promise.all(card);
+    expect(asked(light).sort()).toEqual(['/api/now?since=2', '/api/picture/talk-mini?ids=a']);
+    third.answer(5);
+    await big;
+  });
+
+  it('긴 대화를 다 읽어 지금의 줄이 바뀔 때도 도는 것 하나, 기다리는 것 하나이고, 나중에 물은 답이 나중에 간다', async () => {
     const big = runner.get(url('/api/sessions/big/turns?payload=0'));
     await until(() => FakeWorker.all[2]?.got.length === 1);
-    const all = [big, ...['/api/sessions/other/turns?payload=0', '/api/usage/limits', '/api/now'].map((p) => runner.get(url(p)))];
     const third = FakeWorker.all[2]!;
-    for (let i = 0; i < all.length; i += 1) third.answer(i);
-    await Promise.all(all);
-    expect(asked(third)).toEqual(['/api/sessions/big/turns?payload=0', '/api/now', '/api/sessions/other/turns?payload=0', '/api/usage/limits']);
+    const day = runner.get(url('/api/picture/day?range=day'));
+    const gone = new AbortController();
+    const left = runner.get(url('/api/picture/talk-mini?ids=a'), gone.signal);
+    const waiting = [runner.get(url('/api/now')), runner.get(url('/api/now'))];
+    third.answer(1); // 여기서부터 셋째 줄은 비어 있다
+    await big;
+    waiting.push(runner.get(url('/api/now')));
+    gone.abort();
+    await left;
+    light.answer(2);
+    await day;
+    const later = runner.get(url('/api/now'));
+    expect(asked(light)).toEqual(['/api/picture/day?range=day', '/api/now']);
+    light.answer('old');
+    for (const r of waiting) expect(await json(r)).toEqual({ success: true, data: 'old' });
+    light.answer('new');
+    expect(await json(later)).toEqual({ success: true, data: 'new' });
+    expect(asked(light)).toEqual(['/api/picture/day?range=day', '/api/now', '/api/now']);
+
+    const after = runner.get(url('/api/now'));
+    expect(asked(third).at(-1)).toBe('/api/now');
+    third.answer(3);
+    await after;
   });
 
   const turns50 = (id: string): string => `/api/sessions/${id}/turns?payload=0&reminders=new&limit=50`;
