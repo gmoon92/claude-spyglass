@@ -81,6 +81,6 @@ export function doneOf(rows: readonly TrimSeen[], now: number): TrimDone[] {
   });
 }
 
-/** 마지막으로 다듬기 전날에 잰, 대화를 시작할 때 읽는 양. */
+/** 가장 먼저 다듬은 것의 전날에 잰, 대화를 시작할 때 읽는 양. 그날 못 쟀으면 뒤의 것으로 메우지 않는다. */
 export const tokensBefore = (rows: readonly TrimSeen[]): number | null =>
-  rows.filter((r) => r.gone_at !== null).reduce<TrimSeen | null>((a, r) => (a === null || r.gone_at! > a.gone_at! ? r : a), null)?.start_tokens ?? null;
+  rows.filter((r) => r.gone_at !== null).reduce<TrimSeen | null>((a, r) => (a === null || r.gone_at! < a.gone_at! ? r : a), null)?.start_tokens ?? null;
