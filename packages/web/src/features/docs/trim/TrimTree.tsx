@@ -33,6 +33,8 @@ export interface TrimTreeProps {
   onPick: (id: string) => void;
 }
 
+/** 둘을 이은 가지 이름을 두 줄로 나눌 자리: 가운뎃점 뒤, and 와 和 앞. */
+const JOINT = /(?<=[·・])|(?=and |和)/;
 /** 이름표를 찾아볼 거리. */
 const FAR = { mark: 130, limb: 110 } as const;
 const NEAR = 14;
@@ -98,7 +100,9 @@ export function TrimTree({ spec, pair, names, inset, lead, foot, look, dark, tip
     // 글꼴과 자간이 걸린 그대로의 크기. 놓기 전에는 가려져 있다.
     const measured = [...(cv.parentElement?.querySelectorAll<HTMLElement>('[data-name]') ?? [])].map((el): Label => {
       const limb = el.dataset.look === 'limb';
-      return { id: el.dataset.name!, width: el.offsetWidth, height: el.offsetHeight, far: limb ? FAR.limb : FAR.mark, limb };
+      const [height, lines] = [el.offsetHeight / (el.dataset.split === undefined ? 1 : 2), [...el.querySelectorAll('span')].map((s) => s.offsetWidth)];
+      const size = { width: lines.length > 1 ? lines.reduce((a, n) => a + n, 0) : el.offsetWidth, height };
+      return { id: el.dataset.name!, ...size, far: limb ? FAR.limb : FAR.mark, limb, split: lines.length > 1 ? { width: Math.max(...lines), height: height * 2 } : undefined };
     });
     const at = placeLabels(measured, drawn[drawn.length - 1], { left: pair ? left + wide : left, right, top: inset.top + 8, bottom: by + 8, lead: text });
     c.strokeStyle = color('ink');
@@ -142,7 +146,7 @@ export function TrimTree({ spec, pair, names, inset, lead, foot, look, dark, tip
         const spot = spots.get(id);
         const own = { 'data-name': id, 'data-look': kind, style: spot ? { left: spot.x, top: spot.y } : { visibility: 'hidden' as const } };
         return kind === 'limb'
-          ? <span key={id} className="trim-limb" {...own}>{text} <small>{count}</small></span>
+          ? <span key={id} className="trim-limb" data-split={spot?.split ? '' : undefined} {...own}>{text.split(JOINT).map((part, i, all) => <span key={part}>{part}{i === all.length - 1 ? <> <small>{count}</small></> : null}</span>)}</span>
           : <button key={id} type="button" className="trim-mark" data-tip={text} data-tip-cut="" onClick={() => onPick(id)} {...own}>{text}</button>;
       })}
       {said && tip ? <p className="trim-tip" style={{ left: tip.x, top: tip.y }}><b>{said.name}</b>{said.words}</p> : null}

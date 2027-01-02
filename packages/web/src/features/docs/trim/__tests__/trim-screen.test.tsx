@@ -8,6 +8,7 @@ import { setPrivacyMask } from '../../../../lib/privacy-mask';
 import { useThemeStore } from '../../../../themes/theme-store';
 import { onPanels, togglePanel, usePanelsStore } from '../../../../components/panels/panels-store';
 import { initialSSEState, useSSEStore } from '../../../../stores/sse-store';
+import { watchSlides } from '../../../../test-support/slid-rows';
 import { openRoom } from '../../../../test-support/theme-room';
 import { trimAfter, trimNone, trimTwelve, trimUsual, trimWanted } from '../../../../test-support/trim-fixture';
 import { DocsScreen } from '../../DocsScreen';
@@ -128,6 +129,24 @@ describe('다듬을 것', () => {
     const row = all('.trim-pair').find((p) => p.textContent!.startsWith(first.name))!;
     await press(button('ui:pane.undo', row));
     expect(names()).toContain(first.name);
+  });
+  it('제외하면 남은 줄과 그 밑의 것이 미끄러지고, 되돌리면 사이에 끼어 바로 바뀐다. 고르기만 하면 움직이지 않는다', async () => {
+    answer = { ...trimTwelve, items: trimTwelve.items.slice(0, 5) };
+    await render(<TodoPanel />);
+    const { slid, stop } = watchSlides();
+    try {
+      await press(all('.trim-row')[1]);
+      expect(slid).toEqual([]);
+      const keys = [...answer.items, ...answer.excluded].map((i) => i.key).sort();
+      const [first, , third] = answer.items.map((i) => String(keys.indexOf(i.key)));
+      await press(all('.trim-row')[0]);
+      await press(button('ui:trim.leave-out'));
+      expect(slid).toEqual(expect.arrayContaining([third, 'foot']));
+      expect(slid).not.toContain(first);
+      slid.length = 0;
+      await press(button('ui:pane.undo'));
+      expect([names().length, slid]).toEqual([5, []]);
+    } finally { stop(); }
   });
   it('저장하지 못하면 그것이 펴진 채로 까닭이 보인다. 다섯 밖의 것과 하나뿐이던 되돌리기도 그렇다', async () => {
     answer = { ...trimTwelve, excluded: trimUsual.excluded.slice(0, 1) };

@@ -23,6 +23,8 @@ export interface TrimParts {
   records: TrimRecords;
   /** 이 컴퓨터를 재지 못했으면 null. */
   computer: Pick<ThisComputer, 'talks' | 'asOf'> | null;
+  /** 긴 대화 가운데 꺼진 것이 확실한 것. 다듬을 것이 아니다. */
+  closed: ReadonlySet<string>;
   excluded: ReadonlySet<string>;
   seen: readonly TrimSeen[];
   now: number;
@@ -53,7 +55,7 @@ export function foundIn({ docs, records, now }: Pick<TrimParts, 'docs' | 'record
   ].map(asFound);
 }
 
-function itemsOf({ docs, records, computer, now }: TrimParts, isYoung: boolean): TrimItem[] {
+function itemsOf({ docs, records, computer, closed, now }: TrimParts, isYoung: boolean): TrimItem[] {
   const base = { doc: null, place: null, excluded: false, session_id: null };
   const items: TrimItem[] = [
     ...(isYoung || !docs ? [] : docs.unused).map((u): TrimItem => ({
@@ -66,7 +68,7 @@ function itemsOf({ docs, records, computer, now }: TrimParts, isYoung: boolean):
       ...base, key: namedKey('unused-tool', s.name), kind: 'unused-tool', name: s.name, why: { last_used: s.last, talks: s.unused.talks }, saves: s.unused.tokens === null ? null : { tokens: s.unused.tokens, per: 'request' },
     }] : [])),
     ...records.hooks.map((h): TrimItem => ({ ...base, key: `slow-hook:${h.id}`, kind: 'slow-hook', name: h.name, why: { times: h.times }, saves: h.wait_ms === null ? null : { wait_ms: h.wait_ms } })),
-    ...records.long.map((t): TrimItem => ({ ...base, key: `long-talk:${t.id}`, kind: 'long-talk', name: t.name, session_id: t.id, why: { full: t.full, basis: t.basis }, saves: null })),
+    ...records.long.filter((t) => !closed.has(t.id)).map((t): TrimItem => ({ ...base, key: `long-talk:${t.id}`, kind: 'long-talk', name: t.name, session_id: t.id, why: { full: t.full, basis: t.basis }, saves: null })),
     ...(computer ? longResting(computer).talks : []).flatMap((t): TrimItem[] => (t.name === null ? [] : [{
       ...base, key: `idle-talk:${t.sessionId}`, kind: 'idle-talk', name: t.name, session_id: t.sessionId,
       why: { days: Math.floor((now - t.since!) / DAY_MS), memory_bytes: t.memory }, saves: t.memory === null ? null : { memory_bytes: t.memory },
@@ -84,13 +86,13 @@ function branchesOf({ docs, records }: TrimParts, items: readonly TrimItem[], do
   type Dated = TrimTwig & { last: string | null };
   const twig = (t: Partial<Dated> & Pick<Dated, 'key' | 'name'>): Dated => ({ days: null, days_30: null, bloomed: false, done: null, last: null, ...t, item: t.item !== undefined && t.item !== null && shown.has(t.item) ? t.item : null });
   const gone = (kind: TrimDone['kind']): Dated[] => done.filter((d) => d.kind === kind).map((d) => twig({ key: d.key, name: d.name, days: 0, days_30: 0, done: d.key }));
-  const itemOfRule = (key: string): string | null => items.find((i) => i.kind === 'repeated-rule' && i.why.places.some((p) => ruleKey(p) === key))?.key ?? null;
+  const itemsOfRule = (key: string): string[] => items.filter((i) => i.kind === 'repeated-rule' && i.why.places.some((p) => ruleKey(p) === key)).map((i) => i.key);
   const doneOfRule = (key: string): string | null => done.find((d) => d.kind === 'repeated-rule' && ruleKey(d.from!) === key)?.key ?? null;
   const line = (twigs: Dated[]): TrimTwig[] => twigs
     .sort((a, b) => Number(b.item !== null || b.done !== null) - Number(a.item !== null || a.done !== null) || (b.last ?? '').localeCompare(a.last ?? '') || (b.days ?? 0) - (a.days ?? 0) || a.name.localeCompare(b.name))
     .map(({ last: _, ...t }) => t);
   return [
-    { kind: 'rule', docs: line((docs?.rules ?? []).map((r) => twig({ ...r, item: itemOfRule(r.key), done: doneOfRule(r.key) }))) },
+    { kind: 'rule', docs: line((docs?.rules ?? []).map((r) => { const [item = null, ...also] = itemsOfRule(r.key); return twig({ ...r, item, ...(also.length > 0 ? { also } : {}), done: doneOfRule(r.key) }); })) },
     { kind: 'skill', docs: line([...(docs?.skills ?? []).map(twig), ...gone('unused-doc')]) },
     { kind: 'tool', docs: line([
       ...records.servers.filter((s) => !ended.has(namedKey('unused-tool', s.name))).map((s) => twig({ key: namedKey('tool', s.name), name: s.name, days: s.days, days_30: s.days_30, last: s.last, item: namedKey('unused-tool', s.name) })),
@@ -122,6 +124,9 @@ export function trimAnswer(parts: TrimParts): Trim {
   const total = left && Object.values(left).reduce((a, n) => a + n, 0);
   const state = new Map<string, 'long' | 'idle'>();
   for (const i of items) if ((i.kind === 'long-talk' || i.kind === 'idle-talk') && !state.has(i.session_id!)) state.set(i.session_id!, i.kind === 'long-talk' ? 'long' : 'idle');
+  // 긴 대화는 기록에서 찾는다. 이 컴퓨터를 재지 못했거나 켜졌는지 모르면 도는 대화에 없다.
+  const running = new Set(computer?.talks.map((t) => t.sessionId));
+  const lost = records.long.filter((t) => state.has(t.id) && !running.has(t.id)).map((t) => ({ sessionId: t.id, name: t.name }));
   // 한 파일에서 줄인 문장이 여러 짝에 걸리면 짝마다 세지 않고 큰 것 하나만 센다.
   const cuts = new Map<string, number>();
   for (const d of done) if (d.before !== null && d.after !== null) { const at = d.kind === 'repeated-rule' ? d.from! : d.key; cuts.set(at, Math.max(cuts.get(at) ?? 0, d.before - d.after)); }
@@ -134,7 +139,7 @@ export function trimAnswer(parts: TrimParts): Trim {
     },
     items: items.map(hideItem), excluded: all.filter((i) => excluded.has(i.key)).map((i) => hideItem({ ...i, excluded: true })),
     unused: total === null ? null : total + docs!.unused.length, left_out: left && { total: total!, by: left },
-    talks: (computer?.talks ?? []).map((t) => ({ session_id: t.sessionId, name: t.name && hidden(t.name), state: state.get(t.sessionId) ?? 'normal' })),
+    talks: [...(computer?.talks ?? []), ...lost].map((t) => ({ session_id: t.sessionId, name: t.name && hidden(t.name), state: state.get(t.sessionId) ?? 'normal' })),
     done: done.map((d) => ({ ...d, name: hidden(d.name), from: d.from && hidden(d.from), to: d.to && hidden(d.to) })),
     saved: cut.length === 0 ? null : cut.reduce((a, n) => a + n, 0),
     branches: branches.map((b) => ({ ...b, docs: b.docs.map((t) => ({ ...t, name: hidden(t.name) })) })),

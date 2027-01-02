@@ -9,6 +9,7 @@
  */
 import type { Database } from 'bun:sqlite';
 import { endSession } from '@spyglass/storage';
+import type { ThisComputer } from '@spyglass/types';
 import type { AlertFacts } from '../alerts/facts';
 import { broadcastSessionUpdate } from '../sse';
 import { aliveTalks, type Processes, type Reading } from './processes';
@@ -23,6 +24,16 @@ export function closedTalks(asks: readonly Ask[], written: readonly RunningTalk[
     const files = written.filter((t) => t.sessionId === id);
     return files.length > 0 && !alive.has(id) && files.every(({ pid }) => (processes.get(pid)?.startedAt ?? Infinity) > at);
   }).map((a) => a.session_id));
+}
+
+/** 잰 답에 없는 대화 가운데 꺼진 것이 확실한 것. 대화를 재지 못했거나 파일이 없으면 모르는 것이라 넣지 않는다. 잰 뒤에 켠 것도 넣지 않는다. */
+export function closedSince(ids: readonly string[], written: readonly RunningTalk[] | null, computer: Pick<ThisComputer, 'talks' | 'claude' | 'asOf'> | null): Set<string> {
+  if (!written || !computer || computer.claude === null) return new Set();
+  const alive = new Set(computer.talks.map((t) => t.sessionId));
+  return new Set(ids.filter((id) => {
+    const files = written.filter((t) => t.sessionId === id);
+    return files.length > 0 && !alive.has(id) && files.every((t) => t.startedAt < computer.asOf);
+  }));
 }
 
 /** 꺼진 대화의 물음을 뺀 값. 물음이 없으면 프로세스를 읽지 않는다. */

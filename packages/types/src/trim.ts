@@ -92,6 +92,8 @@ export interface TrimTwig {
   bloomed: boolean;
   /** 후보이거나 다듬은 것이면 그 key. */
   item: string | null;
+  /** 같은 문장이 셋 이상의 문서에 있으면 한 규칙이 여러 짝에 든다. item 말고 나머지 짝의 key. */
+  also?: string[];
   done: string | null;
 }
 
@@ -102,7 +104,7 @@ export interface TrimBranch {
   docs: TrimTwig[];
 }
 
-/** 지금 열려 있는 대화. 후보가 아닌 것은 normal, 길면서 대기도 하면 items 에서 앞에 오는 쪽이다. */
+/** 지금 열려 있는 대화. 후보인 대화는 켜졌는지 몰라도 든다. 후보가 아닌 것은 normal, 길면서 대기도 하면 items 에서 앞에 오는 쪽이다. */
 export interface TrimTalk {
   session_id: string;
   /** 모르면 null. */

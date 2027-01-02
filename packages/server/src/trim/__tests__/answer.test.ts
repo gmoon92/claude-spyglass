@@ -19,7 +19,7 @@ const parts: TrimParts = {
     since: '2025-10-01', filling: false, servers: [server('plant-book'), server('tide-table')], long: [], fates: {},
     hooks: [{ id: 'h1', name: 'check-leaves.sh', times: 3, wait_ms: 1_000 }], problems: [{ id: 'p1', name: '잎 색을 잘못 읽음', days: 2, clear: 1, stopped: false }],
   },
-  computer: null, excluded: new Set(), now: NOW,
+  computer: null, closed: new Set(), excluded: new Set(), now: NOW,
   seen: [gone('unused-doc:skill:old-planner', 'unused-doc', '/garden/.claude/skills/old-planner/SKILL.md'), gone('unused-tool:tide-table', 'unused-tool', null), gone('repeated-rule:x', 'repeated-rule', '/garden/CLAUDE.md')],
 };
 
@@ -30,5 +30,32 @@ describe('문서와 도구의 수', () => {
     expect(names.sort()).toEqual(['hook:h1', `rule:${printOf('/garden/CLAUDE.md')}`, 'skill:seed-finder', 'skill:water-plan', 'tool:plant-book'].sort());
     expect(start.docs).toBe(names.length);
     expect(trimAnswer({ ...parts, docs: null }).start.docs).toBeNull();
+  });
+});
+
+describe('후보는 모두 그림에 있다', () => {
+  const places = ['/garden/CLAUDE.md', '/garden/soil.md', '/garden/water.md'];
+  it('같은 문장이 문서 셋에 있으면 짝 셋이 모두 규칙의 가지에 걸린다', () => {
+    const repeated = [[0, 1], [0, 2], [1, 2]].map(([a, b]) => ({ key: `repeated-rule:${a}${b}`, kind: 'repeated-rule' as const, name: 'x.md', place: places[b], places: [places[a], places[b]] as [string, string], sentences: ['물은 아침에 준다'], prints: null, tokens: 5 }));
+    const { items, branches } = trimAnswer({ ...parts, seen: [], docs: { ...parts.docs!, repeated, rules: places.map((p) => twig(`rule:${printOf(p)}`)) } });
+    const held = branches[0].docs.flatMap((d) => [d.item, ...(d.also ?? [])]);
+    expect(items.filter((i) => i.kind === 'repeated-rule').map((i) => i.key).filter((key) => !held.includes(key))).toEqual([]);
+  });
+  it('긴 대화는 후보와 열린 대화에 함께 있거나 함께 없다. 꺼진 것이 확실하면 제외한 것에서도 빠진다', () => {
+    const long = [{ id: 's-long', name: '온실 온도표를 만들어 줘', full: 0.88, basis: { max: 400_000, why: 'default' as const } }];
+    const talk = { sessionId: 's-long', name: '온실 온도표를 만들어 줘', state: 'working', memory: null, since: null } as unknown as NonNullable<TrimParts['computer']>['talks'][number];
+    const [both, none] = [{ items: 1, excluded: 0, talks: ['long'] }, { items: 0, excluded: 0, talks: [] }];
+    const seenIn = (more: Partial<TrimParts>) => {
+      const { items, excluded, talks } = trimAnswer({ ...parts, records: { ...parts.records, long }, ...more });
+      const count = (list: typeof items) => list.filter((i) => i.kind === 'long-talk').length;
+      return { items: count(items), excluded: count(excluded), talks: talks.map((t): string => t.state) };
+    };
+    const [closed, excluded] = [new Set(['s-long']), new Set(['long-talk:s-long'])];
+    expect(seenIn({ computer: null })).toEqual(both);
+    expect(seenIn({ computer: { talks: [], asOf: NOW } })).toEqual(both);
+    expect(seenIn({ computer: { talks: [talk], asOf: NOW } })).toEqual(both);
+    expect(seenIn({ computer: { talks: [], asOf: NOW }, closed })).toEqual(none);
+    expect(seenIn({ computer: { talks: [], asOf: NOW }, excluded })).toEqual({ ...none, excluded: 1 });
+    expect(seenIn({ computer: { talks: [], asOf: NOW }, closed, excluded })).toEqual(none);
   });
 });
