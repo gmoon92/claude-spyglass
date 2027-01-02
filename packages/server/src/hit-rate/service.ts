@@ -246,7 +246,7 @@ export function activeDocsHealthRunner(): DocsHealthRunner | null {
 
 let runner: DocsHealthRunner | null = null;
 /** 같은 키의 계산은 한 번만 — 끝나면 지운다. */
-const inflight = new Map<string, Promise<void>>();
+const inflight = new Map<string, Promise<DocsHealthResult | null>>();
 /** 값 없이 실패한 키 — 한 번 실패를 돌려준 뒤 지워, 다음 요청이 다시 계산을 띄운다. */
 const failures = new Map<string, { at: number; error: string }>();
 /**
@@ -294,17 +294,22 @@ function kick(db: Database, active: DocsHealthRunner, cacheKey: string, range: D
       } catch (err) {
         logVerbose(`[docs-health] list not kept: ${err instanceof Error ? err.message : String(err)}`);
       }
+      return value;
     })
     .catch((err: unknown) => {
       const error = err instanceof Error ? err.message : String(err);
       failures.set(cacheKey, { at: Date.now(), error });
       logVerbose(`[docs-health] background compute failed: ${error}`);
+      return null;
     })
     .finally(() => {
       inflight.delete(cacheKey);
     });
   inflight.set(cacheKey, job);
 }
+
+/** 지금 도는 셈. 실패하면 null 로 끝난다. */
+export const docsHealthJob = (cacheKey: string): Promise<DocsHealthResult | null> | undefined => inflight.get(cacheKey);
 
 /**
  * 문서 건강 상태 — 라우트·예열이 쓴다.
