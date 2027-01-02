@@ -2212,7 +2212,7 @@
   "unread.head": "記録を読み込めませんでした",
   "unread.panel": "記録を読み込めないため表示できません",
   "update.card.busy": "進行中の回答{{count}}件が途切れることがあります",
-  "update.card.done": "{{tag}} に更新しました",
+  "update.card.done": "{{tag}} 更新完了",
   "update.card.news": "変更内容を見る",
   "update.card.paste": "ターミナルに貼り付けて実行してください",
   "update.card.paste-app": "実行後、アプリを開き直してください",
