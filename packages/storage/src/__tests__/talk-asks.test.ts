@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'bun:test';
 import { Database } from 'bun:sqlite';
 import { runMigrations } from '../migrator';
 import { createRequest } from '../queries/request/write';
-import { countEditedFiles, getAskDid, getAskSteps, getTalkLengthBars } from '../queries/talk-asks';
+import { getAskDid, getAskSteps, getTalkLengthBars } from '../queries/talk-asks';
 
 let db: Database;
 let seq = 0;
@@ -26,15 +26,6 @@ beforeEach(() => {
   db.run("INSERT INTO sessions (id, project_name, started_at) VALUES ('s', 'shop', 0)");
 });
 afterEach(() => db.close());
-
-it('고친 파일은 겹치지 않게 세고, 맡긴 일이 고친 것도 세고, 임시 파일은 뺀다', () => {
-  tool(1, 'Write', '/p/a.ts');
-  tool(2, 'Edit', '/p/a.ts');
-  tool(3, 'Edit', '/p/b.ts', { agent_id: 'sub' });
-  tool(4, 'Write', '/private/tmp/x.py');
-  tool(5, 'Read', '/p/c.ts');
-  expect([countEditedFiles(db, 's'), countEditedFiles(db, 'none')]).toEqual([2, 0]);
-});
 
 describe('한 일', () => {
   const did = () => Object.fromEntries(getAskDid(db, 's', [{ id: 'a', at: 10 }, { id: 'b', at: 20 }, { id: 'c', at: 30 }]));

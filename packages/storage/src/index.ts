@@ -181,8 +181,8 @@ export { listTrimExcluded, listTrimSeen, saveTrimSeen, setTrimExcluded, type Tri
 export { docDeletedAt, firstCallsByProject, listDocFiles, recordedSince, serverGoneSince, serverUseDays, talksByInstruction, talksWithServer, tokensAtStart, wantedAgain, type Wanted } from './queries/trim-sizes';
 export { localDay } from './queries/find';
 export { countTalkFolds, findTalkProject, getTalk, listTalks, parseTalkPosition, type TalkRow } from './queries/talks';
-export { countEditedFiles, getAskDid, getAskSteps, getTalkLengthBars, listAskCandidates, turnStartedAt } from './queries/talk-asks';
-export { getTalkFiles, isTalkFile, type TalkFileRow } from './queries/talk-files';
+export { getAskDid, getAskSteps, getTalkLengthBars, listAskCandidates, turnStartedAt } from './queries/talk-asks';
+export { countEditedFiles, getTalkFiles, isTalkFile, type TalkFileRow } from './queries/talk-files';
 export { getTalkSavings } from './queries/talk-savings';
 export { getFirstMainRequestId, getLastMainRequestId } from './queries/proxy';
 export { drainRecountQueue } from './queries/usage/recount-queue';

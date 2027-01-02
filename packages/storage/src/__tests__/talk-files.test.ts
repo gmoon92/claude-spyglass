@@ -4,7 +4,7 @@ import { Database } from 'bun:sqlite';
 import { runMigrations } from '../migrator';
 import { FIND_RECOUNT } from '../queries/find-texts';
 import { createRequest } from '../queries/request/write';
-import { getTalkFiles, isTalkFile } from '../queries/talk-files';
+import { countEditedFiles, getTalkFiles, isTalkFile } from '../queries/talk-files';
 import { drainRecountQueue } from '../queries/usage/recount-queue';
 
 let db: Database;
@@ -16,8 +16,8 @@ beforeEach(() => {
 });
 afterEach(() => db.close());
 
-const call = (at: number, tool_name: string, tool_detail: string | undefined, { response, event_type = 'tool', session = 'a', input = {} }: { response?: object; event_type?: string; session?: string; input?: object } = {}): void => {
-  createRequest(db, { id: `r${seq++}`, session_id: session, turn_id: `t${at}`, timestamp: at, type: 'tool_call', event_type, tool_name, tool_detail, payload: JSON.stringify({ tool_input: input, tool_response: response }) });
+const call = (at: number, tool_name: string, tool_detail: string | undefined, { response, event_type = 'tool', session = 'a', input = {}, agent_id }: { response?: object; event_type?: string; session?: string; input?: object; agent_id?: string } = {}): void => {
+  createRequest(db, { id: `r${seq++}`, session_id: session, turn_id: `t${at}`, timestamp: at, type: 'tool_call', event_type, tool_name, tool_detail, agent_id, payload: JSON.stringify({ tool_input: input, tool_response: response }) });
 };
 
 it('파일마다 한 줄로 묶고, 새로 만든 것과 덮어쓴 것을 가린다', () => {
@@ -55,4 +55,22 @@ it('노트북도 잡힌다', () => {
   drainRecountQueue(db, [FIND_RECOUNT], 10_000, (_kind, err) => { if (err) throw err; });
   expect(getTalkFiles(db, 'a').rows.map((f) => f.path)).toEqual(['/repo/a.ipynb']);
   expect(isTalkFile(db, 'a', '/repo/a.ipynb')).toBe(true);
+});
+
+it('그림 아래의 수는 목록의 줄 수와 같다', () => {
+  const same = (session: string, ...turns: string[]): [number, number, number] => [countEditedFiles(db, session), getTalkFiles(db, session).rows.length, countEditedFiles(db, session, turns)];
+  call(1, 'Write', '/repo/a.ts');
+  call(2, 'Edit', '/repo/a.ts');
+  call(3, 'Edit', '/repo/b.ts', { agent_id: 'sub' });
+  call(4, 'NotebookEdit', undefined, { input: { notebook_path: '/repo/c.ipynb' } });
+  call(5, 'NotebookEdit', undefined, { input: { notebook_path: '/repo/d.ipynb' } });
+  call(6, 'Write', '/var/folders/x/made.py');
+  call(7, 'Write', '/private/tmp/y.py');
+  call(8, 'Edit', 'notes.md');
+  call(9, 'Edit', '/repo/blocked.ts', { event_type: 'pre_tool' });
+  call(10, 'Read', '/repo/read.ts');
+  call(11, 'Edit', '/var/folders/x/only.py', { session: 'b' });
+  call(12, 'Write', '/var/folders/x/more.py');
+  drainRecountQueue(db, [FIND_RECOUNT], 10_000, (_kind, err) => { if (err) throw err; });
+  expect([same('a', 't2', 't5'), same('b', 't11'), same('none')]).toEqual([[4, 4, 2], [0, 0, 0], [0, 0, 0]]);
 });

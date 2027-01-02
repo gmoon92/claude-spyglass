@@ -15,7 +15,7 @@ import { turnAt } from './now';
 import { inScope, type ProjectScope } from './project-scope';
 import { round } from './request/token-usage';
 import { myTalksBetween } from './session-state';
-import { countEditedFiles } from './talk-asks';
+import { countEditedFiles } from './talk-files';
 import { groupOf, LATE_MS as STOP_LATE_MS, type TurnStart } from './turn-group';
 import { callRows } from './usage/usage-rows';
 import { STEP_MS, usualStep } from './usual-step';
