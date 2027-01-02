@@ -115,6 +115,9 @@ export function trimAnswer(parts: TrimParts): Trim {
   const items = all.filter((i) => !excluded.has(i.key));
   const done = doneOf(seen, now);
   const branches = branchesOf(parts, items, done);
+  // 따로 세면 훅처럼 가지에만 있는 것이 빠진다. 옮기거나 끈 것은 가지에 남아도 더는 읽히지 않는다.
+  const removed = new Set(done.filter((d) => d.how !== 'sentences_cut').map((d) => d.key));
+  const standing = branches.filter((b) => b.kind !== 'problem').flatMap((b) => b.docs).filter((t) => t.done === null || !removed.has(t.done));
   const left = docs && !docs.unread && unused_from === null ? docs.left_out : null;
   const total = left && Object.values(left).reduce((a, n) => a + n, 0);
   const state = new Map<string, 'long' | 'idle'>();
@@ -127,7 +130,7 @@ export function trimAnswer(parts: TrimParts): Trim {
     since: records.since, unused_from, waiting: docs === null || docs.unread,
     start: {
       tokens: docs?.start_tokens ?? null, before_tokens: tokensBefore(seen),
-      docs: docs && docs.rules.length + docs.skills.length + records.servers.filter((s) => !done.some((d) => d.key === namedKey('unused-tool', s.name))).length,
+      docs: docs && standing.length,
     },
     items: items.map(hideItem), excluded: all.filter((i) => excluded.has(i.key)).map((i) => hideItem({ ...i, excluded: true })),
     unused: total === null ? null : total + docs!.unused.length, left_out: left && { total: total!, by: left },
