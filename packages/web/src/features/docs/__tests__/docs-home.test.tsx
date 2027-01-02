@@ -299,6 +299,30 @@ it.each([
   expect(all('.docs-sum li')).toHaveLength(0);
 });
 
+it.each([
+  ['사용되지 않은 때가 없고 세지 않은 때도 없음', { manual_turns: 0 }, 'all-called', null],
+  ['사용되지 않은 때가 없지만 압축되어 세지 않은 때가 있음', { manual_turns: 0, compacted_turns: 3 }, 'none-found', 3],
+  ['둘 다 있음', { compacted_turns: 2 }, null, 2],
+])('세지 않은 때가 있으면 늘 사용됐다고 하지 않는다 — %s', async (_, rule, words, unsure) => {
+  const [report, ...rest] = HEALTH.docs;
+  answers['/api/again?'] = feed([]);
+  answers['/api/docs-health?'] = { ...HEALTH, rule_summary: { human_turns: 9 }, docs: [{ ...report, rule: { called_turns: 6, manual_turns: 4, held_turns: 5, hit_rate: 1, broad: false, ...rule } }, ...rest] };
+  await open('/docs/7');
+  expect(text('.docs-sum')).toContain(words ? `ui:docs-detail.${words}` : 'ui:docs-home.missed');
+  await click('.docs-sum button');
+  expect(text('.docs-sum li').split('|')).toEqual(['ui:docs-detail.counted-mine', ...(unsure ? ['ui:docs-detail.counted-compacted'] : [])]);
+});
+
+it('명령 이름만 적힌 규칙이면 세지 않는다고 적고, 고쳐 달라는 글도 물음표도 없다', async () => {
+  const [report, ...rest] = HEALTH.docs;
+  answers['/api/again?'] = feed([]);
+  answers['/api/docs-health/docs/7/asks'] = { ...ASKS, missed: [], words: [] };
+  answers['/api/docs-health?'] = { ...HEALTH, docs: [{ ...report, rule: { called_turns: 6, manual_turns: 0, held_turns: 0, hit_rate: null, broad: true } }, ...rest] };
+  await open('/docs/7');
+  expect(text('.docs-sum')).toContain('ui:docs-detail.broad-rule');
+  expect(all('.docs-sum button, .again-paper')).toHaveLength(0);
+});
+
 it('사용되지 않은 때를 셀 수 없는 문서에는 물음표가 없다', async () => {
   answers['/api/again?'] = feed([]);
   await open('/docs/8');
