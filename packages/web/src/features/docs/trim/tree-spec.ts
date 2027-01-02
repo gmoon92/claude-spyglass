@@ -61,8 +61,9 @@ export function specOf(trim: Trim, shown: ReadonlySet<string>, now: number, { be
       return item ? LOOKS[item.kind] ?? null : d.bloomed ? 'bloom' : null;
     };
     const leaves = (d: TrimTwig): number => (kind === 'rule' ? RULE_LEAVES : Math.min(MOST_LEAVES, d.days_30 ?? 0));
-    const pickOf = (d: TrimTwig): string | null => d.done ?? (d.item !== null && items.has(d.item) ? d.item : null);
-    const own = firstOf(docs.filter((d) => d.item === null || !items.has(d.item) || shown.has(d.item)), MOST_TWIGS, (d) => near !== undefined && pickOf(d) === near);
+    const pickOf = (d: TrimTwig): string | null => d.done ?? (near !== undefined && d.also?.includes(near) ? near : d.item !== null && items.has(d.item) ? d.item : null);
+    const isNear = (d: TrimTwig): boolean => near !== undefined && pickOf(d) === near;
+    const own = firstOf(docs.filter((d) => d.item === null || !items.has(d.item) || shown.has(d.item) || isNear(d)), MOST_TWIGS, isNear);
     const twigs = own.map((d): TreeTwig => ({ id: d.key, pick: pickOf(d), twig: d, leaves: leaves(d), look: look(d), rest: 0 }));
     const rest = docs.filter((d) => !own.includes(d));
     // 묶은 가지는 든 것들의 평균이다. 모두 사용되지 않았으면 잎이 없다.

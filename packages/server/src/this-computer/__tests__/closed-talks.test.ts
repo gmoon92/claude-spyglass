@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'bun:test';
 import { Database } from 'bun:sqlite';
 import { createEvent, getNow, runMigrations } from '@spyglass/storage';
 import { readAlertFacts } from '../../alerts/facts';
-import { withoutClosedTalks } from '../closed-talks';
+import { closedSince, withoutClosedTalks } from '../closed-talks';
 import type { Process, Reading } from '../processes';
 import type { RunningTalk } from '../running-talks';
 
@@ -58,4 +58,16 @@ it('물음이 없으면 프로세스를 읽지 않는다', async () => {
   const facts = { ...readAlertFacts(db, NOW), asks: [] };
   const unused = () => Promise.reject(new Error('unused'));
   expect(await withoutClosedTalks(db, facts, { talks: unused, processes: unused })).toBe(facts);
+});
+
+describe('잰 답에 없는 대화', () => {
+  const measured = (claude: number | null, ...ids: string[]) => ({ asOf: NOW, claude, talks: ids.map((sessionId) => ({ sessionId })) as never });
+  const closed = (written: RunningTalk[] | null, computer: Parameters<typeof closedSince>[2]) => [...closedSince(['s1'], written, computer)];
+  it('파일이 있는데 잰 대화에 없으면 꺼졌다', () => expect(closed([file(10)], measured(0))).toEqual(['s1']));
+  it('켜졌거나, 재지 못했거나, 파일이 없거나, 잰 뒤에 켰으면 꺼졌다고 하지 않는다', () => {
+    expect(closed([file(10)], measured(3, 's1'))).toEqual([]);
+    expect([closed([file(10)], null), closed([file(10)], measured(null)), closed(null, measured(0))]).toEqual([[], [], []]);
+    expect(closed([file(10, 's2')], measured(0))).toEqual([]);
+    expect(closed([file(10), file(12, 's1', NOW + 1)], measured(0))).toEqual([]);
+  });
 });

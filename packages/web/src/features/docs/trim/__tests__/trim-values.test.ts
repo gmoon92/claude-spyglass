@@ -7,7 +7,7 @@ import { trimAfter, trimNone, trimTwelve, trimUsual, trimWanted, trimYoung } fro
 import { panels } from '../../../../components/panels/list';
 import { TRIM_PANELS } from '../panel-ids';
 import { placeLabels, type Label } from '../place-labels';
-import { keysOf, specOf, standing, type TreeTwig } from '../tree-spec';
+import { isDrawn, keysOf, specOf, standing, type TreeTwig } from '../tree-spec';
 import { askOf, cutOf, gainOf, leadOf, placeText, restoreOf, stateOf, twigWords, whyOf } from '../trim-words';
 import { withPut } from '../use-trim';
 
@@ -188,6 +188,15 @@ describe('가지와 잎', () => {
     const trim = withPut(trimUsual, { [long.key]: true });
     expect(specOf(trim, new Set(), NOW).shoots.find((s) => s.id === long.session_id)).toMatchObject({ pick: null, look: 'normal' });
     expect(trim.excluded.map((i) => i.key)).toContain(long.key);
+  });
+});
+
+describe('고른 것은 늘 그림에 있다', () => {
+  it('같은 문장이 문서 셋에 있으면 짝이 셋이다. 가지를 나눠 쓰는 짝을 골라도 그 가지가 그것이 된다', () => {
+    const items = ['ab', 'ac', 'bc'].map((pair) => ({ ...item(trimUsual, 'repeated-rule'), key: `repeated-rule:${pair}` }));
+    const rule = (key: string, own: string, also?: string[]) => ({ key: `rule:${key}`, name: 'CLAUDE.md', days: null, days_30: null, bloomed: false, item: `repeated-rule:${own}`, also, done: null });
+    const trim: Trim = { ...trimNone, items, branches: [{ kind: 'rule', docs: [rule('a', 'ab', ['repeated-rule:ac']), rule('b', 'ab', ['repeated-rule:bc']), rule('c', 'ac', ['repeated-rule:bc'])] }] };
+    for (const { key } of items) expect(isDrawn(specOf(trim, new Set([key]), NOW, { near: key }), key)).toBe(true);
   });
 });
 

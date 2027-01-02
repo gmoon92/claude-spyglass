@@ -20,7 +20,8 @@ import type { TrimRecords } from '../trim/records';
 import { docsNow, nextSeen, type Fate } from '../trim/seen';
 import { jsonResponse } from './_shared';
 import { docsRange } from './docs-health';
-import { meterOf, type ReadInside } from './this-computer';
+import { closedSince } from '../this-computer/closed-talks';
+import { meterOf, runningTalks, type ReadInside } from './this-computer';
 
 /** 문서의 이름이 든다. */
 const KEY_MAX = 300;
@@ -68,6 +69,8 @@ async function readTrim(db: Database, read: ReadInside): Promise<Response> {
       return null;
     }),
   ]);
+  const long = records.long.map((t) => t.id).filter((id) => !computer?.talks.some((t) => t.sessionId === id));
+  const closed = closedSince(long, long.length > 0 ? await runningTalks(db) : null, computer);
   const before = listTrimSeen(db);
   // 다 세지 않은 답으로는 없어졌다고 적지 않는다.
   const seen = docs && !docs.unread
@@ -78,7 +81,7 @@ async function readTrim(db: Database, read: ReadInside): Promise<Response> {
   } catch (err) {
     logVerbose(`[trim] seen not saved: ${err instanceof Error ? err.message : String(err)}`);
   }
-  const data = trimAnswer({ docs, records, computer, excluded: listTrimExcluded(db), seen: seen.rows, now });
+  const data = trimAnswer({ docs, records, computer, closed, excluded: listTrimExcluded(db), seen: seen.rows, now });
   const retry = docsRetry || (records.filling ? FILLING_RETRY_MS : 0);
   return jsonResponse({ success: true, ...(retry > 0 ? { status: 'stale', retry_after_ms: retry } : {}), data });
 }
