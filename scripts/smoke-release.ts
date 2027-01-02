@@ -10,7 +10,7 @@
  * 앱에 언어 폴더가 있는지도 본다. 비어 있는 폴더라 묶는 방법에 따라 말없이 빠지고, 빠지면 한국어 맥에서도 창이 영어로 처음 뜬다.
  * 격리: HOME 을 임시 폴더로 바꾸고 빈 포트를 쓴다 — 이 기계의 ~/.spyglass 와 실행 중인 서버를 건드리지 않는다.
  * 켠 폴더에는 설정 파일과 부품을 미리 둔다 — 배포본이 하나라도 읽으면 실패다.
- * 관계 그래프는 결과만 적는다. 배포본에서 열리지 않는 것이 알려진 문제라, 고칠 때까지 빌드를 막지 않는다.
+ * 배포본은 관계 그래프를 쓰지 않는다(packages/storage-graph/src/runtime/enabled.ts). 열려고 하면 실패다.
  */
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -192,14 +192,13 @@ async function smoke(target: Target): Promise<string[]> {
     const page = await fetch(`${base}/`);
     report('화면 파일', page.status === 200 && (page.headers.get('content-type') ?? '').includes('text/html'), String(page.status));
 
-    let client: { state?: string; error?: string | null } = {};
-    await waitFor(async () => {
-      const status = await get('/api/graph/status');
-      client = (status.data ?? status).client ?? {};
-      return client.state === 'ready' || client.state === 'failed';
-    }, WAIT_MS);
-    console.log(`  참고  관계 그래프 — ${client.state === 'ready' ? '열림' : `안 열림(${client.state}): ${String(client.error).slice(0, 200)}`}`);
-    // 그래프까지 열어 본 뒤라야 부품을 찾는 자리도 지난다
+    // 그래프가 꺼져 있지 않으면 이 조회가 연다 — 부품을 찾는 자리도 지난다
+    const flow = await get('/api/graph/unified-flow?center_kind=skill&center_name=smoke');
+    const graph = (await get('/api/graph/status')).data;
+    const items: { id: string }[] = (await get('/api/status')).data.items;
+    const isOff = graph.client.state === 'off' && !graph.sync.running && flow.data.unavailable === true && !items.some(({ id }) => id === 'graph');
+    const graphLog = log.match(/^.*\[graph-.*$/m)?.[0] ?? '';
+    report('관계 그래프를 열지 않음', isOff && !graphLog, `${graph.client.state}${graphLog && `, 로그: ${graphLog.slice(0, 200)}`}`);
     report('켠 폴더의 파일을 읽지 않음', readFiles().length === 0, readFiles().join(', '));
   } catch (err) {
     report('확인 도중 오류', false, String(err));

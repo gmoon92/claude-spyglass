@@ -186,7 +186,7 @@ export function startServer(options: {
     console.warn('[Server] system_reminder CAS migration skipped:', err);
   }
 
-  // Graph projection sync worker — 그래프는 항상 켜진 상태로 고정 (v4.3.x).
+  // Graph projection sync worker — 설치본에서는 아무것도 하지 않는다(storage-graph runtime/enabled.ts).
   //   - 그래프는 첫 화면이 다 찬 뒤에 연다(graph-start.ts). 그동안의 기록은 outbox 에 남아 이어서 들어간다.
   //   - 실패해도 main loop 영향 없음 — try/catch 흡수 + 회로 OPEN.
   graphStart = createGraphStart();

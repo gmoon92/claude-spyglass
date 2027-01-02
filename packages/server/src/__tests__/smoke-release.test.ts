@@ -31,9 +31,11 @@ function writeServer(bin: string, body: string, bunVersion = BUN): void {
   chmodSync(path, 0o755);
 }
 
-/** 소스로 켜면 Bun 이 켠 폴더의 설정 파일을 읽으므로, 배포본처럼 보이게 다른 폴더로 옮겨 켠다. */
-const fromSource = (env = '', cd = `cd '${ROOT}'`): string =>
-  `${cd}\nexport SPYGLASS_WEB_ROOT='${join(dist, 'web')}' SPYGLASS_MIGRATIONS_ROOT='${join(ROOT, 'packages/storage/migrations')}' ${env}\nexec '${process.execPath}' '${SERVER}' "$@"`;
+const GRAPH_OFF = `--preload '${join(import.meta.dir, 'graph-off-preload.ts')}'`;
+
+/** 배포본처럼 보이게 한다 — 소스로 켜면 Bun 이 켠 폴더의 설정 파일을 읽으므로 다른 폴더로 옮겨 켜고, 그래프는 끈다. */
+const fromSource = (env = '', cd = `cd '${ROOT}'`, bunArgs = GRAPH_OFF): string =>
+  `${cd}\nexport SPYGLASS_WEB_ROOT='${join(dist, 'web')}' SPYGLASS_MIGRATIONS_ROOT='${join(ROOT, 'packages/storage/migrations')}' ${env}\nexec '${process.execPath}' ${bunArgs} '${SERVER}' "$@"`;
 
 function smoke(env: Record<string, string | undefined> = process.env): { code: number; out: string } {
   const r = Bun.spawnSync([process.execPath, join(ROOT, 'scripts/smoke-release.ts'), V, dist], { env, stderr: 'pipe' });
@@ -49,11 +51,17 @@ beforeEach(() => {
 });
 afterEach(() => rmSync(dist, { recursive: true, force: true }));
 
-it('멀쩡하면 0 으로 끝나고, 그래프 상태는 적기만 한다', () => {
+it('멀쩡하면 0 으로 끝난다', () => {
   const { code, out } = smoke();
   expect({ code, out }).toMatchObject({ code: 0 });
   expect(out).toContain('모두 통과');
-  expect(out).toContain('관계 그래프');
+});
+
+it('그래프를 여는 서버가 있으면 1 로 끝난다', () => {
+  for (const bin of BINS) writeServer(bin, fromSource('', undefined, ''));
+  const { code, out } = smoke();
+  expect(code).toBe(1);
+  expect(out).toMatch(/서버 \w+: 관계 그래프를 열지 않음/);
 });
 
 it('켜지지 않는 서버가 하나라도 있으면 1 로 끝나고 어느 것인지 알린다', () => {

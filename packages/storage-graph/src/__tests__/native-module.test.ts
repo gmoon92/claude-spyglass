@@ -96,6 +96,39 @@ describe('배포본의 부품 찾기', () => {
   }, 60_000);
 });
 
+describe('설치본(컴파일한 실행 파일)', () => {
+  it('그래프를 열지 않는다 — 부품을 읽지 않고 로그도 없다', () => {
+    const dir = realpathSync(mkdtempSync(join(tmpdir(), 'graph-shipped-')));
+    try {
+      // 켠 폴더와 NODE_PATH 에 부품이 있어도 읽으면 안 된다
+      const modules = join(dir, 'node_modules');
+      const pkg = join(modules, '@ladybugdb/core');
+      mkdirSync(pkg, { recursive: true });
+      writeFileSync(join(pkg, 'package.json'), JSON.stringify({ name: '@ladybugdb/core', main: 'index.js' }));
+      writeFileSync(join(pkg, 'lbugjs.node'), '');
+      writeFileSync(join(pkg, 'index.js'), "console.log('부품을 읽음');");
+      const entry = join(dir, 'entry.ts');
+      writeFileSync(entry, `import { deleteOldGraphData, getLadybugClient, getLadybugClientStatus, restartGraphSyncWorker, startGraphSyncWorker, stopGraphSyncWorker } from ${JSON.stringify(join(import.meta.dir, '../index.ts'))};
+        startGraphSyncWorker();
+        await Bun.sleep(600);
+        await deleteOldGraphData(Date.now());
+        const opened = await getLadybugClient().then(() => '열림', (err) => err.name);
+        const { running } = restartGraphSyncWorker();
+        stopGraphSyncWorker();
+        console.log(JSON.stringify({ opened, running, status: getLadybugClientStatus() }));`);
+      const bin = join(dir, 'app');
+      const built = Bun.spawnSync([process.execPath, 'build', '--compile', entry, '--outfile', bin], { cwd: dir, stderr: 'pipe' });
+      expect({ code: built.exitCode, err: built.exitCode === 0 ? '' : built.stderr.toString() }).toEqual({ code: 0, err: '' });
+      const home = join(dir, 'home');
+      const run = Bun.spawnSync([bin], { cwd: dir, env: { PATH: process.env.PATH, HOME: home, SPYGLASS_HOME: home, NODE_PATH: modules }, stderr: 'pipe' });
+      expect(run.stderr.toString()).toBe('');
+      expect(run.stdout.toString().trim()).toBe(JSON.stringify({ opened: 'LadybugUnavailableError', running: false, status: { state: 'off', error: null } }));
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  }, 60_000);
+});
+
 describe('Bun 의 모듈 읽기', () => {
   it('한 번 실패한 require 는 다시 부르면 다시 읽는다 — import 는 실패를 기억한다', async () => {
     const dir = mkdtempSync(join(tmpdir(), 'graph-native-'));

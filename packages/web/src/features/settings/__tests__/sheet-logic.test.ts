@@ -222,6 +222,11 @@ describe('문제일 때만 보이는 줄(관계 그래프는 늘)', () => {
     expect(line.action).toBeUndefined();
   });
 
+  it('그래프를 쓰지 않는 서버면 엔진이 없어도 줄과 단추가 없다', () => {
+    const off = diagWith({ graph: { ...diagWith().graph, sync: { running: false, cursor: 0 }, client: { state: 'off', error: null } } });
+    expect(conditionalLines(off, { ...ladybugOk, installed: false, version: null })).toEqual([]);
+  });
+
   it('관계 그래프가 멈췄으면(회로 차단·동기화 멈춤) [다시 시작]', () => {
     const open = diagWith({ graph: { ...diagWith().graph, circuit: { state: 'OPEN', consecutiveFailures: 3, fallbackRate: 1 } } });
     expect(conditionalLines(open, ladybugOk)[0]).toMatchObject({ id: 'graph', messageKey: `${K}.graph.stopped`, action: { kind: 'restart-graph', labelKey: `${K}.action.restart` } });

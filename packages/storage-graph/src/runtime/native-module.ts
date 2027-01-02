@@ -20,13 +20,13 @@ import { existsSync } from 'node:fs';
 import { open } from 'node:fs/promises';
 import { delimiter, dirname, isAbsolute, join } from 'node:path';
 import type { LadybugNativeModule } from '../ladybug-native-types';
+import { IS_COMPILED } from './enabled';
 
 const MODULE_NAME = '@ladybugdb/core';
 const NATIVE_FILE = 'lbugjs.node';
 /** 실측에서 0.3초 간격으로 최대 18번 다시 해야 열렸다. */
 const MAX_ATTEMPTS = 20;
 const RETRY_WAIT_MS = 500;
-const IS_COMPILED = import.meta.dir.startsWith('/$bunfs');
 
 export interface NativeModuleLoader {
   /** 네이티브 파일을 읽을 수 있는지 미리 본다 — 이벤트 루프를 막지 않는다. */

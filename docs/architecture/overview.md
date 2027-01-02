@@ -198,7 +198,7 @@ transaction { MERGE }"]
     WORKER --> CURSOR
 ```
 
-- 항상 켜짐: 모드 게이트가 없습니다. `SPYGLASS_GRAPH_MODE`는 v4.3.x에서 제거됐고 서버가 읽지 않습니다. Ladybug 실패는 회로 차단기가 받아 SQLite로 폴백합니다.
+- 소스로 켠 서버에서만 켜짐: 설치본(컴파일한 실행 파일)은 그래프를 열지 않습니다(`packages/storage-graph/src/runtime/enabled.ts`). 그 밖의 모드 게이트는 없습니다. `SPYGLASS_GRAPH_MODE`는 v4.3.x에서 제거됐고 서버가 읽지 않습니다. Ladybug 실패는 회로 차단기가 받아 SQLite로 폴백합니다.
 - 회로 차단기: 연속 실패 시 OPEN되어 그래프 호출을 잠시 멈춥니다. RDB·SSE는 무영향입니다.
 - retention: `deleteOldGraphData(cutoff)`가 Event/ToolCall/Turn/Session 노드만 `DETACH DELETE`(MetaDocument/Agent 보존). 그래프 폴더 자체를 삭제하는 경로는 없습니다.
 

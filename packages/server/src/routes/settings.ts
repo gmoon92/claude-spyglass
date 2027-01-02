@@ -270,8 +270,7 @@ async function handleDiag(db: Database): Promise<Response> {
   ]);
 
   // graph 상태 — storage-graph 의 기존 헬퍼 재사용 (/api/graph/status 와 동일 데이터).
-  //   그래프는 항상 켜진 상태로 고정(v4.3.x) — mode/source 개념 제거. 안전망(circuit/sync)
-  //   상태만 노출하며, `configFile` 은 향후 영속 설정이 저장될 파일 경로.
+  //   설치본은 그래프를 쓰지 않는다 — client.state 가 off 다. 안전망(circuit/sync) 상태만 노출하며, `configFile` 은 향후 영속 설정이 저장될 파일 경로.
   let graph: {
     configFile: string;
     circuit: { state: string; consecutiveFailures: number; fallbackRate: number };
