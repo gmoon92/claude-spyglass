@@ -206,17 +206,24 @@ function slideRows(was: Looked, steps: readonly Step[], stays: ReadonlySet<strin
 
 /**
  * 거르기, 제외와 되돌리기. 줄마다 data-slides 에 바뀌지 않는 이름을 적는다.
- * 줄이 거의 다 바뀌거나, 차례가 바뀌거나 사이에 줄이 끼어 서로 겹치면 바로 바뀐다. 정렬은 key 에 넣지 않는다.
+ * 줄이 거의 다 바뀌거나, 차례가 바뀌거나 사이에 줄이 끼어 서로 겹치면 바로 바뀐다. 목록이 짧아져 칸째 옮겨져도 그렇다. 옛 자리에서 떠나면 칸 위의 것을 덮는다.
+ * 정렬은 key 에 넣지 않는다.
  * @param box 줄을 담은 칸. 빠지는 줄의 모습도 이 안에 잠깐 놓인다.
  * @param key 거른 것의 이름. 이것이 바뀐 그리기에서만 움직인다. 새 기록이 들어와 밀린 것으로는 움직이지 않게, 줄의 이름을 이어 붙여 주지 않는다.
  */
 export function useRowsSlide(box: RefObject<HTMLElement>, key: string): void {
-  useSettle(key, () => box.current && look(rowsIn(box.current), rowName, box.current), (was) => {
+  const top = useRef(0);
+  useSettle(key, () => {
+    if (!box.current) return null;
+    top.current = box.current.getBoundingClientRect().top;
+    return look(rowsIn(box.current), rowName, box.current);
+  }, (was) => {
     const place = box.current;
     if (!place) return;
+    const isHeld = Math.abs(place.getBoundingClientRect().top - top.current) <= 1;
     const [rows, view] = [rowsIn(place), windowOf(place)];
     rows.forEach(stop);
-    const steps = isMostlySame(was, rows, place) ? stepsOf(was, rows, view) : null;
+    const steps = isHeld && isMostlySame(was, rows, place) ? stepsOf(was, rows, view) : null;
     if (steps) { slideRows(was, steps, new Set(rows.map(rowName)), place, view); return; }
     [...ghosts].filter(([, of]) => of.place === place).forEach(([copy]) => gone(copy));
   });
