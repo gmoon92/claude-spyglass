@@ -7,11 +7,11 @@
  *    유지보수 때 적히므로 마지막으로 적힌 뒤는 지금 판정해 채운다. 같은 요청이면 지금 판정한 것을 쓴다.
  * 「사용됨」의 뜻은 hit-rate/judge 의 판정이다. 날은 이 Mac 의 시간대로 가른다.
  *
- * 호출: unused-docs.ts(마른 가지의 후보).
+ * 호출: unused-docs.ts(마른 가지의 후보), hit-rate/service computeDocsHealth(「문서」의 거르기와 정렬).
  */
 import type { Database } from 'bun:sqlite';
-import { docKey, getMetaUsageDaily, getRetentionCutoffTs, listDocTurnUses, namerOf, slashAliases, tellsUse, useWindowStart, type DocTurnUse, type MetaDocType } from '@spyglass/storage';
-import { computeTurnHits } from '../hit-rate/service';
+import { docKey, getMetaUsageDaily, getRetentionCutoffTs, listDocTurnUses, listRenamedDocs, namerOf, slashAliases, tellsUse, useWindowStart, type DocTurnUse, type MetaDocType } from '@spyglass/storage';
+import { computeTurnHits, type TurnHits } from '../hit-rate/service';
 import { slashNamesKnownFrom } from '../hook/slash-command-backfill';
 import type { DocsOverview } from './overview';
 import { judgedUntil } from './turn-snapshot';
@@ -25,6 +25,8 @@ export interface DocUse {
   state: DocUseState;
   /** 사용된 날(YYYY-MM-DD, 오래된 것부터). 1년까지. 마지막 것이 마지막으로 사용된 날이다. */
   days: string[];
+  /** 지금 없는 문서와 같은 파일에 있는 문서의 이름. 이름만 바꾼 것이다. */
+  renamed_to: string | null;
 }
 
 export interface DocUses {
@@ -38,8 +40,12 @@ const KINDS: ReadonlySet<string> = new Set<MetaDocType>(['skill', 'agent', 'comm
 
 const dayOf = (ts: number): string => new Date(ts).toLocaleDateString('en-CA');
 
-/** @param list 화면의 문서 목록(overview). 지금 있는 문서와, 지운 이름으로 부른 것이 그대로 줄이 된다. */
-export function docUses(db: Database, list: Pick<DocsOverview, 'docs' | 'ghost'>, now: number = Date.now()): DocUses {
+/**
+ * @param list 화면의 문서 목록(overview). 지금 있는 문서와, 지운 이름으로 부른 것이 그대로 줄이 된다.
+ *   등록된 적 없는 이름(기본 에이전트, 플러그인)으로 부른 것은 지운 것이 아니라 사용된 것이다.
+ * @param judged 이미 판정한 기간. 모자란 때를 모두 덮으면 다시 판정하지 않는다.
+ */
+export function docUses(db: Database, list: Pick<DocsOverview, 'docs' | 'ghost'>, now: number = Date.now(), judged?: { from: number; hits: TurnHits }): DocUses {
   const nameOf = namerOf(db);
   const keyOf = (kind: string, called: string): string => {
     const doc = nameOf(kind as MetaDocType, called);
@@ -49,17 +55,25 @@ export function docUses(db: Database, list: Pick<DocsOverview, 'docs' | 'ghost'>
   const unsure = new Set<string>();
   const add = (key: string, day: string): void => void days.set(key, (days.get(key) ?? new Set()).add(day));
 
-  for (const { kind, name, date, calls } of getMetaUsageDaily(db, { to: now })) if (calls > 0) add(keyOf(kind, name), date);
+  const from = useWindowStart(now);
+  const first = dayOf(from);
+  const called = new Set<string>();
+  for (const { kind, name, date, calls } of getMetaUsageDaily(db, { to: now })) {
+    if (calls === 0) continue;
+    add(keyOf(kind, name), date);
+    if (date >= first) called.add(keyOf(kind, name));
+  }
 
-  const live = computeTurnHits(db, { from: judgedUntil(db, getRetentionCutoffTs(now)).from, to: now }, now);
+  const liveFrom = judgedUntil(db, getRetentionCutoffTs(now)).from;
+  const live = judged && judged.from <= liveFrom ? judged.hits : computeTurnHits(db, { from: liveFrom, to: now }, now);
   const turns = new Map<string, DocTurnUse>();
   const turnKey = (t: Pick<DocTurnUse, 'session_id' | 'turn_id' | 'kind' | 'doc'>): string => [t.session_id, t.turn_id, t.kind, t.doc].join('\u0000');
   for (const t of listDocTurnUses(db)) turns.set(turnKey(t), t);
   for (const t of live.rows) {
+    if (t.turn_at < liveFrom) continue; // 기간의 첫머리는 그 앞에서 부른 것을 몰라, 적혀 있는 판정이 맞다
     if (tellsUse(t)) turns.set(turnKey(t), t);
     else turns.delete(turnKey(t));
   }
-  const from = useWindowStart(now);
   for (const t of turns.values()) {
     if (t.turn_at > now) continue;
     const key = keyOf(t.kind, t.doc);
@@ -71,15 +85,17 @@ export function docUses(db: Database, list: Pick<DocsOverview, 'docs' | 'ghost'>
   const late = slashNamesKnownFrom(db) > from;
   for (const { docs, sure } of slashAliases(db).values()) if (late || !sure) for (const { kind, name } of docs) unsure.add(docKey(kind, name));
 
-  const first = dayOf(from);
+  const renamed = listRenamedDocs(db);
   const useOf = ({ kind, name }: { kind: string; name: string }, gone: boolean): DocUse => {
     const key = docKey(kind, name);
     const used = [...(days.get(key) ?? [])].sort();
     const recent = (used.at(-1) ?? '') >= first;
-    return { kind: kind as MetaDocType, name, state: gone ? 'gone' : recent ? 'used' : unsure.has(key) ? 'unsure' : 'unused', days: used };
+    return { kind: kind as MetaDocType, name, state: gone ? 'gone' : recent ? 'used' : unsure.has(key) ? 'unsure' : 'unused', days: used, renamed_to: gone ? renamed.get(key) ?? null : null };
   };
+  const listed = new Set([...list.docs, ...list.ghost].map((d) => docKey(d.kind, d.name)));
+  const others = [...called].filter((key) => !listed.has(key)).map((key) => { const [kind, name] = key.split('\u0000') as [string, string]; return { kind, name }; });
   return {
-    docs: [...list.docs.map((d) => useOf(d, false)), ...list.ghost.map((g) => useOf(g, true))].filter((d) => KINDS.has(d.kind)),
+    docs: [...list.docs.map((d) => useOf(d, false)), ...others.map((d) => useOf(d, false)), ...list.ghost.map((g) => useOf(g, true))].filter((d) => KINDS.has(d.kind)),
     rules_unread: live.rules_unread,
   };
 }

@@ -21,6 +21,8 @@
  *     docs·summary·ghost·cleanup : 문서 건강 개요((종류, 이름) 하나에 한 행, 위치는 모두 docs[].locations, 규칙 결과는 docs[].rule) — docs-health/overview.ts
  *     unregistered   : 등록된 적 없는 이름으로 불린 호출(ghost 는 등록이 지워진 이름만)
  *     copy_only_docs : [{ kind, name }] — 작업 복사본에만 있는 문서, 이름순. docs 와 그 수에는 없다(수는 summary.copy_only)
+ *     uses           : [{ kind, name, state, last_used, renamed_to }] | null — 최근 30일에 어느 쪽인가(docs-health/doc-uses 한 곳에서만 정한다).
+ *                      state 는 used·unused·unsure·gone. 기간이나 프로젝트를 고르면 null
  *     docs[].rate : { called, rule_miss, recall_miss, judged_miss, denominator } — 히트율 구성(5.1 K1, overview docRate). 모든 행에 있고 사례가 없으면
  *                   denominator 0(필드가 없으면 옛 서버 — K5 구분). judged_miss 는 판정 표(083)를 응답 때 읽는다(캐시 아님).
  *     project_alias_no : { [project_name]: n } — 가리기 별칭 '프로젝트 n' 번호(5.0.1 E5). 걸린 프로젝트·규칙 범위·저장소 루트

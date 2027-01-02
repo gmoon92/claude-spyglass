@@ -92,3 +92,11 @@ export function getMetaDocLastCalls(db: Database): Map<string, DocLastCall> {
   for (const r of rows) out.set(docKey(r.kind, r.name), { last_called_at: r.last_hour * 1000, calls: r.calls });
   return out;
 }
+
+/** 지운 이름(docKey) → 같은 파일에 지금 있는 이름. 이름만 바꾼 문서다. */
+export function listRenamedDocs(db: Database): Map<string, string> {
+  const rows = db.query(`SELECT o.type AS kind, o.name, MIN(n.name) AS now FROM meta_documents o
+    JOIN meta_documents n ON n.type = o.type AND n.file_path = o.file_path AND n.source_root IS o.source_root AND n.deleted_at IS NULL AND n.name <> o.name
+    WHERE o.deleted_at IS NOT NULL GROUP BY o.type, o.name`).all() as Array<{ kind: string; name: string; now: string }>;
+  return new Map(rows.map((r) => [docKey(r.kind, r.name), r.now]));
+}

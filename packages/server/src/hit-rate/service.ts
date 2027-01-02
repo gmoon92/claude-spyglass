@@ -18,7 +18,7 @@ import { homedir } from 'node:os';
 import { basename, dirname, join } from 'node:path';
 import { Glob } from 'bun';
 import type { Database } from 'bun:sqlite';
-import { logVerbose, listCompactionTimes, listEarlierCalls, listFlowCalls, listHitRateEvents, listManualOnlyDocNames, listMatchDocs, listMetaDocNames, listReloadedSkills, listRuleRoots, loadBashCommands, type MeasureQuery, rawKeptFrom, TOOL_COMMAND_MAX, type TurnHitSummaryRow } from '@spyglass/storage';
+import { logVerbose, listCompactionTimes, listEarlierCalls, listFlowCalls, listHitRateEvents, listManualOnlyDocNames, listMatchDocs, listMetaDocNames, listReloadedSkills, listRuleRoots, loadBashCommands, type MeasureQuery, rawKeptFrom, TOOL_COMMAND_MAX, type TurnHitSummaryRow, useWindowStart } from '@spyglass/storage';
 import { extractRules, isBroadRule, makeSignatureMatcher, type HitRule } from './rules';
 import { reloadedInTranscript } from './transcript-reloads';
 import { buildGroups, judgeRuleMisses, type JudgeCommand, type JudgeDeps, type JudgePrompt, type JudgeResult, type RuleHit, type TurnVerdict } from './judge';
@@ -27,6 +27,7 @@ import { promptInputOf } from '../hook/prompt-origin';
 import { directDocOfPrompt } from './direct-call';
 import { buildDocsOverview, mergeDocsHealth, type DocsOverview } from '../docs-health/overview';
 import { docRuleRoots } from '../docs-health/doc-copies';
+import { docUses, type DocUse } from '../docs-health/doc-uses';
 import { attachMissCandidates, computeMissCandidates } from './miss-service';
 import type { MissCandidatesResult } from './miss-candidates';
 import type { SessionMissesData } from './session-misses';
@@ -78,7 +79,12 @@ export type DocsHealthResult = RuleMissesResult & DocsOverview & {
   flow: DocsFlowResult;
   /** 읽지 못해 빠진 규칙이 있다 — 히트율이 틀릴 수 있어 오래 캐시하지 않고, 화면은 「규칙 없음」 대신 읽지 못했다고 보인다. */
   rules_unread: boolean;
+  /** 문서마다 최근 30일에 어느 쪽인지. 기간도 프로젝트도 고르지 않았을 때만 있다. */
+  uses: DocUseNow[] | null;
 };
+
+/** 화면의 거르기와 정렬이 쓰는 값(docs-health/doc-uses). last_used 는 마지막으로 사용된 날(YYYY-MM-DD). */
+export type DocUseNow = Omit<DocUse, 'days'> & { last_used: string | null };
 
 /** 문서 이름 → 규칙으로 안 불린 턴. rule_hits 의 manual_turns 와 수가 같다. */
 export type MissedTurns = Record<string, Array<{ session_id: string; turn_id: string; at: number }>>;
@@ -87,7 +93,9 @@ export type MissedTurns = Record<string, Array<{ session_id: string; turn_id: st
 export function computeDocsHealth(db: Database, range: DocsHealthRange, now: number = Date.now()): DocsHealthResult {
   const judged = judgeRange(db, range, now);
   const merged = mergeDocsHealth(judged.result, buildDocsOverview(db, range, now));
-  return { ...attachMissCandidates(merged, computeMissCandidates(db, range)), rules: rulesToShow(db, judged.result, range.project), missed: judged.missed, flow: computeDocsFlow(db, range, judged), rules_unread: judged.rules_unread };
+  const whole = range.project === undefined && range.session === undefined && range.to >= now && range.from === useWindowStart(now);
+  const uses = whole ? docUses(db, merged, now, { from: range.from, hits: turnHitsOf(judged) }).docs.map(({ days, ...use }) => ({ ...use, last_used: days.at(-1) ?? null })) : null;
+  return { uses, ...attachMissCandidates(merged, computeMissCandidates(db, range)), rules: rulesToShow(db, judged.result, range.project), missed: judged.missed, flow: computeDocsFlow(db, range, judged), rules_unread: judged.rules_unread };
 }
 
 /**
@@ -483,7 +491,10 @@ export interface TurnHits {
  * 놓침을 세지 않는 문서의 manual 행은 남기지 않는다.
  */
 export function computeTurnHits(db: Database, range: DocsHealthRange, now: number = Date.now()): TurnHits {
-  const { turns, uncounted, rules_unread, result: { rule_hits } } = judgeRange(db, range, now);
+  return turnHitsOf(judgeRange(db, range, now));
+}
+
+function turnHitsOf({ turns, uncounted, rules_unread, result: { rule_hits } }: ReturnType<typeof judgeRange>): TurnHits {
   const rows = turns
     .filter((t) => !(t.verdict === 'manual' && uncounted.has(t.doc)))
     .map((t) => ({
