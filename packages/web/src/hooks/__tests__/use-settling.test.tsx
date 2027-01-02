@@ -41,6 +41,11 @@ beforeEach(() => {
     return move;
   } });
   vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function (this: Element) { return boxOf(this); });
+  const styleOf = window.getComputedStyle.bind(window);
+  vi.spyOn(window, 'getComputedStyle').mockImplementation((el, pseudo) => {
+    const [style, y] = [styleOf(el, pseudo), drift[(el as HTMLElement).dataset.slides ?? '']];
+    return y ? Object.assign(Object.create(style) as CSSStyleDeclaration, { transform: `matrix(1, 0, 0, 1, 0, ${y})` }) : style;
+  });
   host = document.body.appendChild(document.createElement('div'));
   root = createRoot(host);
 });
@@ -164,6 +169,20 @@ it('목록이 짧아져 줄을 담은 칸째 내려오면 줄이 칸 위의 제�
   await show(<Rows by="1" rows={many} />);
   expect(await since(() => show(<Rows by="2" rows={many.slice(0, 4)} />))).toEqual([]);
   expect(ghosts()).toEqual([]);
+});
+it('위의 제목 줄이 한 줄 더 접혀 첫 줄이 내려가면, 옛 자리에서 떠난 줄이 늘어난 제목을 덮으므로 바로 바뀐다', async () => {
+  const box = vi.mocked(Element.prototype.getBoundingClientRect);
+  const before = box.getMockImplementation()!;
+  box.mockImplementation(function (this: Element) { scrolled = document.querySelector('[data-slides="d"]') ? 0 : -10; return before.call(this); });
+  await show(<Rows by="1" rows={['a', 'b', 'c', 'd']} />);
+  expect(await since(() => show(<Rows by="2" rows={['a', 'b', 'c']} />))).toEqual([]);
+  expect(ghosts()).toEqual([]);
+});
+it('첫 줄이 미끄러지는 도중에 또 거르면 바로 바뀌지 않고 지금 보이는 자리에서 간다', async () => {
+  await show(<Rows by="1" rows={['x', 'a', 'b', 'c']} />);
+  await show(<Rows by="2" rows={['a', 'b', 'c']} />);
+  drift = { a: 6, b: 6, c: 6 };
+  expect(slid(await since(() => show(<Rows by="3" rows={['a', 'b']} />)))).toEqual([['a', 'translate(0px, 6px)'], ['b', 'translate(0px, 6px)']]);
 });
 it('화면 밖에서 오는 줄은 먼 데서 오지 않고 바로 위의 줄과 같은 만큼만 온다', async () => {
   const many = Array.from({ length: 20 }, (_, i) => `r${i}`);
