@@ -69,10 +69,32 @@ it('빠지는 줄은 눌리지도 읽히지도 않고, 맨 밑 겹에 있고, �
   await show(<Rows by="1" rows={['a', 'b']} />);
   const now = await since(() => show(<Rows by="2" rows={['b']} />));
   const [ghost] = ghosts();
-  expect([ghost.textContent, ghost.style.pointerEvents, ghost.getAttribute('aria-hidden'), ghost.hasAttribute('inert'), ghost.id, ghost.previousSibling]).toEqual(['a', 'none', 'true', true, '', null]);
+  expect([ghost.textContent, ghost.style.pointerEvents, ghost.getAttribute('aria-hidden'), ghost.hasAttribute('inert'), ghost.id === 'a', ghost.previousSibling]).toEqual(['a', 'none', 'true', true, false, null]);
   expect(now.find((m) => m.name === 'b')!.frames[0].backgroundColor, '올라오는 줄은 목록의 바탕색을 입는다').toBe('rgb(1, 2, 3)');
   now.find((m) => m.el === ghost)!.onfinish!();
   expect(ghosts()).toEqual([]);
+});
+it('빠지는 줄 안의 그림이 저를 가리키던 자르기는 그대로 저를 가리킨다', async () => {
+  const Cut = ({ by }: { by: string }): ReactElement => {
+    const box = useRef<HTMLDivElement>(null);
+    useRowsSlide(box, by);
+    return <div ref={box}>{by === '1' && <div data-slides="a"><svg><defs><clipPath id=":r1:"><rect /></clipPath></defs><g clipPath="url(#:r1:)" /><use href="#:r1:" /><g style={{ fill: 'url("#:r1:")' }} /></svg></div>}</div>;
+  };
+  await show(<Cut by="1" />);
+  await show(<Cut by="2" />);
+  const [ghost] = ghosts();
+  const { id } = ghost.querySelector('clipPath')!;
+  expect(id).not.toBe(':r1:');
+  const [cut, filled] = ghost.querySelectorAll('g');
+  expect([cut.getAttribute('clip-path'), ghost.querySelector('use')!.getAttribute('href')]).toEqual([`url(#${id})`, `#${id}`]);
+  expect(filled.getAttribute('style')).toContain(`#${id}`);
+});
+it('긴 목록에서는 화면 안의 줄만 들여다본다', async () => {
+  const many = Array.from({ length: 200 }, (_, i) => `r${i}`);
+  await show(<Rows by="1" rows={many} />);
+  const inner = vi.spyOn(Element.prototype, 'querySelectorAll');
+  await show(<Rows by="2" rows={many.slice(1)} />);
+  expect(inner.mock.contexts.filter((el) => (el as HTMLElement).dataset?.slides !== undefined).length, '보이는 열 줄과, 베끼는 떠나는 한 줄').toBeLessThanOrEqual(11);
 });
 it('새 기록이 들어와 밀린 줄은 움직이지 않는다', async () => {
   await show(<Rows by="1" rows={['a', 'b']} />);

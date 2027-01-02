@@ -41,14 +41,31 @@ function windowOf(place: Element): { top: number; bottom: number } {
 }
 const isIn = (box: DOMRect, view: { top: number; bottom: number }): boolean => box.height > 0 && box.bottom > view.top && box.top < view.bottom;
 
+let copied = 0;
+/** 베낀 것의 id 를 새 이름으로 바꾼다. 그림의 자르기와 무늬는 id 로 서로를 찾으므로(url(#…)) 가리키는 쪽도 함께 바꾼다. */
+function rename(all: readonly Element[]): void {
+  const named = all.filter((n) => n.id !== '');
+  if (named.length === 0) return;
+  copied += 1;
+  const to = new Map(named.map((n) => [n.id, `${n.id}-closing${copied}`]));
+  for (const n of all) {
+    for (const { name, value } of [...n.attributes]) {
+      if (name === 'id') n.id = to.get(value) ?? value;
+      else if (value.includes('#')) n.setAttribute(name, value.replace(/#([^)"'\s]+)/g, (whole, id: string) => (to.has(id) ? `#${to.get(id)}` : whole)));
+    }
+  }
+}
+
 /** 떼인 것을 베껴 보던 자리에 놓고 옅게 지운다. 그림(canvas)은 베껴지지 않아 따로 옮긴다. */
 function fade({ el, box, dim, scrolled }: Seen, parent: Element, name: string, isOver = false): void {
   if (!canMove(el) || box.width === 0 || box.height === 0) return;
   const copy = el.cloneNode(true) as HTMLElement;
   const drawn = el.querySelectorAll('canvas');
   copy.querySelectorAll('canvas').forEach((c, i) => { if (drawn[i].width && drawn[i].height) c.getContext('2d')?.drawImage(drawn[i], 0, 0); });
-  for (const n of [copy, ...copy.querySelectorAll<HTMLElement>('*')]) {
-    for (const mark of ['id', 'data-list-row', 'data-slides', 'data-panel', 'aria-current']) n.removeAttribute(mark);
+  const all = [copy, ...copy.querySelectorAll<HTMLElement>('*')];
+  rename(all);
+  for (const n of all) {
+    for (const mark of ['data-list-row', 'data-slides', 'data-panel', 'aria-current']) n.removeAttribute(mark);
     if (n.style) n.style.animation = 'none';
   }
   copy.setAttribute('aria-hidden', 'true');
@@ -78,7 +95,9 @@ function gone(copy: HTMLElement): void { stop(copy); ghosts.delete(copy); copy.r
 function look(els: Iterable<HTMLElement>, nameOf: (el: HTMLElement) => string, place: Element | null): Looked {
   const seen: Looked = new Map();
   for (const [copy, of] of ghosts) if (of.place === place) seen.set(of.name, see(copy));
-  for (const el of els) seen.set(nameOf(el), see(el));
+  // 긴 목록에서 안 보이는 줄의 속까지 읽지 않는다. 안 적은 것은 settle 이 새로 온 것으로 친다.
+  const view = place && windowOf(place);
+  for (const el of els) if (!view || isIn(el.getBoundingClientRect(), view)) seen.set(nameOf(el), see(el));
   return seen;
 }
 
