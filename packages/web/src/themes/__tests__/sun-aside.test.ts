@@ -11,6 +11,7 @@ const SIZE = { width: 1200, height: 760 };
 /** 이 높이에서의 해의 반지름. */
 const SUN = 23;
 let arcs: { x: number; y: number; r: number }[];
+let texts: string[];
 
 beforeEach(() => {
   openRoom();
@@ -18,8 +19,11 @@ beforeEach(() => {
   const canvas = vi.mocked(HTMLCanvasElement.prototype.getContext);
   const plain = canvas.getMockImplementation()!;
   canvas.mockImplementation(function (this: HTMLCanvasElement, kind: string) {
-    const page = plain.call(this, kind as never) as unknown as { arc: unknown } | null;
-    if (page) page.arc = (x: number, y: number, r: number) => { arcs.push({ x, y, r }); };
+    const page = plain.call(this, kind as never) as unknown as { arc: unknown; fillText: unknown } | null;
+    if (page) {
+      page.arc = (x: number, y: number, r: number) => { arcs.push({ x, y, r }); };
+      page.fillText = (text: string) => { texts.push(text); };
+    }
     return page as never;
   } as never);
 });
@@ -27,12 +31,13 @@ afterEach(() => { vi.restoreAllMocks(); vi.unstubAllGlobals(); });
 
 const INSET: Inset = { left: 220, right: 20, top: 120, bottom: 110 };
 /** 그 시각의 하루를 그린다. 시각을 주지 않으면 그 그림의 지금이다. */
-async function draw(name: string, inset: Inset, hour?: number, more: Partial<PictureOptions> = {}): Promise<PictureHandle<never>> {
+async function draw(name: string, inset: Inset, hour?: number, more: Partial<PictureOptions> = {}, given?: object): Promise<PictureHandle<never>> {
   await folders.pictures['./landscape/pictures.js']();
-  const { values } = drawings('ko', ko).find((d) => d.name === name)!;
+  const values = given ?? drawings('ko', ko).find((d) => d.name === name)!.values;
   const at = hour === undefined ? values : { ...(values as object), now: new Date((values as { now: number }).now).setHours(hour, 0, 0, 0) };
   const options: PictureOptions = { ...SIZE, inset, dark: false, pick: null, motion: false, pace: 'still', seat: seatLabels, text: wordsIn('ko', ko, null), ...more };
   arcs = [];
+  texts = [];
   return (window.SpyTheme!.landscape as ThemePictures).day(document.body.appendChild(document.createElement('div')), at as never, options) as never;
 }
 const suns = (): { x: number; y: number }[] => arcs.filter((a) => a.r === SUN).map(({ x, y }) => ({ x, y }));
@@ -126,4 +131,24 @@ it('다 선 뒤에 온 한도 줄은 앞의 그림을 깔고 천천히 겹친다
   expect(alphas[1]).toBeLessThan(.1);
   picture.destroy();
   document.body.replaceChildren();
+});
+
+it.each([10, 11, 12, 13, 14])('%i시: 한도 줄 밑으로 내려온 해가 등불에 붙는 대화 이름을 밀어내지 않는다', async (hour) => {
+  const { values } = drawings('ko', ko).find((d) => d.name === '하루')! as { values: { now: number; marks: { kind: string; at: number }[]; hours: { hour_ts: number; a: number }[] } };
+  const earlier = (new Date(values.now).getHours() - hour) * 3_600_000;
+  const high = {
+    ...values, now: values.now - earlier, low: 0, sky: [], talks: ['a', 'b', 'c'].map((id) => ({ id, name: id === 'a' ? '검색 화면 정리하기' : id })),
+    // 봉우리가 높아야 이름이 등의 아래쪽에 못 앉고, 해가 온 왼쪽 자리만 남는다
+    hours: values.hours.map((h) => ({ ...h, hour_ts: h.hour_ts - earlier, a: h.a * 2.2 })),
+    marks: values.marks.filter((m) => m.kind === 'waiting').map((m) => ({ ...m, at: m.at - earlier })),
+  };
+  const narrow = { left: 92, right: 12, top: 210, bottom: 210, textEnd: 400 };
+  const named = async (corner?: Corner): Promise<boolean> => {
+    const picture = await draw('하루', { ...narrow, corner }, undefined, { width: 720, height: 608 }, high);
+    picture.destroy();
+    document.body.replaceChildren();
+    return texts.includes('검색 화면 정리하기');
+  };
+  expect(await named(), '한도 줄이 없을 때').toBe(true);
+  expect(await named({ reach: 104, bottom: 98 }), '한도 줄이 있을 때').toBe(true);
 });
