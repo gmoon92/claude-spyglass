@@ -4,8 +4,8 @@
  * 묶음 = 사람 턴 + 다음 사람 턴 전까지의 자동 턴. 다른 세션 메시지·예약 실행은 출처가 자동이지만 하던 일의 이어짐이 아니라
  * 새 지시라서 사람 턴처럼 새 묶음을 시작하고 똑같이 판정한다('instructed'). 규칙 문서마다:
  *  - 묶음에 규칙 스킬 호출 또는 `/이름` 직접 호출이 있으면 **불림**(명령이 함께 있어도 — 스킬이 실행한 것).
- *  - 없고 규칙 저장소 안에서 서명 명령을 실행했으면 **놓침**. 단, 같은 세션에서 앞서 그 문서를 불렀고 그 뒤로
- *    컨텍스트 압축이 없었으면 지침이 아직 적용 중이라 **불림(지침 적용 중, guided)** 으로 센다(기획 대장 결정 1).
+ *  - 없고 규칙 저장소 안에서 서명 명령을 실행했으면 **놓침**. 단, 같은 세션에서 앞서 그 문서를 불렀고 글이 아직 실려 있으면
+ *    **불림(지침 적용 중, guided)**, 압축되어 실려 있는지 모르면 **보류(까닭 compacted)** 로 센다(standing.ts).
  *  - 대상이 로컬 주소(localhost·127.0.0.1·[::1])인 실행은 서명 판정에서 뺀다(결정 2, rules.ts targetsLocalAddress).
  *  - 출처를 모르는 묶음, 저장소를 못 정한 명령은 **보류**(CON-030). 자동 턴만 있는 묶음은 제외.
  * 파일 시스템은 `gitRootOf` 로 주입받는다 — 이 파일은 순수하다.
@@ -19,6 +19,8 @@ import { posix } from 'node:path';
 import type { HitRule } from './rules';
 import { makeSignatureMatcher, targetsLocalAddress, type SignatureMatch } from './rules';
 import type { PromptInstruction, PromptOrigin } from '../hook/prompt-origin';
+import type { CompactionTime } from '@spyglass/storage';
+import { makeStanding, type StandingInput } from './standing';
 
 export interface JudgePrompt {
   session_id: string;
@@ -39,12 +41,6 @@ export interface JudgeSkill {
   timestamp?: number;
 }
 
-/** 컨텍스트 압축 한 번(세션·시각). 이 뒤로는 앞서 부른 문서의 지침이 남아 있다고 보지 않는다. */
-export interface JudgeCompaction {
-  session_id: string;
-  at: number;
-}
-
 export interface JudgeCommand {
   session_id: string;
   turn_id: string;
@@ -59,8 +55,10 @@ export interface JudgeInput {
   prompts: JudgePrompt[];
   skills: JudgeSkill[];
   commands: JudgeCommand[];
-  /** 기간 안의 압축 기록. 없으면 압축이 없었던 것으로 본다. */
-  compactions?: JudgeCompaction[];
+  /** 압축 기록. 없으면 압축이 없었던 것으로 본다. */
+  compactions?: CompactionTime[];
+  /** 기간보다 앞에서 부른 문서. */
+  earlier?: ReadonlyArray<{ session_id: string; name: string; at: number }>;
 }
 
 export interface JudgeDeps {
@@ -68,6 +66,10 @@ export interface JudgeDeps {
   gitRootOf: (dir: string) => string | null | undefined;
   /** `cd ~/…` 를 풀 홈 디렉터리. 없으면 `~` 경로는 판정 불가. */
   homeDir?: string;
+  /** 압축 뒤 다시 실린 스킬. 없으면 모른다고 본다. */
+  reloaded?: StandingInput['reloaded'];
+  /** 이 앞의 압축 기록은 지워져 없을 수 있다. 기본 0. */
+  knownFrom?: number;
   /** 문서마다 근거 턴 최대 수(최근 것부터). 기본 20. */
   evidenceLimit?: number;
 }
@@ -85,12 +87,14 @@ export interface RuleHit {
   kind: 'skill';
   signatures: string[];
   called_turns: number;
-  /** 불린 묶음 중 손으로 했지만 지침 적용 중(같은 세션에서 앞서 부르고 압축 없음)이라 불림으로 센 수. */
+  /** 불린 묶음 중 손으로 했지만 지침 적용 중(같은 세션에서 앞서 불렀고 글이 실려 있음)이라 불림으로 센 수. */
   guided_turns: number;
   /** 불린 묶음 중 `/이름` 직접 호출로 불린 수. */
   direct_turns: number;
   manual_turns: number;
   held_turns: number;
+  /** 보류한 묶음 중 앞서 불렀지만 압축되어 실려 있는지 모르는 수. */
+  compacted_turns: number;
   /** called / (called + manual). 분모 0 이면 null. */
   hit_rate: number | null;
   evidence: RuleEvidence[];
@@ -109,6 +113,8 @@ export interface TurnVerdict {
   doc: string;
   kind: 'skill' | '';
   verdict: 'called' | 'guided' | 'direct' | 'manual' | 'held';
+  /** 보류한 까닭이 압축이면 'compacted'. */
+  held_why: 'compacted' | null;
   /** manual 의 명령 조각(최대 120자, 가리기 대상 — 원문은 다시 저장하지 않는다 CON-031). 그 밖은 null */
   excerpt: string | null;
 }
@@ -248,15 +254,8 @@ export function judgeRuleMisses(input: JudgeInput, rules: HitRule[], deps: Judge
     g.calledAt.set(s.name, Math.max(g.calledAt.get(s.name) ?? 0, s.timestamp ?? g.at));
   }
   for (const g of groups) for (const d of g.directDocs) if (!g.calledAt.has(d)) g.calledAt.set(d, g.at);
-  const compactionsBySession = new Map<string, number[]>();
-  for (const c of input.compactions ?? []) {
-    const list = compactionsBySession.get(c.session_id) ?? [];
-    list.push(c.at);
-    compactionsBySession.set(c.session_id, list);
-  }
-  /** 같은 세션에서 앞서 부른 시각 이후, 명령 시각 전까지 압축이 없었나. */
-  const stillGuided = (session: string, calledAt: number, at: number): boolean =>
-    !(compactionsBySession.get(session) ?? []).some((t) => t > calledAt && t < at);
+  const standingOf = makeStanding({ compactions: input.compactions ?? [], knownFrom: deps.knownFrom ?? 0, reloaded: deps.reloaded ?? (() => null) });
+  const earlierOf = Map.groupBy(input.earlier ?? [], (c) => c.name);
   // 명령은 여기서 한 번만 자른다 — 규칙 × 묶음마다 다시 자르지 않는다.
   const matcher = makeSignatureMatcher(rules.flatMap((r) => r.signatures));
   for (const c of input.commands) {
@@ -270,10 +269,10 @@ export function judgeRuleMisses(input: JudgeInput, rules: HitRule[], deps: Judge
   // 보류된 묶음(규칙과 무관하게 한 번만) — 출처 모름 묶음은 규칙 후보가 없어도 보류다(CON-030).
   const heldGroups = new Set<Group>(groups.filter((g) => g.origin === 'unknown'));
   const turns: TurnVerdict[] = [];
-  const turnOf = (g: Group, rule: HitRule, verdict: TurnVerdict['verdict'], excerpt: string | null = null): void => {
+  const turnOf = (g: Group, rule: HitRule, verdict: TurnVerdict['verdict'], { excerpt = null, held_why = null }: Partial<Pick<TurnVerdict, 'excerpt' | 'held_why'>> = {}): void => {
     turns.push({
       session_id: g.session_id, turn_id: g.turn_id, at: g.at, origin: g.origin === 'unknown' ? 'unknown' : 'human',
-      doc: rule.doc, kind: rule.kind, verdict, excerpt,
+      doc: rule.doc, kind: rule.kind, verdict, held_why, excerpt,
     });
   };
   const rulesByDoc = new Map<string, HitRule[]>();
@@ -282,10 +281,11 @@ export function judgeRuleMisses(input: JudgeInput, rules: HitRule[], deps: Judge
     const rule = docRules[0]!;
     const hit: RuleHit = {
       doc: rule.doc, kind: rule.kind, signatures: [...new Set(docRules.flatMap((r) => r.signatures))],
-      called_turns: 0, guided_turns: 0, direct_turns: 0, manual_turns: 0, held_turns: 0, hit_rate: null, evidence: [],
+      called_turns: 0, guided_turns: 0, direct_turns: 0, manual_turns: 0, held_turns: 0, compacted_turns: 0, hit_rate: null, evidence: [],
     };
     // 세션별 이 문서를 마지막으로 부른 시각 — 묶음은 세션·시간순이라 앞 묶음의 호출만 들어 있다.
     const lastCalled = new Map<string, number>();
+    for (const c of earlierOf.get(rule.doc) ?? []) lastCalled.set(c.session_id, Math.max(lastCalled.get(c.session_id) ?? 0, c.at));
     for (const g of groups) {
       const priorCall = lastCalled.get(g.session_id);
       const calledHere = g.calledAt.get(rule.doc);
@@ -307,14 +307,20 @@ export function judgeRuleMisses(input: JudgeInput, rules: HitRule[], deps: Judge
         continue;
       }
       const v = judgeDocCommands(g, docRules, deps);
-      if (v?.kind === 'in' && priorCall !== undefined && stillGuided(g.session_id, priorCall, v.at)) {
+      const standing = v?.kind === 'in' ? standingOf(g.session_id, rule.doc, priorCall, v.at) : null;
+      if (standing === 'loaded') {
         hit.called_turns += 1;
         hit.guided_turns += 1;
         turnOf(g, rule, 'guided');
+      } else if (standing === 'unsure') {
+        hit.held_turns += 1;
+        hit.compacted_turns += 1;
+        heldGroups.add(g);
+        turnOf(g, rule, 'held', { held_why: 'compacted' });
       } else if (v?.kind === 'in') {
         hit.manual_turns += 1;
         hit.evidence.push({ session_id: g.session_id, turn_id: g.turn_id, at: v.at, command_excerpt: v.excerpt });
-        turnOf(g, rule, 'manual', v.excerpt.slice(0, EXCERPT_MAX));
+        turnOf(g, rule, 'manual', { excerpt: v.excerpt.slice(0, EXCERPT_MAX) });
       } else if (v?.kind === 'unsure') {
         hit.held_turns += 1;
         heldGroups.add(g);
@@ -331,7 +337,7 @@ export function judgeRuleMisses(input: JudgeInput, rules: HitRule[], deps: Judge
   const heldInTurns = new Set(turns.filter((t) => t.verdict === 'held').map((t) => `${t.session_id}\u0000${t.turn_id}`));
   for (const g of heldGroups) {
     if (heldInTurns.has(`${g.session_id}\u0000${g.turn_id}`)) continue;
-    turns.push({ session_id: g.session_id, turn_id: g.turn_id, at: g.at, origin: g.origin === 'unknown' ? 'unknown' : 'human', doc: '', kind: '', verdict: 'held', excerpt: null });
+    turns.push({ session_id: g.session_id, turn_id: g.turn_id, at: g.at, origin: g.origin === 'unknown' ? 'unknown' : 'human', doc: '', kind: '', verdict: 'held', held_why: null, excerpt: null });
   }
 
   return {

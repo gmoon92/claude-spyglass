@@ -29,7 +29,7 @@ import { getHumanPromptStats } from '../hub-measure/human-prompts';
 import type { MeasureOp } from '../hub-measure/service';
 import { buildSessionMisses } from '../hit-rate/session-misses';
 import { resolveDoc } from './doc-copies';
-import { buildDocProjects, type DocProjectsData } from './doc-projects';
+import { buildDocProjects, type DocProjectsData, type ProjectMisses } from './doc-projects';
 
 declare const self: Worker;
 
@@ -60,15 +60,15 @@ function dbFor(path: string): Database {
 
 type ComputeMessage = { id: number; dbPath: string; now: number } & (
   | { op: 'session-misses'; range: DocsHealthRange & { session: string } }
-  | { op: 'doc-projects'; range: DocsHealthRange & { docId: number } }
+  | { op: 'doc-projects'; range: DocsHealthRange & { docId: number; misses: ProjectMisses } }
   | { op?: 'docs-health' | 'turn-hits'; range: DocsHealthRange }
   | { op: MeasureOp; range: MeasureQuery }
 );
 
-function docProjects(conn: Database, range: DocsHealthRange & { docId: number }): DocProjectsData {
+function docProjects(conn: Database, range: DocsHealthRange & { docId: number; misses: ProjectMisses }): DocProjectsData {
   const doc = resolveDoc(conn, range.docId, range.project);
   if (!doc) throw new Error('doc not found');
-  return buildDocProjects(conn, doc, range);
+  return buildDocProjects(conn, doc, range, range.misses);
 }
 
 function compute(conn: Database, m: ComputeMessage): unknown {

@@ -708,7 +708,7 @@ export function getMaxContextProxyForSession(
  * 요청을 가려내지 못한다. 그 경우 tools_count·messages_count 조건만 남아 예전(도구 유무) 동작과 같다.
  */
 const NOT_COMPACT_SUMMARY = `COALESCE(request_preview, '') NOT LIKE 'CRITICAL: Respond with TEXT ONLY%'`;
-const MAIN_THREAD_CONDITION = `COALESCE(tools_count, 0) > 0
+export const MAIN_THREAD_CONDITION = `COALESCE(tools_count, 0) > 0
         AND COALESCE(instr(substr(system_preview, 1, 300), 'cc_is_subagent=true'), 0) = 0
         AND NOT (COALESCE(tools_count, 0) = 1 AND COALESCE(messages_count, 0) <= 1)
         AND ${NOT_COMPACT_SUMMARY}`;

@@ -11,7 +11,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'bun:test';
 import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { SpyglassDatabase, createEvent, createRequest, createSession } from '@spyglass/storage';
+import { SpyglassDatabase, createRequest, createSession } from '@spyglass/storage';
 import { apiRouter } from '../api';
 import { clearDocsHealthCache } from '../hit-rate/service';
 
@@ -22,9 +22,10 @@ let db: SpyglassDatabase;
 let seq = 0;
 
 const at = () => NOW - 60_000 + (seq += 1) * 10;
+let session = 's0';
 const req = (p: Record<string, unknown>): void => {
   createRequest(db.instance, {
-    id: `r${seq}`, session_id: 's1', timestamp: at(), tokens_input: 0, tokens_output: 0, tokens_total: 0, duration_ms: 0, ...p,
+    id: `r${seq}`, session_id: session, timestamp: at(), tokens_input: 0, tokens_output: 0, tokens_total: 0, duration_ms: 0, ...p,
   } as never);
 };
 const prompt = (turn: string, text: string): void =>
@@ -36,9 +37,6 @@ const bash = (turn: string, command: string): void =>
     turn_id: turn, type: 'tool_call', tool_name: 'Bash', event_type: 'tool', tool_detail: command.slice(0, 80),
     payload: JSON.stringify({ cwd: ROOT, tool_name: 'Bash', tool_input: { command } }),
   });
-const compact = (): void => {
-  createEvent(db.instance, { event_id: `ev-${seq}`, event_type: 'PreCompact', session_id: 's1', timestamp: at(), payload: JSON.stringify({ trigger: 'auto' }) });
-};
 
 async function get(path: string): Promise<{ status: number; body: any }> {
   const res = await apiRouter(new Request(`http://127.0.0.1:45491${path}`), db.instance);
@@ -53,10 +51,10 @@ beforeAll(() => {
   const ins = db.instance.query('INSERT INTO meta_documents (type, name, source, source_root, description) VALUES (?, ?, ?, ?, ?)');
   ins.run('skill', 'commit', 'projectSettings', ROOT, '커밋');
   ins.run('skill', 'push', 'projectSettings', ROOT, '푸시');
-  createSession(db.instance, { id: 's1', project_name: 'hub', started_at: NOW - 3_600_000 });
-  // T1: commit → push 둘 다 Skill. (압축) T2: commit Skill → 손으로 git push(놓침). T3: Explore 에이전트(이웃 턴).
+  for (const id of ['s0', 's1']) createSession(db.instance, { id, project_name: 'hub', started_at: NOW - 3_600_000 });
+  // T1: commit → push 둘 다 Skill. (다른 대화) T2: commit Skill → 손으로 git push(놓침). T3: Explore 에이전트(이웃 턴).
   prompt('s1-T1', '커밋하고 올려 줘'); skill('s1-T1', 'commit'); skill('s1-T1', 'push');
-  compact();
+  session = 's1';
   prompt('s1-T2', '고쳐 두고 커밋해서 올려 둬'); skill('s1-T2', 'commit'); bash('s1-T2', 'git push');
   prompt('s1-T3', '문서 찾아서 요약해 줘');
   req({ turn_id: 's1-T3', type: 'tool_call', tool_name: 'Agent', event_type: 'tool', tool_detail: 'Explore', tool_use_id: 'tu-agent' });

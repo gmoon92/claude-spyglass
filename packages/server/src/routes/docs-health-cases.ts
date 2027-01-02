@@ -38,7 +38,7 @@ import type { DocAsk, DocAsks } from '@spyglass/types';
 import { listDocVerdicts, listFlowCalls, listFlowTurnInfo, listTurnToolCounts } from '@spyglass/storage';
 import { copiesOfId, resolveDoc } from '../docs-health/doc-copies';
 import { buildDocEffect } from '../docs-health/doc-effect';
-import { getDocProjectsState } from '../docs-health/doc-projects';
+import { getDocProjectsState, missesByProject } from '../docs-health/doc-projects';
 import { buildDocCases, INSTEAD_TOOLS_LIMIT } from '../hit-rate/doc-cases';
 import { getDocsHealthState, type DocsHealthResult } from '../hit-rate/service';
 import { wordsToAdd } from '../hit-rate/suggest';
@@ -132,8 +132,13 @@ export const docsHealthCasesRouter: RouteHandler = (_req, db, url, path, method)
   const pj = PROJECTS_PATH.exec(path);
   if (pj) {
     const id = Number(pj[1]);
-    if (copiesOfId(db, id).length === 0) return jsonResponse({ success: false, error: 'doc not found' }, 404);
-    return workerStateResponse(getDocProjectsState(id, cacheKeyOf(fromParam, toParam, project), { from, to, project }, now));
+    const doc = copiesOfId(db, id)[0];
+    if (!doc) return jsonResponse({ success: false, error: 'doc not found' }, 404);
+    const key = cacheKeyOf(fromParam, toParam, project);
+    const health = getDocsHealthState(db, key, { from, to, project }, now);
+    if (!('value' in health)) return workerStateResponse(health);
+    const misses = missesByProject(db, doc.kind === 'skill' ? health.value.missed[doc.name] ?? [] : []);
+    return workerStateResponse(getDocProjectsState(id, key, { from, to, project }, misses, now));
   }
   const m = CASES_PATH.exec(path);
   if (!m) return null;

@@ -263,7 +263,7 @@ describe('mergeDocsHealth — 규칙 기반 놓침(HR2) 응답에 추가만 한�
     const merged = mergeDocsHealth(ruleData, overview);
     expect(merged.summary.needs_fix).toBe(1);
     expect(merged.docs[0].name).toBe('push');
-    expect(merged.docs[0].rule).toEqual({ called_turns: 4, manual_turns: 25, held_turns: 1, hit_rate: 0.14, broad: false });
+    expect(merged.docs[0].rule).toEqual({ called_turns: 4, manual_turns: 25, held_turns: 1, compacted_turns: 0, hit_rate: 0.14, broad: false });
     expect(merged.docs.find((d) => d.name === 'commit')!.rule?.called_turns).toBe(43);
     expect(merged.docs.find((d) => d.name === 'old-report')!.rule).toBeNull();
   });

@@ -20,15 +20,17 @@ export interface TurnHitSummaryRow {
   doc: string;
   kind: string;
   verdict: 'called' | 'guided' | 'direct' | 'manual' | 'held';
+  /** 보류한 까닭이 압축이면 'compacted'(Migration 105). verdict 가 held 일 때만 뜻이 있다. */
+  held_why?: 'compacted' | null;
   excerpt: string | null;
 }
 
 const SQL_UPSERT = `
-  INSERT INTO turn_hit_summary (session_id, turn_id, turn_at, hour_ts, origin, doc, kind, verdict, excerpt, computed_at)
-  VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+  INSERT INTO turn_hit_summary (session_id, turn_id, turn_at, hour_ts, origin, doc, kind, verdict, held_why, excerpt, computed_at)
+  VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
   ON CONFLICT(session_id, turn_id, kind, doc) DO UPDATE SET
     turn_at = excluded.turn_at, hour_ts = excluded.hour_ts, origin = excluded.origin,
-    verdict = excluded.verdict, excerpt = excluded.excerpt, computed_at = excluded.computed_at
+    verdict = excluded.verdict, held_why = excluded.held_why, excerpt = excluded.excerpt, computed_at = excluded.computed_at
 `;
 
 /** 규칙과 엮이지 않은 묶음을 뜻하는 행(doc '') — 다시 판정해 문서 행이 생긴 묶음에는 맞지 않는다. */
@@ -43,17 +45,35 @@ export function upsertTurnHitSummary(db: Database, rows: ReadonlyArray<TurnHitSu
     for (const r of rows) {
       const hourTs = Math.floor(r.turn_at / 1000 / 3600) * 3600;
       const excerpt = r.excerpt == null ? null : r.excerpt.slice(0, TURN_EXCERPT_MAX);
-      stmt.run(r.session_id, r.turn_id, r.turn_at, hourTs, r.origin, r.doc, r.kind, r.verdict, excerpt, computedAt);
+      stmt.run(r.session_id, r.turn_id, r.turn_at, hourTs, r.origin, r.doc, r.kind, r.verdict, r.held_why ?? null, excerpt, computedAt);
       if (r.doc !== '') dropUnruled.run(r.session_id, r.turn_id);
     }
   })();
   return rows.length;
 }
 
+export const hasTurnHits = (db: Database): boolean => db.query('SELECT 1 FROM turn_hit_summary LIMIT 1').get() !== null;
+
+/**
+ * 다시 판정하지 못한 놓침을 지금의 규칙에 맞춘다. 원본이 지워진 기간의 것이 남는다.
+ *  - 그 대화에서 앞서 부른 문서면 보류한다. 압축이 없었으면 그때 이미 '지침 적용 중' 으로 적혔다.
+ *  - 명령 이름 하나뿐인 규칙(broad)의 것은 지운다. 그 명령으로 다른 일을 한 것까지 맞아 세지 않는다.
+ * 두 번 해도 같다.
+ * @param judgedAt 이 시각에 판정한 행은 새 규칙으로 나온 것이라 두고, 그 앞의 것만 본다.
+ */
+export function settleOldMisses(db: Database, judgedAt: number, broad: readonly string[]): void {
+  db.transaction(() => {
+    db.query(`DELETE FROM turn_hit_summary WHERE verdict = 'manual' AND doc IN (SELECT value FROM json_each(?))`).run(JSON.stringify(broad));
+    db.query(`UPDATE turn_hit_summary AS t SET verdict = 'held', held_why = 'compacted', excerpt = NULL
+      WHERE verdict = 'manual' AND computed_at < ? AND EXISTS (SELECT 1 FROM turn_hit_summary p
+        WHERE p.session_id = t.session_id AND p.kind = t.kind AND p.doc = t.doc AND p.turn_at < t.turn_at AND p.verdict IN ('called', 'direct', 'guided'))`).run(judgedAt);
+  })();
+}
+
 /** 기간 안 판정(묶음 시각 기준, 오래된 것부터). */
 export function listTurnHitSummary(db: Database, range: { fromTs: number; toTs: number }): TurnHitSummaryRow[] {
   return db.query(
-    `SELECT session_id, turn_id, turn_at, origin, doc, kind, verdict, excerpt
+    `SELECT session_id, turn_id, turn_at, origin, doc, kind, verdict, held_why, excerpt
        FROM turn_hit_summary
       WHERE turn_at >= ? AND turn_at <= ?
       ORDER BY turn_at, session_id, turn_id, doc`,

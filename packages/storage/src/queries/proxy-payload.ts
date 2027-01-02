@@ -151,6 +151,24 @@ export function reconstructProxyPayloadText(db: Database, row: PayloadRow): Reco
   return { text: null, error: null };
 }
 
+/** 요청 본문의 조각들(첫째는 골격, 나머지는 system·메시지·도구 하나씩의 JSON). 본문이 없거나 못 읽으면 null. 어느 것이 메시지인지는 읽는 쪽이 본다. */
+export function readPayloadChunks(db: Database, row: PayloadRow): string[] | null {
+  const key = getActiveKey();
+  try {
+    if (row.payload_manifest_algo === MANIFEST_CHUNKS) {
+      const ids = parseManifest(row.payload_manifest);
+      return ids.length === 0 ? null : new SqliteArtifactStore(db, 0, { key }).loadByIds(ids).map((b) => decoder.decode(b));
+    }
+    if (row.payload_manifest_algo === MANIFEST_ARCHIVED) {
+      return loadArchivedProxyChunks(db, new FileArchiveStore(getArchiveDir(db)), row.id, key).map((b) => decoder.decode(b));
+    }
+  } catch {
+    return null;
+  }
+  const { text } = reconstructProxyPayloadText(db, row);
+  return text === null ? null : splitConversation(text)?.chunks ?? null;
+}
+
 /**
  * 그 호출이 처음부터 실어 보낸 도구의 글. 나중에 불러오는 도구(defer_loading)는 캐시의 앞머리에 들지 않아 뺀다.
  * 메시지는 읽지 않는다. 본문을 Archive 로 옮겼거나 조각이 없으면 null.

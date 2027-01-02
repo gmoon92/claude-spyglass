@@ -13,7 +13,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'bun:test';
 import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { SpyglassDatabase, createEvent, createRequest, createSession, listDocVerdicts } from '@spyglass/storage';
+import { SpyglassDatabase, createRequest, createSession, listDocVerdicts } from '@spyglass/storage';
 import { apiRouter } from '../api';
 import { clearDocsHealthCache } from '../hit-rate/service';
 
@@ -25,10 +25,11 @@ let seq = 0;
 let commitId = 0;
 let tidyId = 0;
 
+let session = 's0';
 const req = (p: Record<string, unknown>): void => {
   seq += 1;
   createRequest(db.instance, {
-    id: `r${seq}`, session_id: 's1', timestamp: NOW - 60_000 + seq * 10, tokens_input: 0, tokens_output: 0, tokens_total: 0, duration_ms: 0, ...p,
+    id: `r${seq}`, session_id: session, timestamp: NOW - 60_000 + seq * 10, tokens_input: 0, tokens_output: 0, tokens_total: 0, duration_ms: 0, ...p,
   } as never);
 };
 const prompt = (turn: string, text: string): void =>
@@ -56,14 +57,10 @@ beforeAll(() => {
   const ins = db.instance.query('INSERT INTO meta_documents (type, name, source, source_root, description) VALUES (?, ?, ?, ?, ?) RETURNING id');
   commitId = (ins.get('skill', 'commit', 'projectSettings', ROOT, '변경을 커밋한다') as { id: number }).id;
   tidyId = (ins.get('skill', 'tidy', 'projectSettings', ROOT, '정리한다') as { id: number }).id;
-  createSession(db.instance, { id: 's1', project_name: 'hub', started_at: NOW - 3_600_000 });
-  // T1 불림, (압축), T2 손 커밋(규칙 놓침), T3 설명 매칭 후보가 될 부탁(판정 대상).
+  for (const id of ['s0', 's1']) createSession(db.instance, { id, project_name: 'hub', started_at: NOW - 3_600_000 });
+  // T1 불림, (다른 대화) T2 손 커밋(규칙 놓침), T3 설명 매칭 후보가 될 부탁(판정 대상).
   prompt('s1-T1', '커밋해 줘'); skill('s1-T1', 'commit');
-  // 압축 — 없으면 T2 손 커밋은 T1 의 commit 지침이 남은 '지침 적용 중'(불림, K11)이다.
-  seq += 1;
-  createEvent(db.instance, {
-    event_id: `ev-compact-${seq}`, event_type: 'PreCompact', session_id: 's1', timestamp: NOW - 60_000 + seq * 10, payload: JSON.stringify({ trigger: 'auto' }),
-  });
+  session = 's1'; // 같은 대화면 T1 이 부른 commit 이 아직 실려 있어 T2 는 놓침이 아니다
   prompt('s1-T2', '정리하고 올려'); bash('s1-T2', 'git commit -m a');
   prompt('s1-T3', '변경 저장해 줘 /Users/someone/hub/a.ts');
 });

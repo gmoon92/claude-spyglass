@@ -1,7 +1,7 @@
 /**
  * hit-rate/miss-candidates.ts — 설명 매칭 놓침 후보 고르기 (HR3a 5.1, 기획 1절 '후보를 뽑는 규칙', K1·K2·K8·K11)
  *
- * 입력(프롬프트·문서·호출·압축)을 받아 문서마다 판정 대기 후보와 강한 신호(다시 부름)를 센다. 이 파일은 순수하다.
+ * 입력(프롬프트·문서·호출)을 받아 문서마다 판정 대기 후보와 강한 신호(다시 부름)를 센다. 이 파일은 순수하다.
  * 점수는 hit-rate/match.ts, 입력 읽기는 storage queries/hit-rate/match-inputs.ts, 묶기·캐시는 hit-rate/service.ts.
  *
  * 묶음(K8) = 사람 턴 + 다음 사람 턴 전까지의 자동 턴. 묶는 규칙은 judge.ts buildGroups 와 같다(사람·모름 턴이나
@@ -14,7 +14,7 @@
  *     묶음 시각이 카탈로그가 처음 본 시각보다 앞서면 그때 있었는지 몰라 뺀다(보류 — 기획 1절 2번).
  *  3. 겹침이 문턱을 넘음(qualifies) — 이름이 그대로 나왔거나, 점수 ≥ MIN_SCORE 이고 겹친 구간 ≥ 2.
  *  4. 그 묶음에서 불리지 않음(Skill·Agent 호출, `/이름`).
- *  5. 지침 적용 중이 아님(K11) — 같은 세션에서 앞서 불렀고 그 뒤 압축이 없었으면 뺀다.
+ *  5. 같은 세션에서 앞서 부른 적이 없음(K11) — 글이 실려 있거나, 압축되어 모르는 것이라 뺀다(standing.ts).
  *  6. 그 묶음에서 문턱을 넘은 **다른** 문서가 불렸으면 묶음째 뺀다(기획 1절 3번 조건 3 — 필요를 비슷한 문서가 채웠다).
  *  그 뒤 한 묶음에 점수 높은 문서 최대 2개(기획 1절 4번).
  *
@@ -25,6 +25,7 @@
  * @module server/hit-rate/miss-candidates
  */
 
+import type { EarlierCall } from '@spyglass/storage';
 import { hideSecrets } from '@spyglass/types';
 import { posix } from 'node:path';
 import type { PromptInstruction, PromptOrigin } from '../hook/prompt-origin';
@@ -118,7 +119,7 @@ export interface MissCandidatesResult {
     no_text_turns: number;
     /** 문턱을 넘은 다른 문서가 불려 뺀 묶음 수(규칙 6). */
     served_turns: number;
-    /** 지침 적용 중이라 뺀 (묶음, 문서) 수(K11). */
+    /** 앞서 불러 뺀 (묶음, 문서) 수(K11). */
     guided_pairs: number;
   };
 }
@@ -193,8 +194,8 @@ export interface MissCandidatesInput {
   prompts: ReadonlyArray<CandidatePrompt>;
   docs: ReadonlyArray<CandidateDoc>;
   calls: ReadonlyArray<CandidateCall>;
-  /** 압축 시각(세션별). 없으면 압축이 없었던 것으로 본다. */
-  compactions?: ReadonlyArray<{ session_id: string; at: number }>;
+  /** 기간보다 앞에서 부른 문서. */
+  earlier?: ReadonlyArray<EarlierCall>;
 }
 
 export function findMissCandidates(input: MissCandidatesInput): MissCandidatesResult {
@@ -226,32 +227,28 @@ export function findMissCandidates(input: MissCandidatesInput): MissCandidatesRe
   const laterKeys = (g: Group): Set<string> => new Set([...g.laterDirect].flatMap(keysOfName));
 
   for (const g of groups) if (g.direct) for (const k of keysOfName(g.direct)) g.called.add(k);
-  // 세션별 문서 호출 시각(지침 적용 중 판정)과 압축 시각.
-  const callTimes = new Map<string, number[]>();
+  // 세션마다 문서를 처음 부른 때.
+  const firstCall = new Map<string, number>();
+  const calledAt = (sessionId: string, k: string, at: number): void => {
+    const ck = `${sessionId}\u0000${k}`;
+    firstCall.set(ck, Math.min(firstCall.get(ck) ?? at, at));
+  };
+  for (const c of input.earlier ?? []) {
+    for (const k of keysOfName(c.name)) if (c.kind === null || k.startsWith(`${c.kind}\u0000`)) calledAt(c.session_id, k, c.at);
+  }
   for (const c of input.calls) {
     const g = byTurn.get(`${c.session_id}\u0000${c.turn_id}`);
     for (const k of keysOfName(c.name)) {
       if (!k.startsWith(`${c.kind}\u0000`)) continue;
       g?.called.add(k);
-      const ck = `${c.session_id}\u0000${k}`;
-      callTimes.set(ck, [...(callTimes.get(ck) ?? []), c.timestamp]);
+      calledAt(c.session_id, k, c.timestamp);
     }
   }
   for (const g of groups) {
     if (!g.direct) continue;
-    for (const k of keysOfName(g.direct)) {
-      const ck = `${g.session_id}\u0000${k}`;
-      callTimes.set(ck, [...(callTimes.get(ck) ?? []), g.at]);
-    }
+    for (const k of keysOfName(g.direct)) calledAt(g.session_id, k, g.at);
   }
-  const compactionsOf = new Map<string, number[]>();
-  for (const c of input.compactions ?? []) compactionsOf.set(c.session_id, [...(compactionsOf.get(c.session_id) ?? []), c.at]);
-  const guided = (g: Group, k: string): boolean => {
-    const before = (callTimes.get(`${g.session_id}\u0000${k}`) ?? []).filter((t) => t < g.at);
-    if (before.length === 0) return false;
-    const last = Math.max(...before);
-    return !(compactionsOf.get(g.session_id) ?? []).some((t) => t > last && t < g.at);
-  };
+  const calledBefore = (g: Group, k: string): boolean => (firstCall.get(`${g.session_id}\u0000${k}`) ?? Infinity) < g.at;
 
   const perDoc = new Map<string, DocCandidates>();
   for (const [k, d] of docs) {
@@ -313,7 +310,7 @@ export function findMissCandidates(input: MissCandidatesInput): MissCandidatesRe
     for (const { s, spans } of passing) {
       if (taken >= PER_GROUP) break;
       if (recalled.has(s.key)) continue;
-      if (guided(g, s.key)) {
+      if (calledBefore(g, s.key)) {
         summary.guided_pairs += 1;
         continue;
       }
