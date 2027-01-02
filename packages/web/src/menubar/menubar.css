@@ -70,7 +70,7 @@ html, body { background: transparent; overflow: hidden; }
 .menubar-talks button > span > .menubar-name { display: flex; align-items: baseline; gap: var(--space-2); }
 .menubar-name > * { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .menubar-name > span { flex: 0 1 auto; min-width: 3em; }
-.menubar-name > small { flex: 0 1 auto; flex-shrink: 0; max-width: calc(100% - 3em - var(--space-2)); color: var(--sub); font-size: var(--text-tick); font-weight: var(--w); font-variant-numeric: tabular-nums; }
+.menubar-name > small { flex: none; max-width: calc(100% - 3em - var(--space-2)); color: var(--sub); font-size: var(--text-tick); font-weight: var(--w); font-variant-numeric: tabular-nums; }
 .menubar-talks svg:is(.stuck, .full) + span .sub { color: var(--call); }
 
 .menubar .menubar-update { display: block; width: 100%; padding: var(--space-3) var(--space-4); font-weight: var(--w-mid); }
