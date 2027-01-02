@@ -5,6 +5,7 @@
  * 단추는 그 기간에 그 대화에서 가장 많이 쓴 요청을 연다. 누를 때 한 번만 읽는다. 미리 읽으면 이전 시각으로 끄는 동안 걸음마다 읽는다.
  * 「그 밖」을 누르면 그 목록이 열린다.
  * 색은 서버가 준 대화의 차례(talks)로 정해 그림과 같다.
+ * 앞 글이 같은 대화에는 시작한 때를 붙인다(lib/same-names.ts). 메뉴에서는 이름 밑에, 한 줄로 서는 좁은 창에서는 이름 뒤에 선다.
  */
 import { Fragment, useEffect, useRef, type ReactElement } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -12,7 +13,9 @@ import { useNavigate } from 'react-router-dom';
 import type { DayAsks, DayPicture } from '@spyglass/types';
 import { talkPath } from '../../app/hit-path';
 import { useLeave } from '../../app/window/use-return';
+import { getLocale } from '../../lib/i18n-utils';
 import { usePrivacyAlias } from '../../lib/privacy-alias';
+import { apart } from '../../lib/same-names';
 import type { Picked } from '../../themes/types';
 import { useFewNames } from './few';
 import { overOne, pickOne, REST, REST_PATH, useFrameStore } from './frame-store';
@@ -44,8 +47,12 @@ export function TopTalks({ few = false }: { few?: boolean }): ReactElement | nul
   const all = useShownShares();
   const picked = pick?.kind === 'talk' ? pick.id : null;
   const nameOf = (id: string): string => alias.session(day?.alias_no[id], day?.names[id]) || t('ui:talks.file.no-ask');
+  const named = all.flatMap(({ id }) => (id === null ? [] : [{
+    id, name: nameOf(id), project: alias.project(day?.project_alias_no[id], day?.projects[id]) || null, startedAt: day?.started?.[id] ?? null,
+  }]));
+  const began = apart(named, Date.now(), getLocale(), (when) => t('ui:frame.started', { when }));
   const row = useRef<HTMLElement>(null);
-  const count = useFewNames(row, few && all.length > 0 ? [i18n.language, ...all.map(({ id }) => id && nameOf(id))].join('\n') : '', picked !== null);
+  const count = useFewNames(row, few && all.length > 0 ? [i18n.language, ...named.map(({ id, name }) => `${name} ${began.get(id) ?? ''}`)].join('\n') : '', picked !== null);
   const shares = few ? fewOf(all, count) : all;
   const opening = useRef<AbortController | null>(null);
   // 답을 기다리는 사이에 다른 것을 고르거나 다른 화면으로 갔으면 열지 않는다.
@@ -66,16 +73,18 @@ export function TopTalks({ few = false }: { few?: boolean }): ReactElement | nul
       <h3>{t('ui:frame.top')}</h3>
       {shares.map(({ id, percent }) => {
         const name = id === null ? t('ui:frame.rest') : nameOf(id);
+        const when = id === null ? undefined : began.get(id);
         const one: Picked = id === null ? REST : { kind: 'talk', id };
         const over = { onPointerEnter: () => overOne(one), onPointerLeave: () => overOne(null), onFocus: () => overOne(one), onBlur: () => overOne(null) };
         return (
           <Fragment key={id ?? 'rest'}>
             <button
-              type="button" className="top-talk" data-tip={id === null ? undefined : name} data-tip-cut aria-pressed={id === null ? undefined : id === picked} {...over}
+              type="button" className="top-talk" data-tip={id === null ? undefined : [name, when].filter(Boolean).join(' · ')} data-tip-cut aria-pressed={id === null ? undefined : id === picked} {...over}
               onClick={() => { if (id === null) navigate(REST_PATH); else pickOne(id === picked ? null : one); }}
             >
               {hued && <i style={{ background: id === null ? 'var(--rest)' : `var(--t${day.talks.indexOf(id) + 1})` }} />}
               <span>{name}</span>
+              {when && <small>{when}</small>}
               <b>{percent}%</b>
             </button>
             {id !== null && id === picked && <button type="button" className="top-open" onClick={() => void open(day, id)}>{t('ui:frame.open-talk')}<GoIcon /></button>}

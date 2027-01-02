@@ -86,14 +86,16 @@ function biggestTalks(calls: UsageRow[]): string[] {
 /** 많이 쓴 대화에 그림에 표시가 선 대화를 더한 것. 표시에 올린 글에도 대화의 이름이 적힌다. */
 export const namedTalks = (talks: string[], marks: PictureMark[]): string[] => [...new Set([...talks, ...marks.flatMap((m) => (m.kind === 'clear' ? [] : [m.talkId]))])];
 
-/** 대화와 그 프로젝트, 이름을 가렸을 때 보일 번호. 대화의 번호는 표시가 선 대화의 것도 준다. */
-export function labelsOf(db: Database, talks: string[], marks: PictureMark[] = []): Pick<DayHours, 'talks' | 'projects' | 'alias_no' | 'project_alias_no'> {
+/** 대화와 그 프로젝트, 이름을 가렸을 때 보일 번호, 시작한 때. 번호와 때는 표시가 선 대화의 것도 준다. */
+export function labelsOf(db: Database, talks: string[], marks: PictureMark[] = []): Pick<DayHours, 'talks' | 'projects' | 'alias_no' | 'project_alias_no' | 'started'> {
   const projects = projectsOf(db, talks);
   const numbers = projectAliasNumbers(db);
-  const aliasNo = db.query('SELECT alias_no FROM sessions WHERE id = ?');
+  const session = db.query<{ alias_no: number | null; started_at: number }, [string]>('SELECT alias_no, started_at FROM sessions WHERE id = ?');
+  const named = namedTalks(talks, marks).map((id) => ({ id, row: session.get(id) }));
   return {
     talks, projects,
-    alias_no: Object.fromEntries(namedTalks(talks, marks).map((id) => [id, (aliasNo.get(id) as { alias_no: number | null } | null)?.alias_no ?? null])),
+    alias_no: Object.fromEntries(named.map(({ id, row }) => [id, row?.alias_no ?? null])),
+    started: Object.fromEntries(named.map(({ id, row }) => [id, row?.started_at ?? null])),
     project_alias_no: Object.fromEntries(talks.map((id) => [id, numbers.get(projects[id] ?? '') ?? null])),
   };
 }

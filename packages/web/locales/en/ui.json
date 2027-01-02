@@ -786,6 +786,7 @@
   "frame.project-now": "Project: {{name}}",
   "frame.range": "Time range",
   "frame.rest": "Other",
+  "frame.started": "Started {{when}}",
   "frame.top": "Top by usage",
   "frame.week": "Week",
   "getting-started.dismiss": "Close",

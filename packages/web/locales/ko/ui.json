@@ -755,6 +755,7 @@
   "frame.project-now": "프로젝트: {{name}}",
   "frame.range": "기간",
   "frame.rest": "기타",
+  "frame.started": "{{when}} 시작",
   "frame.top": "사용량 상위",
   "frame.week": "한 주",
   "getting-started.dismiss": "닫기",

@@ -16,6 +16,7 @@ import { useBeforePaint } from '../hooks/use-before-paint';
 import { useDesktopUpdate } from '../lib/desktop-update';
 import { getLocale } from '../lib/i18n-utils';
 import { usePrivacyAlias } from '../lib/privacy-alias';
+import { apart } from '../lib/same-names';
 import { findStatusItem } from '../lib/status-api';
 import { useTalkApp } from '../lib/talk-app';
 import { toolWords } from '../lib/wall-words';
@@ -70,7 +71,7 @@ export function MenuBar(): ReactElement {
   const { t } = useTranslation();
   const alias = usePrivacyAlias();
   const { name: theme, attributes } = useTheme();
-  const { now, day, today, status, full, waiting } = useMenuBarData();
+  const { now, day, today, status, full, started, waiting } = useMenuBarData();
   const update = useDesktopUpdate().state as { state?: string } | null;
   const root = useRef<HTMLDivElement>(null);
   const [late, setLate] = useState(false);
@@ -104,11 +105,12 @@ export function MenuBar(): ReactElement {
   const nearlyFull = full.filter((f) => !seen.has(f.sessionId));
   for (const f of nearlyFull) seen.add(f.sessionId);
   const talks = [
-    ...stuck.map((w) => ({ id: w.sessionId, path: w.turnId ? sessionTurnPath(w.sessionId, w.turnId) : sessionPath(w.sessionId), icon: 'stuck' as const, name: nameOf(w), doing: t('ui:menubar.stuck', { where: toolWords(t, w.tool ?? ''), n: w.count }) })),
-    ...nearlyFull.map((f) => ({ id: f.sessionId, path: sessionPath(f.sessionId), icon: 'full' as const, name: f.name === null && f.project !== null ? alias.project(f.projectAliasNo, f.project) : nameOf(f), doing: t('ui:mac.full', { pct: f.used }) })),
+    ...stuck.map((w) => ({ id: w.sessionId, path: w.turnId ? sessionTurnPath(w.sessionId, w.turnId) : sessionPath(w.sessionId), icon: 'stuck' as const, name: nameOf(w), project: alias.project(w.projectAliasNo, w.project), doing: t('ui:menubar.stuck', { where: toolWords(t, w.tool ?? ''), n: w.count }) })),
+    ...nearlyFull.map((f) => ({ id: f.sessionId, path: sessionPath(f.sessionId), icon: 'full' as const, name: f.name === null && f.project !== null ? alias.project(f.projectAliasNo, f.project) : nameOf(f), project: f.project && alias.project(f.projectAliasNo, f.project), doing: t('ui:mac.full', { pct: f.used }) })),
     ...(now?.running ?? []).filter((r) => !seen.has(r.sessionId))
-      .map((r) => ({ id: r.sessionId, path: sessionPath(r.sessionId), icon: 'running' as const, name: nameOf(r), doing: r.doing && alias.content(r.doing) })),
+      .map((r) => ({ id: r.sessionId, path: sessionPath(r.sessionId), icon: 'running' as const, name: nameOf(r), project: alias.project(r.projectAliasNo, r.project), doing: r.doing && alias.content(r.doing) })),
   ];
+  const began = apart(talks.slice(0, TALKS_MAX).map((talk) => ({ ...talk, startedAt: started.get(talk.id) ?? null })), at, getLocale(), (when) => t('ui:frame.started', { when }));
   const since = findStatusItem(status, 'hooks')?.detail.lastEventAt ?? null;
   const cut = blank === 'cut' || blank === 'first';
 
@@ -145,7 +147,7 @@ export function MenuBar(): ReactElement {
             <button key={talk.id} type="button" onClick={() => act('open', talk.path)}>
               <Icon name={talk.icon} />
               <span>
-                <b>{talk.name}</b>
+                <b className="menubar-name"><span>{talk.name}</span>{began.has(talk.id) && <small>{began.get(talk.id)}</small>}</b>
                 {talk.doing && <span className="sub">{talk.doing}</span>}
               </span>
             </button>

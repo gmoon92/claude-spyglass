@@ -755,6 +755,7 @@
   "frame.project-now": "项目：{{name}}",
   "frame.range": "时间范围",
   "frame.rest": "其他",
+  "frame.started": "{{when}} 开始",
   "frame.top": "用量最多",
   "frame.week": "一周",
   "getting-started.dismiss": "关闭",

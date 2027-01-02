@@ -45,6 +45,10 @@
 .top-talks .top-talk:hover { background: var(--hover); }
 .top-talk i { flex: none; width: 10px; height: 10px; border-radius: var(--radius-bar); }
 .top-talk span { flex: 1; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+/* 앞 글이 같은 대화의 시작한 때. 메뉴에서는 이름 밑에 서고 그 줄만 높다 */
+.top-talk small { flex: none; max-width: 100%; overflow: hidden; color: var(--sub); font-size: var(--text-tick); line-height: 1.4; white-space: nowrap; text-overflow: ellipsis; font-variant-numeric: tabular-nums; }
+.win-side .top-talk:has(small) { flex-wrap: wrap; row-gap: 0; height: auto; padding-block: var(--space-1); }
+.win-side .top-talk small { order: 1; width: 100%; }
 .top-talk b { color: var(--sub); font-weight: var(--w); font-variant-numeric: tabular-nums; }
 .top-talks .top-talk[aria-pressed=true] { background: var(--chosen); }
 .top-talks[data-picked] .top-talk:not([aria-pressed=true]) { opacity: .5; }

@@ -27,6 +27,15 @@ export const weekdayName = (at: number, lang: string, style: 'long' | 'short' = 
 export const dateName = (at: number, now: number, lang: string, month: 'short' | 'long' = 'short'): string =>
   write(at, lang, { year: now - at < YEAR ? undefined : 'numeric', month, day: 'numeric' });
 
+/** 오늘이면 「14:20」, 아니면 「12월 30일 14:20」. */
+export function clockOrDateName(at: number, now: number, lang: string, seconds = false): string {
+  const isToday = new Date(at).toDateString() === new Date(now).toDateString();
+  return write(at, lang, {
+    ...(!isToday && { year: now - at < YEAR ? undefined : 'numeric', month: 'short', day: 'numeric' }),
+    hour: 'numeric', minute: '2-digit', second: seconds ? '2-digit' : undefined, hourCycle: isEnglish(lang) ? 'h12' : 'h23',
+  });
+}
+
 /** 「6분 전」 「2시간 전」 「12월 8일」. 문장에 들어가므로 1분이 안 돼도 1분으로 적는다. 좁은 칸에는 short(영어 「6 min. ago」)를 준다. */
 export function whenName(at: number, now: number, lang: string, style: 'long' | 'short' = 'long'): string {
   if (now - at >= DAY) return dateName(at, now, lang);

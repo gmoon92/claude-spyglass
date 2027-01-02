@@ -33,6 +33,12 @@ describe('GET /api/picture/day', () => {
     expect(body.data).toMatchObject({ range, talks: ['a', 'b'], names: { a: '가짜 부탁입니다', b: null }, projects: { a: '가나', b: '가나' }, alias_no: { a: 1, b: 2 }, project_alias_no: { a: 1, b: 1 } });
   });
 
+  it.each(['day', 'week', 'month'] as const)('%s 는 대화가 시작한 때를 이름과 함께 준다', async (range) => {
+    const { body } = await get(`?range=${range}`);
+    const begun = Object.fromEntries(['a', 'b'].map((id) => [id, (db.query('SELECT started_at FROM sessions WHERE id = ?').get(id) as { started_at: number }).started_at]));
+    expect(body.data.started).toEqual(begun);
+  });
+
   it('기간을 빼면 지난 24시간이고, 모르는 기간은 400 이다', async () => {
     expect((await get('')).body.data.range).toBe('day');
     expect((await get('?range=year')).status).toBe(400);

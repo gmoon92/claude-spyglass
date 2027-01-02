@@ -755,6 +755,7 @@
   "frame.project-now": "プロジェクト: {{name}}",
   "frame.range": "期間",
   "frame.rest": "その他",
+  "frame.started": "{{when}} 開始",
   "frame.top": "使用量の上位",
   "frame.week": "1週間",
   "getting-started.dismiss": "閉じる",
