@@ -3,6 +3,7 @@ import { useEffect, useRef, useState, type KeyboardEvent, type ReactElement, typ
 import { ScreenPortal } from '../ScreenPortal';
 import { useFloatingMenuPosition } from '../use-floating-menu-position';
 import { useWhenHidden } from '../../lib/screen-visible';
+import { useFadeShut } from '../../lib/settling';
 import { useTheme } from '../../themes/theme-store';
 
 export interface PanelMenuItem {
@@ -40,6 +41,7 @@ export function PanelMenu({ label, icon, items, className, button, align, onOpen
   const own = useRef<HTMLButtonElement>(null);
   const trigger = button ?? own;
   const menu = useRef<HTMLDivElement>(null);
+  useFadeShut(menu, open);
   const at = useFloatingMenuPosition(open, trigger, menu, { align });
   // 줄은 편 뒤에도 늘어난다. 서는 자리부터 창의 아래까지만 쓰고 나머지는 내려서 본다.
   const style = at.top === undefined ? at : { ...at, maxHeight: `calc(100vh - ${at.top} - var(--space-2))` };
