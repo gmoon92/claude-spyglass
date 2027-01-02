@@ -6,7 +6,7 @@
  */
 import type { Database } from 'bun:sqlite';
 import type { DocDays, DocRow } from '@spyglass/types';
-import { aliasKey, buildAliasMap, type MetaDocumentRow } from './meta-document';
+import { aliasKey, docNamer, type MetaDocumentRow } from './meta-document';
 import { localDayStart } from './request/token-usage';
 import { getMetaUsageDaily } from './stats/meta-usage';
 
@@ -18,12 +18,10 @@ export function getDocDays(db: Database, now: number): DocDays {
   const first = new Date(localDayStart(now));
   first.setDate(first.getDate() - (DAYS - 1));
   const docs = db.query('SELECT id, type, name, file_path, deleted_at FROM meta_documents').all() as Array<Pick<MetaDocumentRow, 'id' | 'type' | 'name' | 'file_path' | 'deleted_at'>>;
-  const aliases = buildAliasMap(docs);
-  const live = new Set(docs.filter((d) => d.deleted_at === null).map((d) => aliasKey(d.type, d.name)));
+  const nameOf = docNamer(docs);
   const rows = new Map<string, DocRow>();
   const rowOf = (as: DocRow['kind'], called: string): DocRow => {
-    const kind = as === 'command' && !live.has(aliasKey(as, called)) && live.has(aliasKey('skill', called)) ? 'skill' : as;
-    const name = aliases.get(aliasKey(kind, called)) ?? called;
+    const { kind, name } = nameOf(as, called);
     const key = aliasKey(kind, name);
     let row = rows.get(key);
     if (!row) rows.set(key, row = { name, kind, days: [], edited: [] });

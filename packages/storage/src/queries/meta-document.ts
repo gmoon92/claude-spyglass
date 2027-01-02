@@ -563,6 +563,40 @@ export function buildAliasMap(rows: ReadonlyArray<Pick<MetaDocUsageRow, 'id' | '
   return map;
 }
 
+/**
+ * 부른 이름 → 문서. 「/이름」으로 부른 것은 그 이름의 명령이 없고 스킬이 있으면 스킬이고, 폴더 이름으로 부른 것은 그 문서의 것이다.
+ * listMetaDocsWithUsage 와 같은 규칙이다.
+ */
+export function docNamer(docs: Parameters<typeof buildAliasMap>[0]): (kind: MetaDocType, called: string) => { kind: MetaDocType; name: string } {
+  const aliases = buildAliasMap(docs);
+  const live = new Set(docs.filter((d) => d.deleted_at == null).map((d) => aliasKey(d.type, d.name)));
+  return (as, called) => {
+    const kind = as === 'command' && !live.has(aliasKey(as, called)) && live.has(aliasKey('skill', called)) ? 'skill' : as;
+    return { kind, name: aliases.get(aliasKey(kind, called)) ?? called };
+  };
+}
+
+const namedRows = (db: Database): MetaDocUsageRow[] =>
+  db.query('SELECT id, type, name, file_path, deleted_at FROM meta_documents').all() as MetaDocUsageRow[];
+
+/** 지운 것까지 모든 등록 행으로 만든 docNamer. */
+export const namerOf = (db: Database): ReturnType<typeof docNamer> => docNamer(namedRows(db));
+
+/**
+ * 폴더(파일) 이름이 문서 이름과 다른 스킬과 명령: 폴더 이름 → 그 이름의 문서들.
+ * sure 는 「/폴더이름」이 어느 문서인지 아나. 문서가 둘이거나, 바로 그 이름인 문서가 따로 있으면 모른다.
+ */
+export function slashAliases(db: Database): Map<string, { docs: Array<{ kind: MetaDocType; name: string }>; sure: boolean }> {
+  const live = namedRows(db).filter((r) => r.deleted_at == null && r.type !== 'agent');
+  const names = new Set(live.map((r) => r.name));
+  const byFolder = new Map<string, Map<string, { kind: MetaDocType; name: string }>>();
+  for (const { type: kind, name, file_path } of live) {
+    const folder = metaDocCallAlias(kind, file_path);
+    if (folder && folder !== name) byFolder.set(folder, (byFolder.get(folder) ?? new Map()).set(aliasKey(kind, name), { kind, name }));
+  }
+  return new Map([...byFolder].map(([folder, docs]) => [folder, { docs: [...docs.values()], sure: docs.size === 1 && !names.has(folder) }]));
+}
+
 /** 별칭 이름으로 잡힌 미등록 행을 정의 행(같은 이름의 모든 경로 행)에 더하고 미등록 행은 지운다. */
 function mergeAliasOrphans(rows: MetaDocUsageRow[], aliases: Map<string, string>): MetaDocUsageRow[] {
   if (aliases.size === 0) return rows;

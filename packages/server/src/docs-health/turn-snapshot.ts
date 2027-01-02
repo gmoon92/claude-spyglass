@@ -29,6 +29,13 @@ export const TURN_SNAPSHOT_TO_KEY = 'turn_hit_summary.snapshot_to';
 /** 이어 갈 때 앞 범위와 겹치는 길이 — 끝 무렵 묶음(사람 턴 뒤 자동 턴이 아직 이어지던 것)을 다시 판정한다. */
 const OVERLAP_MS = 24 * 60 * 60 * 1000;
 
+/** 저장된 판정이 모자랄 수 있는 첫 시각. 이 뒤는 다시 판정해야 맞다. 판정한 적이 없으면 보존 경계다. */
+export function judgedUntil(db: Database, retentionCutoff: number): { from: number; backfill: boolean } {
+  const lastTo = Number(getMetadata(db, TURN_SNAPSHOT_TO_KEY) ?? getMetadata(db, TURN_SNAPSHOT_BACKFILL_KEY) ?? NaN);
+  const backfill = !Number.isFinite(lastTo);
+  return { from: backfill ? retentionCutoff : Math.max(retentionCutoff, lastTo - OVERLAP_MS), backfill };
+}
+
 interface SnapshotResult { rows: number; backfill: boolean; from: number }
 
 /** 도는 중인 것. 켠 직후의 다시 판정과 날마다의 정리가 겹치면 하나를 함께 기다린다. */
@@ -47,9 +54,7 @@ export async function judgeAgainIfDropped(db: Database, opts: { now: number; ret
 }
 
 async function snapshot(db: Database, opts: { now: number; retentionCutoff: number }): Promise<SnapshotResult> {
-  const lastTo = Number(getMetadata(db, TURN_SNAPSHOT_TO_KEY) ?? getMetadata(db, TURN_SNAPSHOT_BACKFILL_KEY) ?? NaN);
-  const backfill = !Number.isFinite(lastTo);
-  const from = backfill ? opts.retentionCutoff : Math.max(opts.retentionCutoff, lastTo - OVERLAP_MS);
+  const { from, backfill } = judgedUntil(db, opts.retentionCutoff);
   const range = { from, to: opts.now };
   const { rows, rules_unread, broad } = await judgeTurnHits(db, range, opts.now);
   upsertTurnHitSummary(db, rows, opts.now);

@@ -15,7 +15,7 @@
 
 import { existsSync, readFileSync, realpathSync, statSync } from 'node:fs';
 import { homedir } from 'node:os';
-import { dirname, join } from 'node:path';
+import { basename, dirname, join } from 'node:path';
 import { Glob } from 'bun';
 import type { Database } from 'bun:sqlite';
 import { logVerbose, listCompactionTimes, listEarlierCalls, listFlowCalls, listHitRateEvents, listManualOnlyDocNames, listMatchDocs, listMetaDocNames, listReloadedSkills, listRuleRoots, loadBashCommands, type MeasureQuery, rawKeptFrom, TOOL_COMMAND_MAX, type TurnHitSummaryRow } from '@spyglass/storage';
@@ -393,6 +393,24 @@ function* ruleTextsOf(root: string, source: 'projectSettings' | 'userSettings'):
     const file = ruleFileText(path);
     if (file) yield { path, text: file.text };
   }
+}
+
+/**
+ * 다른 문서의 이름이 나올 수 있는 글: 규칙과 CLAUDE.md, 그리고 files 의 문서. 스킬은 그 폴더의 .md 까지 본다.
+ * unread: 있는데 읽지 못한 것이 있다. 이때는 「어디에도 안 나온다」고 말할 수 없다.
+ */
+export function readDocTexts(db: Database, files: Iterable<string>): { texts: Array<{ path: string; text: string }>; unread: boolean } {
+  const before = unreadCount;
+  const texts = new Map<string, string>();
+  for (const { source, root } of listRuleRoots(db)) for (const { path, text } of ruleTextsOf(root, source)) texts.set(path, text);
+  for (const file of files) {
+    const all = basename(file) === 'SKILL.md' ? (ruleDirFiles(dirname(file)) ?? []).filter((p) => !p.includes('/node_modules/')) : [file];
+    for (const path of all) {
+      const read = ruleFileText(path);
+      if (read) texts.set(path, read.text);
+    }
+  }
+  return { texts: [...texts].map(([path, text]) => ({ path, text })), unread: unreadCount !== before };
 }
 
 export interface CollectedRules {
