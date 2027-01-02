@@ -147,7 +147,7 @@ const notSecret = (value: string): boolean => value.includes(HIDDEN) || PLAIN.te
 /** 이름만으로는 안내와 가를 수 없는 자리(표, 꾸민 이름, 「비밀번호:」)의 값. 낱말, SHA-256, k8s-secret-1, 날짜, 경로는 아니다. */
 const looksSecret = (value: string): boolean =>
   /^(?=.*\d)(?=.*[A-Za-z])[^\s()]{8,}$/.test(value) && !/^(?:\d{4}-\d\d|\.{0,2}\/|[a-z]+:\/\/)/i.test(value)
-  && !/^[A-Za-z]+(?:[-_.:/][A-Za-z]+)*[-_.:/]?\d{0,3}$/.test(value.replace(HASH_NAME, 'x')) && !/^[a-z]+\d?[a-z]*(?:[-_.](?:[a-z]+\d?|\d{1,3}))+$/.test(value);
+  && !/^[A-Za-z]+(?:[-_.:/][A-Za-z]+)*[-_.:/]?\d{0,3}$/.test(value.replace(HASH_NAME, 'x')) && (value.length > 200 || !/^[a-z]+\d?[a-z]*(?:[-_.](?:[a-z]+\d?|\d{1,3}))+$/.test(value));
 /** 「8자 이상」, 「8~64자」의 수. */
 const FEW = /^\**\d{1,3}(?:[-~.]\d{1,3})?[%+]?$/;
 /** 값과 한글 사이에 낀 것. */

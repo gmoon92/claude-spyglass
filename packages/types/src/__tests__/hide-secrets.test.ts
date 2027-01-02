@@ -166,7 +166,7 @@ describe('그대로 둔다', () => {
 });
 
 it('긴 글에서 오래 걸리지 않는다', () => {
-  const shapes = ['token'.repeat(40_000), 'password '.repeat(20_000), '://a'.repeat(50_000), 'mysql '.repeat(30_000), 'mysql \\\n'.repeat(30_000), `curl ${'\\'.repeat(200_000)}`, 'curl -u '.repeat(25_000), '\\'.repeat(200_000) + 'token', '-----BEGIN PRIVATE KEY-----'.repeat(7_000), 'secret="'.repeat(25_000), 'sk-'.repeat(60_000), 'bearer '.repeat(28_000), '--a-'.repeat(50_000),
+  const shapes = ['token'.repeat(40_000), 'password '.repeat(20_000), '://a'.repeat(50_000), 'mysql '.repeat(30_000), 'mysql \\\n'.repeat(30_000), `curl ${'\\'.repeat(200_000)}`, 'curl -u '.repeat(25_000), '\\'.repeat(200_000) + 'token', '-----BEGIN PRIVATE KEY-----'.repeat(7_000), `| token | ${'a'.repeat(20_000)}#1 |\n`.repeat(4), `비밀번호: ${'a'.repeat(20_000)}1b\n`.repeat(4), 'secret="'.repeat(25_000), 'sk-'.repeat(60_000), 'bearer '.repeat(28_000), '--a-'.repeat(50_000),
     `${'aB1'.repeat(21)}\\n`.repeat(4_000), `-----BEGIN PRIVATE KEY-----${'1 '.repeat(100_000)}!`, `${'aB1'.repeat(20)} ${'1 '.repeat(100_000)}!`, 'Proc-Type: '.repeat(20_000)];
   for (const text of shapes) {
     const from = performance.now();
