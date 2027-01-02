@@ -59,6 +59,10 @@ function Tools({ value, talkId, errors, errorsOf }: { value: TalkTools; talkId: 
   const [kept, put] = useKept<TalkTools>(viewKey('talk-tools', talkId));
   useBeforePaint(() => put(value), [value]);
   const { tools, slowest, of } = kept ?? value;
+  // 좁은 창에서는 도구를 누르면 패널이 접히고 다시 펴면 새로 선다. 그때도 누를 때 알던 수가 있어야 오류 줄이 선다.
+  const [keptCounts, putCounts] = useKept<ToolErrorCounts>(viewKey('tool-error-counts', talkId));
+  useBeforePaint(() => { if (errors.value) putCounts(errors.value); }, [errors.value, putCounts]);
+  const counts = errors.value ?? keptCounts;
   const pick = useSift(talkId);
 
   const word = seek.trim().toLowerCase();
@@ -104,7 +108,7 @@ function Tools({ value, talkId, errors, errorsOf }: { value: TalkTools; talkId: 
         {shown.map((tool) => (
           <li key={tool.key}>
             {canSift && tool.turns.length > 0 ? <button type="button" aria-pressed={tool === picked} onClick={() => choose(tool)}>{row(tool)}</button> : <div>{row(tool)}</div>}
-            {tool === picked && errorsOf && <ToolErrorsLine tool={tool.key} count={errors.failed ? null : errors.value?.[tool.key] ?? 0} onRetry={errors.again} listOf={errorsOf} />}
+            {tool === picked && errorsOf && <ToolErrorsLine tool={tool.key} count={counts ? counts[tool.key] ?? 0 : errors.failed ? null : 0} onRetry={errors.again} listOf={errorsOf} />}
           </li>
         ))}
       </ul>

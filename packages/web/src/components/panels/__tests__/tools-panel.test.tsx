@@ -184,6 +184,34 @@ describe('누른 도구의 최근 30일 오류', () => {
     expect(folds()).toEqual([MONTH(3)]);
   });
 
+  describe('패널이 새로 설 때(좁은 창에서는 도구를 누르면 접힌다)', () => {
+    const reopen = async (next: PanelPlace): Promise<void> => {
+      act(() => root.unmount());
+      root = createRoot(host);
+      holdCounts = new Promise(() => {});
+      await show(next);
+      await settle();
+    };
+
+    it('도구를 고른 채 접었다 펴면, 횟수가 다시 오기 전에도 줄이 서 있다', async () => {
+      await show(place);
+      await settle();
+      await press('shop: find_item');
+      await reopen(place);
+      expect(folds()).toEqual([MONTH(3)]);
+    });
+
+    it('다른 대화에서 같은 도구를 누르면, 횟수가 오기 전에는 앞 대화에서 본 수로 서지 않는다', async () => {
+      await show(place);
+      await settle();
+      await press('shop: find_item');
+      await reopen({ ...place, talkId: 's2' });
+      expect(folds()).toEqual([]);
+      await press('shop: find_item');
+      expect([button('shop: find_item')!.getAttribute('aria-pressed'), folds()]).toEqual(['true', []]);
+    });
+  });
+
   it('오류가 없으면 줄도 없다', async () => {
     counts = { edit: 2 };
     await show(place);
