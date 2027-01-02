@@ -9,6 +9,9 @@ import { setPrivacyMask } from '../../../lib/privacy-mask';
 import { useFrameStore } from '../../../components/frame/frame-store';
 import { initialSSEState, useSSEStore } from '../../../stores/sse-store';
 import { useViewStore } from '../../../stores/view-store';
+import { addPlainTheme } from '../../../test-support/plain-theme';
+import { folders } from '../../../themes/folders';
+import { useThemeStore } from '../../../themes/theme-store';
 import { TalksScreen } from '../../talks/TalksScreen';
 import { codePath } from '../code-words';
 
@@ -35,7 +38,9 @@ let within: string | null;
 
 const all = (s: string): string[] => [...host.querySelectorAll(s)].map((e) => e.textContent!);
 const text = (s: string): string | undefined => host.querySelector(s)?.textContent ?? undefined;
-const settle = (ms = 20): Promise<void> => act(async () => { await new Promise((r) => setTimeout(r, ms)); });
+const settle = (ms = 20): Promise<void> => act(async () => { await (vi.isFakeTimers() ? vi.advanceTimersByTimeAsync(ms) : new Promise((r) => setTimeout(r, ms))); });
+/** 다시 읽을 때까지 기다리지 않고 시간을 보낸다. */
+const skipTime = (): void => { vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'setInterval', 'clearInterval'] }); };
 const click = async (label: string): Promise<void> => {
   await act(async () => [...host.querySelectorAll<HTMLElement>('button')].find((e) => e.textContent?.includes(label))!.click());
   await settle();
@@ -76,7 +81,7 @@ beforeEach(() => {
   host = document.body.appendChild(document.createElement('div'));
   root = createRoot(host);
 });
-afterEach(() => { act(() => root.unmount()); host.remove(); vi.unstubAllGlobals(); act(() => setPrivacyMask(false)); });
+afterEach(() => { act(() => root.unmount()); host.remove(); vi.useRealTimers(); vi.restoreAllMocks(); vi.unstubAllGlobals(); act(() => setPrivacyMask(false)); });
 
 it('추가한 요청과 그 줄이 든 명령을 따로 묶고, 고른 것의 요청과 바뀐 줄을 보인다', async () => {
   line = { ...line, commands: [command('2', { failed: true })], total: { edits: 1, commands: 1 } };
@@ -179,25 +184,63 @@ it('아직 모으는 중인 파일은 기록이 없다고 하지 않는다', asy
 });
 
 it('모으는 동안에는 수와 내보내기 대신 모으는 중이라고 하고, 다 모이면 누르지 않아도 바뀐다', async () => {
-  vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] });
+  skipTime();
+  file = { ...file!, filling: true };
+  await open(codePath(FILE));
+  const seen = (): unknown[] => [text('.code-board header p'), all('.code-key > span').at(-1), all('.code-acts button').includes('ui:dev.export')];
+  expect(seen()).toEqual(['ui:code.filling', 'ui:talks.filling', false]);
+  expect(text('.code-lines [aria-current] code')).toBe(LINE);
+  // 다시 읽다 한 번 실패해도 멈추지 않는다.
+  down = true;
+  await settle(REREAD_MS);
+  expect(seen()).toEqual(['ui:code.filling', 'ui:talks.filling', false]);
+  down = false;
+  file = { ...file, filling: false };
+  await settle(REREAD_MS);
+  expect(seen()).toEqual(['ui:code.title · ui:code.span', 'ui:code.no-request', true]);
+});
+
+it('모으는 동안에는 10초에 한 번만 묻고, 다 모이면 묻지 않는다', async () => {
+  skipTime();
+  const times = (): number => asked.filter((path) => path === '/api/code/file').length;
+  file = { ...file!, filling: true };
+  await open(codePath(FILE));
+  expect(times()).toBe(1);
+  for (const n of [2, 3, 4]) {
+    await settle(REREAD_MS);
+    expect(times()).toBe(n);
+  }
+  file = { ...file, filling: false };
+  await settle(REREAD_MS);
+  expect(times()).toBe(5);
+  for (let i = 0; i < 3; i++) await settle(REREAD_MS);
+  expect(times()).toBe(5);
+});
+
+it.each([[true, 'ui:talks.filling'], [false, 'ui:again.cell-said']])('날마다의 그림에 올리면 모으는 동안에는 수를 말하지 않는다: 모으는 중 %s', async (filling, words) => {
+  // 처음 읽는 데 걸리는 시간을 기다리지 않게 미리 읽어 둔다.
+  await Promise.all([import('../../../test-support/plain-theme/pictures.js'), import('../../../test-support/plain-theme/tokens.css')]);
+  const product = { ...folders };
+  for (const key of ['pictures', 'tokens'] as const) folders[key] = {};
+  addPlainTheme('plain');
+  useThemeStore.setState({ chosen: null, shown: null }); // 앞의 시험이 세운 테마가 남아 있다
+  localStorage.setItem('spyglass:theme', 'plain');
+  vi.stubGlobal('matchMedia', () => ({ matches: false, addEventListener: () => {}, removeEventListener: () => {} }));
+  vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockReturnValue(440);
+  vi.spyOn(HTMLElement.prototype, 'clientHeight', 'get').mockReturnValue(200);
   try {
-    file = { ...file!, filling: true };
+    file = { ...file!, filling };
     await open(codePath(FILE));
-    const seen = (): unknown[] => [text('.code-board header p'), all('.code-key > span').at(-1), all('.code-acts button').includes('ui:dev.export')];
-    expect(seen()).toEqual(['ui:code.filling', 'ui:talks.filling', false]);
-    expect(text('.code-lines [aria-current] code')).toBe(LINE);
-    // 다시 읽다 한 번 실패해도 멈추지 않는다.
-    down = true;
-    await act(async () => { vi.advanceTimersByTime(REREAD_MS); });
-    await settle();
-    expect(seen()).toEqual(['ui:code.filling', 'ui:talks.filling', false]);
-    down = false;
-    file = { ...file, filling: false };
-    await act(async () => { vi.advanceTimersByTime(REREAD_MS); });
-    await settle();
-    expect(seen()).toEqual(['ui:code.title · ui:code.span', 'ui:code.no-request', true]);
+    expect(host.querySelector('.code-days .picture-stage > div')).not.toBeNull();
+    // End 는 요청이 있는 오늘, Home 은 없는 첫날이다.
+    for (const key of ['End', 'Home']) {
+      await act(async () => { host.querySelector('.code-days .picture')!.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true })); });
+      expect(host.querySelector('.code-days .picture-note')!.lastChild!.textContent).toBe(words);
+    }
   } finally {
-    vi.useRealTimers();
+    Object.assign(folders, product);
+    useThemeStore.setState({ chosen: null, shown: null });
+    localStorage.clear();
   }
 });
 

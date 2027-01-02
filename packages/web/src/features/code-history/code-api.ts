@@ -5,5 +5,6 @@ import { get, whileFilling, type Gone, type Read } from '../talks/talks-api';
 export const readCodeLine = (q: string, { path, project }: { path?: string; project?: string | null }): Read<CodeLineResponse> =>
   whileFilling(get('/api/code/line', { q, path, project: project ?? undefined }));
 export const readCodeChange = (id: string, q: string): Read<CodeChange | Gone> => get<CodeChange | Gone>('/api/code/change', { id, q }, 'gone');
-export const readCodeFile = (path: string): Read<CodeFileResponse | Gone> => whileFilling(get<CodeFileResponse | Gone>('/api/code/file', { path }, 'gone'));
+/** 모으는 동안의 다시 읽기는 부르는 CodeBoard 의 Filling 이 맡는다. */
+export const readCodeFile = (path: string): Read<CodeFileResponse | Gone> => get<CodeFileResponse | Gone>('/api/code/file', { path }, 'gone');
 export const readCodeCommit = (path: string, q: string): Read<CodeCommitResponse> => get('/api/code/commit', { path, q }, { commit: null });

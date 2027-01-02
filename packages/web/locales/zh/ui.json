@@ -240,7 +240,7 @@
   "code.earlier": "此行之前的变更",
   "code.files": "在 {{n}}个文件中找到",
   "code.files_one": "在 1个文件中找到",
-  "code.filling": "正在收集代码变更历史。完成后会显示次数，并可以导出",
+  "code.filling": "正在收集代码变更历史。完成后会显示数量，并可以导出",
   "code.first": "这是记录中的第一次变更",
   "code.history-of": "{{name}}：代码变更历史",
   "code.in-command": "包含此行的命令",

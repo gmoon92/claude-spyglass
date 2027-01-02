@@ -89,9 +89,19 @@ function Lines({ value, days, line, at, now }: { value: CodeFileResponse; days: 
     const to = lines.findIndex((l) => l.hit !== null && hits[l.hit]!.kind === 'edit' && dayCell(hits[l.hit]!.at, now) === cell);
     if (to >= 0) pick(to);
   };
+  const dayWords = (cell: number): string => {
+    const n = days[cell] ?? 0;
+    return value.filling ? t('ui:talks.filling') : t('ui:again.cell-said', { n, count: n });
+  };
   return (
     <>
-      <div className="code-days"><Picture kind="path" data={{ id: path, kind: 'said', hits: days, door: null, goal: null, ahead: 0, top: Math.max(1, ...days), stopped: false }} label={t('ui:code.title')} onOpen={(item) => toDay(Number(item.id))} /></div>
+      <div className="code-days">
+        <Picture
+          kind="path" data={{ id: path, kind: 'said', hits: days, door: null, goal: null, ahead: 0, top: Math.max(1, ...days), stopped: false }} label={t('ui:code.title')}
+          note={(item) => <><b>{item.name}</b>{dayWords(Number(item.id))}</>}
+          onOpen={(item) => toDay(Number(item.id))}
+        />
+      </div>
       <div className="code-two">
         <section className="kit-card code-file">
           <div ref={list} className="code-lines" onKeyDown={onKeyDown}>
