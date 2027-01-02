@@ -19,7 +19,7 @@ import { getActiveKey } from '../../runtime/encryption';
 import { ACTIVE_REQUEST_FILTER_SQL } from '../request/read';
 import { canonicalProjectNameExpr, projectNameIn } from '../project-alias';
 import { modelInvocationDisabledSql } from '../meta-document';
-import type { HitRateRange } from './events';
+import { forkedSkills, type HitRateRange } from './events';
 
 export interface MatchPromptRow {
   session_id: string;
@@ -58,6 +58,8 @@ export interface MatchCallRow {
   kind: 'skill' | 'agent';
   name: string;
   timestamp: number;
+  /** 갈라 실행됐다(HitRateSkillRow). */
+  forked?: true;
 }
 
 function safeDecode(value: string | null, algo: string | null, key: Buffer | null): string | null {
@@ -120,7 +122,7 @@ export function getMatchDocName(db: Database, id: number): Pick<MatchDocRow, 'ki
 }
 
 /**
- * 기간 안 Skill·Agent 호출(이름 = tool_detail — Skill 은 스킬 이름, Agent 는 subagent_type). 시간 오름차순.
+ * 기간 안 Skill·Agent 호출(이름 = tool_detail — Skill 은 스킬 이름, Agent 는 subagent_type). 시간 오름차순이고, 갈라 실행된 스킬은 맨 뒤에 있다.
  * 부분 인덱스 idx_requests_meta_doc(tool_name, tool_detail WHERE tool_name IN ('Agent', 'Skill'))를 타게 한다 — 플래너가
  * 시각 인덱스를 고르면 30일 전체 행을 훑어 콜드 0.85초가 걸렸다(운영 사본, 호출 행은 153개). 부분 인덱스 조건과
  * 글자까지 같은 IN 목록이어야 SQLite 가 그 인덱스를 쓸 수 있다고 본다.
@@ -128,7 +130,7 @@ export function getMatchDocName(db: Database, id: number): Pick<MatchDocRow, 'ki
 export function listMatchCalls(db: Database, range: HitRateRange): MatchCallRow[] {
   const w = rangeWhere(db, range, false);
   const join = range.project ? 'JOIN sessions s ON s.id = r.session_id' : '';
-  return db
+  const calls = db
     .query(
       `SELECT r.session_id, r.turn_id, CASE r.tool_name WHEN 'Skill' THEN 'skill' ELSE 'agent' END AS kind,
               r.tool_detail AS name, r.timestamp
@@ -137,6 +139,7 @@ export function listMatchCalls(db: Database, range: HitRateRange): MatchCallRow[
        ORDER BY r.timestamp ASC, r.id ASC`,
     )
     .all(...w.params) as MatchCallRow[];
+  return [...calls, ...forkedSkills(db, range).map((f) => ({ ...f, kind: 'skill' as const }))];
 }
 
 /**

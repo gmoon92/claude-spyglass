@@ -33,9 +33,11 @@
 import type { Database } from 'bun:sqlite';
 import { basename } from 'node:path';
 import { assignProjectAliasNumber } from './alias-numbers';
+import { forkedCallsSql } from './forked-skills';
 import { projectNameIn } from './project-alias';
 import { CALL_TOKENS_COLUMN, DEDUP_TOKEN_SUM, responseRank } from './request/response-key';
 import { rowTokensSql } from '../domain/token-math';
+import { rawKeptFrom } from './usage/usage-rows';
 
 // =============================================================================
 // 타입 정의
@@ -402,6 +404,9 @@ export function listMetaDocsWithUsage(
     ? `AND session_id IN (SELECT id FROM sessions WHERE ${projectMatch.sql})`
     : '';
 
+  // 갈라 실행된(forked) 스킬은 requests 에 없다. 원본보다 오래 남으므로 원본이 지워진 기간의 것은 빼야 나머지와 같은 기간이 된다.
+  const forked = forkedCallsSql(db, { fromTs: Math.max(rangeFrom, rawKeptFrom(db)), toTs: rangeTo, project: hasProject ? filter.project : undefined });
+
   const usageCte = `
     SELECT
       CASE tool_name WHEN 'Agent' THEN 'agent' ELSE 'skill' END AS type,
@@ -440,12 +445,13 @@ export function listMetaDocsWithUsage(
       AND timestamp >= ? AND timestamp <= ?
       ${projectClause}
     GROUP BY slash_command
+    UNION ALL
+    SELECT 'skill', f.name, COUNT(*), 0, 0, MAX(f.called_at), MIN(f.called_at) ${forked.sql} GROUP BY f.name
   `;
 
-  // CTE 는 1회만 바인딩(materialize). 2 분기 × (from, to, project?) 파라미터.
-  const usageCteParams: (string | number)[] = projectMatch
-    ? [rangeFrom, rangeTo, ...projectMatch.params, rangeFrom, rangeTo, ...projectMatch.params]
-    : [rangeFrom, rangeTo, rangeFrom, rangeTo];
+  // CTE 는 1회만 바인딩(materialize). requests 2 분기 × (from, to, project?) 와 갈라 실행된 것의 파라미터.
+  const ofRequests = [rangeFrom, rangeTo, ...(projectMatch?.params ?? [])];
+  const usageCteParams: (string | number)[] = [...ofRequests, ...ofRequests, ...forked.params];
 
   const sql = `
     WITH usage_raw AS (${usageCte}),
@@ -496,7 +502,7 @@ export function listMetaDocsWithUsage(
   `;
 
   // 바인딩 순서 (CTE materialize 로 usage 파라미터는 1회만):
-  //   1) WITH usage 의 CTE 파라미터 (range 4개 / project 까지면 4 + 2×이름 수)
+  //   1) WITH usage 의 CTE 파라미터 (usageCteParams)
   //   2) 카탈로그 LEFT 조건 (type/source_root)
   //   3) (orphan) type 필터 파라미터 — usage 는 CTE 재참조라 추가 바인딩 없음
   const allParams: (string | number)[] = [

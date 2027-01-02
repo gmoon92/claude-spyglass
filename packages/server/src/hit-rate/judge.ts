@@ -39,6 +39,8 @@ export interface JudgeSkill {
   name: string;
   /** 호출 시각(ms). 없으면 그 묶음의 시작 시각으로 본다. */
   timestamp?: number;
+  /** 갈라 실행됐다. 그 묶음에서 부른 것이지만 뒤 묶음의 근거는 아니다. */
+  forked?: boolean;
 }
 
 export interface JudgeCommand {
@@ -115,6 +117,8 @@ export interface TurnVerdict {
   verdict: 'called' | 'guided' | 'direct' | 'manual' | 'held';
   /** 보류한 까닭이 압축이면 'compacted'. */
   held_why: 'compacted' | null;
+  /** called 가 갈라 실행된 것뿐이라 뒤 차례의 근거가 아니다. */
+  forked?: boolean;
   /** manual 의 명령 조각(최대 120자, 가리기 대상 — 원문은 다시 저장하지 않는다 CON-031). 그 밖은 null */
   excerpt: string | null;
 }
@@ -148,7 +152,7 @@ export interface Group {
   /** 묶음 첫 프롬프트 시각 */
   at: number;
   skills: Set<string>;
-  /** 문서 이름 → 이 묶음에서 마지막으로 부른 시각(스킬 시각, 없으면 묶음 시작) */
+  /** 문서 이름 → 이 묶음에서 마지막으로 부른 시각(스킬 시각, 없으면 묶음 시작). 갈라 실행된 것은 글이 실리지 않아 없다. */
   calledAt: Map<string, number>;
   directDocs: Set<string>;
   /** 규칙 서명이 하나라도 맞은 명령만 — 나머지는 판정에 쓰이지 않는다. */
@@ -251,7 +255,7 @@ export function judgeRuleMisses(input: JudgeInput, rules: HitRule[], deps: Judge
     const g = byTurn.get(`${s.session_id}\u0000${s.turn_id}`);
     if (!g) continue;
     g.skills.add(s.name);
-    g.calledAt.set(s.name, Math.max(g.calledAt.get(s.name) ?? 0, s.timestamp ?? g.at));
+    if (!s.forked) g.calledAt.set(s.name, Math.max(g.calledAt.get(s.name) ?? 0, s.timestamp ?? g.at));
   }
   for (const g of groups) for (const d of g.directDocs) if (!g.calledAt.has(d)) g.calledAt.set(d, g.at);
   const standingOf = makeStanding({ compactions: input.compactions ?? [], knownFrom: deps.knownFrom ?? 0, reloaded: deps.reloaded ?? (() => null) });
@@ -269,10 +273,10 @@ export function judgeRuleMisses(input: JudgeInput, rules: HitRule[], deps: Judge
   // 보류된 묶음(규칙과 무관하게 한 번만) — 출처 모름 묶음은 규칙 후보가 없어도 보류다(CON-030).
   const heldGroups = new Set<Group>(groups.filter((g) => g.origin === 'unknown'));
   const turns: TurnVerdict[] = [];
-  const turnOf = (g: Group, rule: HitRule, verdict: TurnVerdict['verdict'], { excerpt = null, held_why = null }: Partial<Pick<TurnVerdict, 'excerpt' | 'held_why'>> = {}): void => {
+  const turnOf = (g: Group, rule: HitRule, verdict: TurnVerdict['verdict'], { excerpt = null, held_why = null, forked = false }: Partial<Pick<TurnVerdict, 'excerpt' | 'held_why' | 'forked'>> = {}): void => {
     turns.push({
       session_id: g.session_id, turn_id: g.turn_id, at: g.at, origin: g.origin === 'unknown' ? 'unknown' : 'human',
-      doc: rule.doc, kind: rule.kind, verdict, held_why, excerpt,
+      doc: rule.doc, kind: rule.kind, verdict, held_why, forked, excerpt,
     });
   };
   const rulesByDoc = new Map<string, HitRule[]>();
@@ -303,7 +307,7 @@ export function judgeRuleMisses(input: JudgeInput, rules: HitRule[], deps: Judge
       if (called) {
         hit.called_turns += 1;
         if (direct) hit.direct_turns += 1;
-        turnOf(g, rule, direct ? 'direct' : 'called');
+        turnOf(g, rule, direct ? 'direct' : 'called', { forked: calledHere === undefined });
         continue;
       }
       const v = judgeDocCommands(g, docRules, deps);

@@ -7,7 +7,7 @@
  *  - 과거 실패 1회 백필(backfillMetaUsageFailures) — metadata 키로 한 번만 돈다.
  *  - 일자 조회(getMetaUsageDaily): tz 기준 날짜 × (kind, name) 로 calls·failures·실패율.
  *
- * 호출 수(calls)는 requests 트리거가 올린다(073). 실패한 호출은 PostToolUse 가 오지 않아 calls 에
+ * 호출 수(calls)는 requests 트리거가 올린다(073). 갈라 실행된(forked) 스킬은 읽을 때 부른 수에만 더한다(forked-skills.ts). 실패한 호출은 PostToolUse 가 오지 않아 calls 에
  * 없으므로 시도 수 = calls + failures, 실패율 = failures / (calls + failures).
  *
  * 호출자: server events.ts(실패 기록), runtime/lifecycle.ts(백필), routes/meta-docs.ts(조회)
@@ -15,8 +15,11 @@
 
 import type { Database } from 'bun:sqlite';
 import { getEventsByTypesInRange } from '../event';
+import { listForkedCalls } from '../forked-skills';
 import { getMetadata, setMetadata } from '../metadata';
 import { projectNameIn } from '../project-alias';
+
+const HOUR_MS = 3_600_000;
 
 export type MetaUsageKind = 'skill' | 'agent' | 'command';
 
@@ -115,7 +118,7 @@ export interface MetaUsageDailyRow {
   name: string;
   calls: number;
   failures: number;
-  /** failures / (calls + failures). 시도 0 이면 null */
+  /** failures / (calls + failures). 시도 0 이면 null. 갈라 실행된 것은 실패를 알 수 없어 시도에 넣지 않는다. */
   failure_rate: number | null;
   tokens_total: number;
   duration_ms_sum: number;
@@ -148,24 +151,38 @@ export function getMetaUsageDaily(db: Database, opts: MetaUsageDailyOptions = {}
   const fmt = new Intl.DateTimeFormat('en-CA', {
     timeZone: opts.tz || undefined, year: 'numeric', month: '2-digit', day: '2-digit',
   });
-  const byKey = new Map<string, MetaUsageDailyRow & { _sessions: Set<string> }>();
-  for (const r of rows) {
-    const date = fmt.format(new Date(r.hour_ts * 1000));
-    const key = `${date}\u0000${r.kind}\u0000${r.name}`;
+  const byKey = new Map<string, MetaUsageDailyRow & { _sessions: Set<string>; _forked: number }>();
+  const rowOf = (at: number, kind: MetaUsageKind, name: string) => {
+    const date = fmt.format(new Date(at));
+    const key = `${date}\u0000${kind}\u0000${name}`;
     let a = byKey.get(key);
     if (!a) {
-      a = { date, kind: r.kind, name: r.name, calls: 0, failures: 0, failure_rate: null, tokens_total: 0, duration_ms_sum: 0, sessions: 0, _sessions: new Set() };
+      a = { date, kind, name, calls: 0, failures: 0, failure_rate: null, tokens_total: 0, duration_ms_sum: 0, sessions: 0, _sessions: new Set(), _forked: 0 };
       byKey.set(key, a);
     }
+    return a;
+  };
+  for (const r of rows) {
+    const a = rowOf(r.hour_ts * 1000, r.kind, r.name);
     a.calls += r.calls;
     a.failures += r.failures;
     a.tokens_total += r.tokens_total;
     a.duration_ms_sum += r.duration_ms_sum;
     a._sessions.add(r.session_id);
   }
+  const forked = opts.kind && opts.kind !== 'skill' ? [] : listForkedCalls(db, {
+    fromTs: opts.from == null ? undefined : Math.floor(opts.from / HOUR_MS) * HOUR_MS,
+    toTs: opts.to ?? undefined, project: opts.project ?? undefined, name: opts.name ?? undefined,
+  });
+  for (const f of forked) {
+    const a = rowOf(f.called_at, 'skill', f.name);
+    a.calls++;
+    a._forked++;
+    a._sessions.add(f.session_id);
+  }
   const out: MetaUsageDailyRow[] = [];
-  for (const { _sessions, ...a } of byKey.values()) {
-    const attempts = a.calls + a.failures;
+  for (const { _sessions, _forked, ...a } of byKey.values()) {
+    const attempts = a.calls - _forked + a.failures;
     a.failure_rate = attempts > 0 ? Math.round((a.failures / attempts) * 10_000) / 10_000 : null;
     a.sessions = _sessions.size;
     out.push(a);
