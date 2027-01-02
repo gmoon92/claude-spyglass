@@ -141,6 +141,8 @@ bun 워크스페이스(`packages/*`)가 한 번에 설치됩니다.
 
 > **Graph DB(LadybugDB) 안내**
 >
+> 관계 그래프는 소스로 켰을 때만 켜집니다. 앱과 Homebrew 로 설치한 CLI 에서는 켜지 않습니다. 켜지 않아도 기록과 화면은 그대로입니다.
+>
 > v4.x 에서는 그래프 프로젝션 레이어 (`@spyglass/storage-graph`) 가 포함되며,
 > `bun install` 시 `@ladybugdb/core` 의 platform 별 native binding 이 자동으로 설치됩니다.
 > macOS arm64/x64 + Linux arm64/x64 + Windows x64 prebuilt 가 npm 에서 다운로드되므로
@@ -153,7 +155,7 @@ bun 워크스페이스(`packages/*`)가 한 번에 설치됩니다.
 > 만약 prebuilt 가 다운로드되지 않으면 (네트워크/방화벽 등) `cmake>=3.15` + `python>=3.9` +
 > `clang(C++20)` 으로 소스 컴파일이 trigger 됩니다. 본 경로는 권장하지 않습니다.
 > 컴파일에 실패해도 spyglass 는 멈추지 않고 SQLite 로 폴백해 동작합니다 (§9.2 참조).
-> 그래프를 끄는 옵션은 없습니다 (`SPYGLASS_GRAPH_MODE` 는 v4.3.x 에서 제거됨).
+> 소스로 켠 서버에는 그래프를 끄는 옵션이 없습니다 (`SPYGLASS_GRAPH_MODE` 는 v4.3.x 에서 제거됨).
 
 ### 3.3 서버 기동
 
@@ -613,7 +615,9 @@ spyglass 가 사용하는 모든 로컬 데이터는 `~/.spyglass/` 하위에 �
 
 ### 9.2 그래프 DB 동작
 
-그래프는 항상 켜져 있습니다. 서버가 켜지고 첫 화면이 다 차면(늦어도 10초 뒤) sync worker 가 SQLite 기록을 그래프로 옮기고,
+관계 그래프는 소스로 켰을 때만 켜집니다. 앱과 Homebrew 로 설치한 CLI 에서는 켜지 않습니다. 켜지 않아도 기록과 화면은 그대로입니다.
+
+소스로 켜면 서버가 켜지고 첫 화면이 다 차면(늦어도 10초 뒤) sync worker 가 SQLite 기록을 그래프로 옮기고,
 그래프 조회가 실패하면 회로 차단기가 열려 SQLite 경로로 자동 폴백합니다. 사용자가 고를 모드는 없습니다.
 
 > 이전 버전의 `SPYGLASS_GRAPH_MODE`(`off`·`shadow`·`primary`) 는 v4.3.x 에서 제거됐습니다.
@@ -767,7 +771,8 @@ cp "$(ls -1t ${HOME}/.claude/settings.json.bak-* 2>/dev/null | head -1)" "${HOME
 
 ### Q1. 그래프 DB 를 별도로 설치해야 하나요?
 
-**아니요**. `bun install` 한 번이면 `@ladybugdb/core` 의 platform prebuilt binary 가 자동 다운로드됩니다.
+**아니요**. 관계 그래프는 소스로 켰을 때만 켜집니다. 앱과 Homebrew 로 설치한 CLI 에서는 켜지 않습니다.
+소스로 켤 때는 `bun install` 한 번이면 `@ladybugdb/core` 의 platform prebuilt binary 가 자동 다운로드됩니다.
 시스템에 별도 패키지 설치 (brew/apt 등) 가 필요하지 않습니다.
 
 ### Q2. 그래프 DB 로그가 별도 파일로 나오나요?
@@ -777,13 +782,17 @@ cp "$(ls -1t ${HOME}/.claude/settings.json.bak-* 2>/dev/null | head -1)" "${HOME
 
 ### Q3. 그래프 DB 가 죽으면 spyglass 가 멈추나요?
 
-**아니요**. 3-strike 회로 차단기가 자동으로 OPEN 으로 전이해 SQLite path 로 자동 폴백합니다. 사용자에게
+**아니요**. 관계 그래프는 소스로 켰을 때만 켜집니다. 앱과 Homebrew 로 설치한 CLI 에서는 켜지 않습니다. 켜지 않아도 기록과 화면은 그대로입니다.
+
+소스로 켠 서버에서는 3-strike 회로 차단기가 자동으로 OPEN 으로 전이해 SQLite path 로 자동 폴백합니다. 사용자에게
 보이는 화면은 변하지 않습니다. 1시간 후 자동 HALF_OPEN 시도, 성공 시 CLOSED 복귀.
 
 ### Q4. 디스크 사용량이 늘어나나요?
 
-`~/.spyglass/graph/` 에 데이터 규모의 30% 정도가 추가됩니다 *(추정)*. payload BLOB 은 복제하지 않고
-포인터만 보관하므로 절대값은 크지 않습니다. 그래프를 끄는 옵션은 없지만, 보관 기간이 지난 기록은
+관계 그래프는 소스로 켰을 때만 켜집니다. 앱과 Homebrew 로 설치한 CLI 에서는 켜지 않습니다.
+
+소스로 켜면 `~/.spyglass/graph/` 에 데이터 규모의 30% 정도가 추가됩니다 *(추정)*. payload BLOB 은 복제하지 않고
+포인터만 보관하므로 절대값은 크지 않습니다. 소스로 켠 서버에는 그래프를 끄는 옵션이 없지만, 보관 기간이 지난 기록은
 그래프에서도 함께 정리됩니다.
 
 ### Q5. 그래프 DB 가 망가지면 데이터 손실 위험이 있나요?
