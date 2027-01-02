@@ -58,10 +58,10 @@ describe('평평한 키 해석', () => {
     expect(i.t('ui:no.such.key')).toBe('no.such.key');
   });
 
-  it('없는 언어 문구는 ko 로 폴백한다', async () => {
-    const res = { ko: { ui: { 'a.b': '가' } }, en: { ui: {} } };
-    const i = await instance('en', res);
-    expect(i.t('ui:a.b')).toBe('가');
+  it('없는 언어 문구는 en 으로 폴백한다', async () => {
+    const res = { en: { ui: { 'a.b': 'A' } }, ko: { ui: {} } };
+    const i = await instance('ko', res);
+    expect(i.t('ui:a.b')).toBe('A');
   });
 });
 
