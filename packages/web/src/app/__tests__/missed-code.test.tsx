@@ -26,7 +26,7 @@ async function openWindow() {
   const { createRoot } = await import('react-dom/client');
   const { buildAppSSECallbacks } = await import('../app-sse');
   const { later } = await import('../../components/panels/later');
-  const { preloadable } = await import('../preloadable');
+  const { preloadable } = await import('../../components/preloadable');
   const { KeepScreens } = await import('../KeepScreens');
   const { MemoryRouter, useLocation } = await import('react-router-dom');
   const themes = await import('../../themes/theme-store');
@@ -49,6 +49,15 @@ async function openWindow() {
       const Settings = preloadable(browserImport<ComponentType>(Body));
       const screens = [['settings', <Settings />]] as const;
       const At = (): ReactElement => <KeepScreens screens={screens} current="settings" location={useLocation()} fallback={null} />;
+      return draw(<MemoryRouter><At /></MemoryRouter>);
+    },
+    /** 속을 미리 받아 둔 뒤에 연다. 미리 받다 못 받은 것이 남아 「읽는 중」에 멈춰 있으면 안 된다. */
+    openTrim: async () => {
+      vi.doMock('../../features/docs/trim/TrimBody', () => { if (!server.up) throw new TypeError('Failed to fetch'); return { TrimBody: Body }; });
+      const { TrimScreen, TrimBody } = await import('../../features/docs/trim/TrimScreen');
+      await TrimBody.preload().catch(() => undefined);
+      const screens = [['docs', <TrimScreen go={{} as never} />]] as const;
+      const At = (): ReactElement => <KeepScreens screens={screens} current="docs" location={useLocation()} fallback={null} />;
       return draw(<MemoryRouter><At /></MemoryRouter>);
     },
     addTheme: (name: string) => {
@@ -84,6 +93,7 @@ afterEach(() => {
 describe.each([
   ['패널', 'openPanel', '.load-failed-retry', 'ui:unread.head'],
   ['설정', 'openSettings', '.screen-broken button', 'ui:unread.head'],
+  ['「다듬기」', 'openTrim', '.screen-broken button', 'ui:unread.head'],
 ] as const)('서버가 멈춘 동안 처음 연 %s', (_name, open, retry, say) => {
   it('서버가 돌아오면 창을 한 번 새로 읽고, 새 창에서는 그려진다', async () => {
     const before = await openWindow();

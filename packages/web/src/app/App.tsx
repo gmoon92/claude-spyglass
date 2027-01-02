@@ -26,6 +26,8 @@ import {
   createPath, useLocation, type Location,
 } from 'react-router-dom';
 import { useAppStore } from '../stores/app-store';
+import { preloadable } from '../components/preloadable';
+import { afterFirstStand } from '../lib/first-stand';
 import { useSceneFade } from '../lib/opening';
 import { useRetention } from '../lib/retention';
 import { pathToAppMode } from './app-mode-route';
@@ -33,18 +35,23 @@ import { pageOf, type Page } from './window/pages';
 import { currentRoute } from './browse-route';
 import { TodayScreen } from '../features/today/TodayScreen';
 import { DocsScreen } from '../features/docs/DocsScreen';
+import { TrimBody } from '../features/docs/trim/TrimScreen';
 import { TalksScreen } from '../features/talks/TalksScreen';
 import { DesktopRouteSync } from './DesktopRouteSync';
 import { AppShell } from './AppShell';
 import { KeepScreens } from './KeepScreens';
 import { RouteFrame } from './RouteFrame';
-import { preloadable } from './preloadable';
 
 // 설정은 설치 창과 정리 창까지 실려 커서 따로 받는다.
 const SettingsScreen = preloadable(() => import('../features/settings/SettingsScreen').then((m) => m.SettingsScreen));
 
 /** 첫 화면 요청이 먼저 나가게 잠시 뒤에 받는다. */
 const LAYOUT_PRELOAD_DELAY_MS = 1_000;
+/** 「다듬기」의 속은 「오늘」의 첫 답이 선 뒤에 받는다. 별 카드의 첫 물음(use-star)보다 먼저다. */
+const TRIM_PRELOAD_DELAY_MS = 3_000;
+/** 손이 빌 때를 기다리는 상한. */
+const IDLE_WAIT_MS = 2_000;
+const whenIdle = (run: () => void): void => { if ('requestIdleCallback' in window) window.requestIdleCallback(run, { timeout: IDLE_WAIT_MS }); else run(); };
 
 /**
  * 누를 때 받으면 서버가 바쁜 동안 빈 화면이 된다(실측 7.4초). 첫 화면 뒤에 미리 받아 둔다.
@@ -57,6 +64,7 @@ export function LayoutPreload(): null {
     }, LAYOUT_PRELOAD_DELAY_MS);
     return () => clearTimeout(timer);
   }, []);
+  useEffect(() => afterFirstStand(TRIM_PRELOAD_DELAY_MS, () => whenIdle(() => { TrimBody.preload().catch(() => undefined); })), []);
   return null;
 }
 

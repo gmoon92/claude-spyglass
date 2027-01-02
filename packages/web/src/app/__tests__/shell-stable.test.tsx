@@ -12,7 +12,7 @@ import { createRoot, type Root } from 'react-dom/client';
 import { MemoryRouter, useLocation, useNavigate, type NavigateFunction } from 'react-router-dom';
 import { AppShell } from '../AppShell';
 import { RouteFrame } from '../RouteFrame';
-import { preloadable } from '../preloadable';
+import { preloadable } from '../../components/preloadable';
 import { SettingsScreen } from '../../features/settings/SettingsScreen';
 import { useAppStore } from '../../stores/app-store';
 import { initialSSEState, useSSEStore } from '../../stores/sse-store';
