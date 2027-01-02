@@ -339,7 +339,7 @@ export {
 export { getSessionCompactions, type SessionCompaction } from './queries/compaction';
 
 // 지침 문서 주입 현황 (GET /api/instructions/footprint) — system_reminder 블록 파싱 + InstructionsLoaded 집계, 새 테이블 없음
-export { copyTest, getRulesAtStart, type RuleAtStart } from './queries/rules-at-start';
+export { copyTest, getRulesAtStart, listLoadedRulePaths, type RuleAtStart } from './queries/rules-at-start';
 export {
   getInstructionFootprint,
   parseInstructionBlocks,
@@ -389,6 +389,8 @@ export {
 // 프로젝트 범위 — 대시보드 집계를 한 프로젝트로 좁힘(?project=, 프로젝트 선택 전체 적용)
 export { resolveProjectScope, scopeSql, inScope, type ProjectScope } from './queries/project-scope';
 
+export { ranCommands } from './queries/ran-commands';
+
 // 규칙 기반 놓침 판정용 사건 읽기 (HR2, GET /api/docs-health) — 읽기 전용, 저장하지 않음
 export {
   listHitRateEvents,
@@ -409,7 +411,7 @@ export { listCompactionTimes, type CompactionTime } from './queries/hit-rate/com
 export { getTranscriptPath, listReloadedSkills, type CompactionSpan } from './queries/hit-rate/reloads';
 export { listEarlierCalls, type EarlierCall } from './queries/hit-rate/earlier-calls';
 // 연계 흐름 입력 (5.1 HR4) — 기간 안 Skill·Agent 호출과 부모 호출 ID
-export { listFlowCalls, listFlowTurnInfo, FLOW_EXCERPT_MAX, type FlowCallRow, type FlowTurnInfo } from './queries/hit-rate/flow-calls';
+export { listCallBatches, listFlowCalls, listFlowTurnInfo, FLOW_EXCERPT_MAX, type BatchedCall, type FlowCallRow, type FlowTurnInfo } from './queries/hit-rate/flow-calls';
 // 설명 매칭 놓침 후보 입력 읽기 (HR3a 5.1, 문서 건강 Worker 안) — 읽기 전용, 저장하지 않음
 export {
   listMatchPrompts,

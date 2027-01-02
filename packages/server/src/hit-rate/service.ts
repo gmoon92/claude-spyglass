@@ -15,14 +15,14 @@
 
 import { existsSync, readFileSync, realpathSync, statSync } from 'node:fs';
 import { homedir } from 'node:os';
-import { basename, dirname, join } from 'node:path';
+import { basename, dirname, join, resolve } from 'node:path';
 import { Glob } from 'bun';
 import type { Database } from 'bun:sqlite';
-import { logVerbose, listCompactionTimes, listEarlierCalls, listFlowCalls, listForkedSpans, listHitRateEvents, listManualOnlyDocNames, listMatchDocs, listMetaDocNames, listReloadedSkills, listRuleRoots, loadBashCommands, type MeasureQuery, namerOf, rawKeptFrom, TOOL_COMMAND_MAX, type TurnHitSummaryRow, useWindowStart } from '@spyglass/storage';
+import { logVerbose, listCallBatches, listCompactionTimes, listEarlierCalls, listFlowCalls, listForkedSpans, listHitRateEvents, listLoadedRulePaths, listManualOnlyDocNames, listMatchDocs, listMetaDocNames, listReloadedSkills, listRuleRoots, loadBashCommands, type BatchedCall, type MeasureQuery, namerOf, rawKeptFrom, TOOL_COMMAND_MAX, type TurnHitSummaryRow, useWindowStart } from '@spyglass/storage';
 import { extractRules, isBroadRule, makeSignatureMatcher, type HitRule } from './rules';
 import { reloadedInTranscript } from './transcript-reloads';
 import { buildGroups, judgeRuleMisses, type JudgeCommand, type JudgeDeps, type JudgePrompt, type JudgeResult, type RuleHit, type TurnVerdict } from './judge';
-import { buildPairs, type DocPairsResult, type PairUse } from '../docs-health/doc-pairs';
+import { buildPairs, firstUses, type DocPairsResult, type PairUse } from '../docs-health/doc-pairs';
 import { buildFlow, type DocsFlowResult, type FlowCall, type FlowDocKind } from '../docs-health/flow';
 import { promptInputOf } from '../hook/prompt-origin';
 import { directDocOfPrompt } from './direct-call';
@@ -129,7 +129,8 @@ function computeDocsFlow(
   const usesOf = new Map<object, PairUse[]>(groups.map((g) => [g, []]));
   const nameOf = namerOf(db);
   const saidAt = new Map<string, number>();
-  const use = (group: object, kind: FlowDocKind, name: string, from: number, to = from): void => void usesOf.get(group)!.push({ ...nameOf(kind, name), from, to });
+  const use = (group: object, kind: FlowDocKind, name: string, from: number, to = from, tool_use_id: string | null = null): void => void usesOf.get(group)!.push({ ...nameOf(kind, name), from, to, tool_use_id });
+  const callOf = new Map<string, BatchedCall>();
   for (const p of judged.prompts) {
     const turn = `${p.session_id}\u0000${p.turn_id}`;
     saidAt.set(turn, Math.min(p.timestamp, saidAt.get(turn) ?? p.timestamp));
@@ -144,15 +145,21 @@ function computeDocsFlow(
     const g = byTurn.get(`${c.session_id}\u0000${c.turn_id}`);
     if (!g) continue;
     callsOf.get(g)!.push({ kind: c.kind, name: c.name, timestamp: c.timestamp, tool_use_id: c.tool_use_id, parent_tool_use_id: c.parent_tool_use_id });
-    if (c.done) use(g, c.kind, c.name, c.timestamp);
+    if (!c.done) continue;
+    use(g, c.kind, c.name, c.timestamp, c.timestamp, c.tool_use_id);
+    if (c.tool_use_id) callOf.set(c.tool_use_id, { ...c, tool_use_id: c.tool_use_id });
   }
   for (const c of listForkedSpans(db, { fromTs: range.from, toTs: range.to, project: range.project })) {
     const turn = `${c.session_id}\u0000${c.turn_id}`;
     const g = byTurn.get(turn);
-    if (g) use(g, 'skill', c.name, Math.max(c.after ?? 0, saidAt.get(turn)!), c.called_at);
+    if (!g) continue;
+    use(g, 'skill', c.name, Math.max(c.after ?? 0, saidAt.get(turn)!), c.called_at, c.tool_use_id);
+    callOf.set(c.tool_use_id, { ...c, timestamp: c.called_at });
   }
   const of = (g: (typeof groups)[number]) => ({ session_id: g.session_id, turn_id: g.turn_id, at: g.at, origin: g.origin });
-  const pairs = buildPairs(groups.map((g) => ({ ...of(g), uses: usesOf.get(g)! })));
+  // 묶음은 본문을 풀어야 안다. 두 문서를 함께 쓴 요청에서, 차례를 정하는 부름만 찾는다.
+  const deciding = [...usesOf.values()].map(firstUses).filter((first) => first.size > 1).flatMap((first) => [...first.values()].flatMap((u) => callOf.get(u.tool_use_id ?? '') ?? []));
+  const pairs = buildPairs(groups.map((g) => ({ ...of(g), uses: usesOf.get(g)! })), listCallBatches(db, deciding));
   const flow = buildFlow({
     groups: groups.map((g) => ({ ...of(g), calls: callsOf.get(g)! })),
     verdicts: judged.turns.filter((t) => t.doc !== '' && !(t.verdict === 'manual' && judged.uncounted.has(t.doc))),
@@ -363,10 +370,10 @@ function safeRealpath(p: string): string | null {
 // 있는 파일도 열기가 가끔 거부되는 기계가 있다(macOS EPERM). 그것을 「없음」으로 보면 규칙이 조용히 빠져 놓침이 0 으로 보인다.
 // 그래서 없다고 답한 것만 없음으로 보고, 다른 오류면 직전 답(내용 또는 없음)을 쓴다. 직전 답도 없으면 경고를 남긴다.
 
-/** 파일·폴더가 없다는 오류인가. ENOTDIR 은 경로 중간이 폴더가 아니라 그 아래에 있을 수 없다는 뜻이다. */
+/** 파일·폴더가 없다는 오류인가. ENOTDIR 은 경로 중간이 폴더가 아니라 그 아래에 있을 수 없다는 뜻이고, 이름이 너무 긴 것도 있을 수 없다. */
 function isMissing(err: unknown): boolean {
   const code = (err as NodeJS.ErrnoException | null)?.code;
-  return code === 'ENOENT' || code === 'ENOTDIR';
+  return code === 'ENOENT' || code === 'ENOTDIR' || code === 'ENAMETOOLONG';
 }
 
 /** 직전 답도 없이 읽지 못한 경로 — 계산마다 되풀이하지 않게 한 번만 알리고, 읽히면 지운다. */
@@ -435,14 +442,30 @@ function* ruleTextsOf(root: string, source: 'projectSettings' | 'userSettings'):
   }
 }
 
+/** 규칙 글에서 `@경로` 로 불러온 것. */
+const IMPORT = /(?:^|\s)@([^\s`"'<>()]+)/g;
+/** 불러온 글이 또 불러온 것을 몇 겹까지 따라가나. */
+const IMPORT_DEPTH = 5;
+const importsIn = (path: string, text: string): string[] => [...text.matchAll(IMPORT)].map(([, to]) => {
+  const at = to!.replace(/[.,;:]+$/, '');
+  return at.startsWith('~/') ? join(homedir(), at.slice(2)) : resolve(dirname(path), at);
+});
+
 /**
- * 다른 문서의 이름이 나올 수 있는 글: 규칙과 CLAUDE.md, 그리고 files 의 문서. 스킬은 그 폴더의 .md 까지 본다.
+ * 다른 문서의 이름이 나올 수 있는 글: 규칙과 CLAUDE.md, 최근 30일에 실린 하위 폴더의 CLAUDE.md, 그 글들이 @ 로 불러온 것,
+ * 그리고 files 의 문서. 스킬은 그 폴더의 .md 까지 본다.
  * unread: 있는데 읽지 못한 것이 있다. 이때는 「어디에도 안 나온다」고 말할 수 없다.
  */
-export function readDocTexts(db: Database, files: Iterable<string>): { texts: Array<{ path: string; text: string }>; unread: boolean } {
+export function readDocTexts(db: Database, files: Iterable<string>, now: number = Date.now()): { texts: Array<{ path: string; text: string }>; unread: boolean } {
   const before = unreadCount;
   const texts = new Map<string, string>();
-  for (const { source, root } of listRuleRoots(db)) for (const { path, text } of ruleTextsOf(root, source)) texts.set(path, text);
+  const addRule = (path: string, text: string | undefined, depth = 0): void => {
+    if (text === undefined || texts.has(path)) return;
+    texts.set(path, text);
+    if (depth < IMPORT_DEPTH) for (const to of importsIn(path, text)) addRule(to, ruleFileText(to)?.text, depth + 1);
+  };
+  for (const { source, root } of listRuleRoots(db)) for (const { path, text } of ruleTextsOf(root, source)) addRule(path, text);
+  for (const path of listLoadedRulePaths(db, useWindowStart(now))) addRule(path, ruleFileText(path)?.text);
   for (const file of files) {
     const all = basename(file) === 'SKILL.md' ? (ruleDirFiles(dirname(file)) ?? []).filter((p) => !p.includes('/node_modules/')) : [file];
     for (const path of all) {

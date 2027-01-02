@@ -32,7 +32,6 @@ const START_MS = 7 * DAY_MS;
 const RAW_MS = 29 * DAY_MS;
 const ARCHIVE_DEPTH = 5;
 const ARCHIVE_MAX = 2_000;
-const NONE_LEFT: Record<TrimLeftOut, number> = { new: 0, by_hand: 0, few_talks: 0, named: 0, script_ran: 0, to_fix: 0 };
 
 export type TrimDocsInput = Pick<DocsOverview, 'docs' | 'ghost'>;
 
@@ -88,14 +87,12 @@ export function trimDocs(db: Database, input: TrimDocsInput, now: number): TrimD
   const unused = unusedDocs(db, list, uses, now);
   const sizeOf = sizer(db, now);
 
-  const found = unused.docs.flatMap(({ doc, last_used, talk_days }): UnusedFound[] => {
+  const found = unused.docs.flatMap(({ doc, last_used, old_name, talk_days }): UnusedFound[] => {
     const place = placesOf(doc).find((p) => isThere(p));
     if (place === undefined) return [];
-    const old = uses.docs.filter((u) => u.kind === doc.kind && u.renamed_to === doc.name && (u.days.at(-1) ?? '') > (last_used ?? ''))
-      .sort((a, b) => (a.days.at(-1)! < b.days.at(-1)! ? 1 : -1))[0];
     return [{
       key: docItemKey(doc.kind, doc.name), kind: 'unused-doc', name: doc.name, doc: { id: doc.id, kind: doc.kind }, place, prints: contentHash(place), tokens: sizeOf(doc),
-      talk_days, last_used: old?.days.at(-1) ?? last_used, old_name: old?.name ?? null,
+      talk_days, last_used, old_name,
     }];
   });
   const repeated = repeatedRules(db, from);
@@ -105,7 +102,7 @@ export function trimDocs(db: Database, input: TrimDocsInput, now: number): TrimD
   const items = new Set(found.map((f) => f.key));
   return {
     unread: unused.texts_unread, unused: found, repeated, start_tokens: tokensAtStart(db, now - START_MS, now + 1),
-    left_out: { ...NONE_LEFT, ...unused.left_out },
+    left_out: unused.left_out,
     rules: getRulesAtStart(db, { from, to: now }).filter((r) => isThere(r.path)).map((r): DocTwig => ({
       key: `rule:${printOf(r.path)}`, name: basename(r.path), days: null, days_30: null, last: null, item: null,
     })),
