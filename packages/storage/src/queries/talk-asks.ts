@@ -9,6 +9,7 @@ import type { Database } from 'bun:sqlite';
 import { hideAndCut, hideSecrets, type AskDid, type TalkStep } from '@spyglass/types';
 import { firstSentence } from './answer-text';
 import { getEventsByTypesInRange } from './event';
+import { isTemp } from './find';
 import { parse, readable } from './now';
 import { getMainThreadContextByTurn } from './proxy';
 import type { SessionPromptPreview } from './session/prompt-previews';
@@ -38,21 +39,7 @@ export function turnStartedAt(db: Database, sessionId: string, turnId: string): 
 }
 
 export const EDITS = new Set(['Edit', 'MultiEdit', 'NotebookEdit']);
-
-/** 그 대화가, turnIds 를 주면 그 차례들이 편집 도구로 만들거나 고친 파일의 수. 임시 폴더의 것은 뺀다. 명령으로 바꾼 것은 모른다. */
-export function countEditedFiles(db: Database, talkId: string, turnIds?: readonly string[]): number {
-  return new Set(turnIds ? turnIds.flatMap((id) => editedPaths(db, talkId, id)) : editedPaths(db, talkId)).size;
-}
-
-function editedPaths(db: Database, talkId: string, turnId?: string): string[] {
-  const rows = db.query(`SELECT DISTINCT tool_detail AS path FROM requests
-    WHERE session_id = ? ${turnId === undefined ? '' : 'AND turn_id = ?'} AND type = 'tool_call' AND event_type = 'tool'
-      AND tool_name IN ('Write', 'Edit', 'MultiEdit', 'NotebookEdit') AND tool_detail <> ''`).all(...(turnId === undefined ? [talkId] : [talkId, turnId])) as Array<{ path: string }>;
-  return rows.map(({ path }) => path).filter((path) => !isTemp(path));
-}
 export const SEARCHES = new Set(['Grep', 'Glob', 'WebSearch']);
-/** 임시 폴더는 사람이 볼 파일이 아니다. */
-const isTemp = (path: string): boolean => /^(\/private)?\/tmp\/|\/\.tmp\//.test(path);
 
 /** 큰 것부터. */
 const WEIGHT = ['edit', 'write', 'agent', 'run', 'read', 'use', 'answer'] as const satisfies readonly AskDid[];
