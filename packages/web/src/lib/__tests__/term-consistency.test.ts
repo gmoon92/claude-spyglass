@@ -172,6 +172,12 @@ it('설치 안내는 화면을 「Spyglass 화면」, 앱을 「앱」이라 부
   expect(readFileSync(join(LOCALES_DIR, '../../../docs/install-guide.md'), 'utf8')).not.toContain('대시보드');
 });
 
+it('설치 안내는 관계 그래프가 소스로 켰을 때만 켜진다고 적는다', () => {
+  const guide = readFileSync(join(LOCALES_DIR, '../../../docs/install-guide.md'), 'utf8');
+  expect(guide).toContain('관계 그래프는 소스로 켰을 때만 켜집니다.');
+  expect(guide).not.toMatch(/그래프는 항상 켜져|(?<!소스로 켠 서버에는 )그래프를 끄는 옵션/);
+});
+
 it('용어집에서 「쓰지 않을 말」을 읽는다', () => {
   const words = unwantedWords(WORDS_MD);
   expect(words).toEqual(expect.arrayContaining(['부탁', '쓴 양', '세션', '도는 중', '「또」']));
