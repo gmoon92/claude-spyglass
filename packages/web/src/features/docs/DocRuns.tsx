@@ -1,22 +1,20 @@
 /**
  * features/docs/DocRuns.tsx — 에이전트 문서의 최근 30일 실행: 쓴 양, 횟수, 실제로 쓴 모델
  *
- * 첫 답이 올 때까지 아래 두 칸도 함께 감춘다(docs.css). 모델이 몇 줄일지 몰라 먼저 세우면 밀린다.
- * 호출 흐름: DocDetail → <DocRuns/> → /api/docs-health/docs/:id/runs.
+ * 모델이 몇 줄일지 몰라 먼저 세우면 아래가 밀린다. 그래서 DocDetail 이 첫 답을 함께 기다린 뒤에 그린다.
+ * 호출 흐름: DocDetail → <DocRuns/> ← /api/docs-health/docs/:id/runs.
  */
 import type { ReactElement } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { DocRuns as Runs } from '@spyglass/types';
 import { usedName } from '../../components/picture/words';
 import { modelName } from '../../components/render/model-classify';
-import { useLiveRead } from '../../lib/use-live-read';
-import { useLocalDay } from '../../lib/use-local-day';
+import type { LiveRead } from '../../lib/use-live-read';
 
-export function DocRuns({ id }: { id: number }): ReactElement | null {
+export function DocRuns({ read: { value, failed, again } }: { read: LiveRead<Runs> }): ReactElement {
   const { t } = useTranslation();
-  const { value, waiting, failed, again } = useLiveRead<Runs>(`/api/docs-health/docs/${id}/runs`, true, useLocalDay());
   return (
-    <section className="docs-runs kit-num" data-waiting={waiting && !value ? '' : undefined}>
+    <section className="docs-runs kit-num">
       <h2>{t('ui:docs-detail.runs-title')}</h2>
       {value ? <Filled value={value} /> : failed ? <p className="kit-sub">{t('ui:panels.broken')} <button type="button" className="kit-btn text" onClick={again}>{t('ui:load-failed.retry')}</button></p> : null}
     </section>

@@ -285,14 +285,20 @@ export interface DocAsk {
   text: string | null;
 }
 
+/** 문서를 쓴 요청. 여러 번 불렀어도 하나이고 at 은 처음 부른 때다. */
+export interface DocCalledAsk extends DocAsk {
+  /** 부를 때마다의 때, 이른 것부터. 갈라 실행된 스킬은 끝난 때다. */
+  times: number[];
+}
+
 /** 문서 하나의 30일치 부탁. 새것부터. */
 export interface DocAsks {
   /** 지금 설명. 없으면 null. */
   description: string | null;
   /** 부를 만했는데 안 부른 부탁. 수는 문서 목록의 안 불린 수와 같다. 규칙으로 셀 수 없는 문서면 빈 배열. */
   missed: DocAsk[];
-  /** 부른 부탁. 요즘 것 200개까지. */
-  called: DocAsk[];
+  /** 부른 부탁. 요즘 것 200개까지. 어느 요청에서 불렀는지 모르는 것과 저절로 시작한 차례의 것은 없다. */
+  called: DocCalledAsk[];
   /** 안 부른 부탁에 거듭 나오는데 지금 설명에 없는 말. */
   words: string[];
 }

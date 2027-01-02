@@ -118,7 +118,7 @@
 .docs .docs-sum .kit-btn { width: 24px; height: 24px; padding: 0; font-weight: var(--w-mid); }
 .docs .docs-sum ul { flex-basis: 100%; margin: var(--space-1) 0 0; padding: 0; list-style: none; }
 .docs-band { display: block; margin: var(--space-4) 0 var(--space-5); }
-.docs .docs-band, .docs .docs-band:hover { border-top: 0; background: none; box-shadow: none; }
+.docs .docs-band, .docs .docs-band:hover { min-height: 0; border-top: 0; background: none; box-shadow: none; }
 .docs-band .docs-cells { width: 100%; }
 .docs-band .docs-cells:not([data-two]) i { height: 28px; }
 .docs-desc { white-space: pre-wrap; user-select: text; }
@@ -149,8 +149,6 @@
 
 /* 에이전트 문서의 최근 30일 실행 */
 .docs-runs { margin-bottom: var(--space-6); }
-.docs-sum + .docs-runs { margin-top: var(--space-5); }
-.docs-runs[data-waiting], .docs-runs[data-waiting] ~ .docs-cols { visibility: hidden; }
 .docs-runs h2 { margin-bottom: var(--space-2); font-size: var(--text-body); }
 .docs-runs dl { display: flex; flex-wrap: wrap; gap: var(--space-2) var(--space-5); margin: 0; }
 .docs-runs dt { color: var(--sub); font-size: var(--text-small); }

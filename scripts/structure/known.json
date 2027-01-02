@@ -65,7 +65,7 @@
     "packages/web/src/features/docs-health/judge/JudgeCard.tsx": 2,
     "packages/web/src/features/docs-health/judge/Suggest51.tsx": 1,
     "packages/web/src/features/docs-health/parts.tsx": 1,
-    "packages/web/src/features/docs/DocDetail.tsx": 2,
+    "packages/web/src/features/docs/AskList.tsx": 2,
     "packages/web/src/features/docs/DocsScreen.tsx": 2,
     "packages/web/src/features/docs/again/AgainDetail.tsx": 2,
     "packages/web/src/features/docs/panels/AgainPanel.tsx": 1,

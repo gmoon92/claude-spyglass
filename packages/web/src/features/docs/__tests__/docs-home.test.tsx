@@ -42,7 +42,7 @@ const HEALTH = { range: { from: 0, to: 1 }, rule_summary: {}, summary: {}, rules
 ] };
 
 const ask = (turnId: string, day: string, said: string | null) => ({ sessionId: 's', turnId, at: at(day), project: null, text: said });
-const ASKS = { description: '보고서를 쓴다', missed: [ask('m1', '2027-03-05', '분기 매출 정리해 줘'), ask('m2', '2027-03-06', null)], called: [ask('c1', '2027-03-05', '보고서 써 줘')], words: ['매출'] };
+const ASKS = { description: '보고서를 쓴다', missed: [ask('m1', '2027-03-05', '분기 매출 정리해 줘'), ask('m2', '2027-03-06', null)], called: [{ ...ask('c1', '2027-03-05', '보고서 써 줘'), times: [at('2027-03-05'), at('2027-03-09')] }], words: ['매출'] };
 const HIT = { doc: 'report', kind: 'skill', called_turns: 6, manual_turns: 4, missed_days: [{ date: '2027-03-05', n: 3 }, { date: '2027-03-06', n: 1 }] };
 
 let container: HTMLDivElement;
@@ -535,6 +535,11 @@ it('안 불린 때의 내 말이 나오고, 날을 고르면 그날의 불린 �
   expect(here).toBe('/docs/7');
 });
 
+it('한 요청이 날을 넘겨 다시 불렀으면 그 날을 골라도 나온다', async () => {
+  await openDoc('/docs/7?day=2027-03-09');
+  expect(text('.again-hit .again-text')).toBe('보고서 써 줘');
+});
+
 it.each([
   [{ human_turns: 40, instructed_turns: 6, unknown_turns: 2, auto_only_turns: 9 }, ['counted-mine', 'counted-sent', 'counted-unknown']],
   [{ human_turns: 0, instructed_turns: 0, unknown_turns: 0, auto_only_turns: 9 }, ['counted-mine']],
@@ -690,10 +695,10 @@ it('에이전트 문서에는 최근 30일의 실행이 나온다. 답이 올 �
   const real = globalThis.fetch;
   vi.stubGlobal('fetch', vi.fn(async (input: string, init?: RequestInit) => { if (input.endsWith('/runs')) await held; return real(input, init); }));
   await openDoc('/docs/8');
-  expect(all('.docs-runs[data-waiting] ~ .docs-cols')).toHaveLength(1);
+  expect(all('.docs-runs, .docs-cols')).toHaveLength(0);
   come();
   await settle();
-  expect(all('.docs-runs[data-waiting]')).toHaveLength(0);
+  expect(all('.docs-runs ~ .docs-cols')).toHaveLength(1);
   expect(all('.docs-runs li > span > b').map((b) => b.textContent).filter(Boolean)).toEqual(['Haiku 5.5', 'ui:today.unknown']);
   expect(all('.docs-runs .meter b').map((b) => b.style.width)).toEqual(['75%', '25%']);
   expect(text('.docs-runs')).toContain('ui:docs-detail.runs-guessed');
@@ -709,5 +714,5 @@ it.each([[{ runs: 0, guessed: 0, weight: 0, models: [] }, 'ui:docs-detail.runs-n
   answers['/api/docs-health/docs/8/runs'] = runs;
   await openDoc('/docs/8');
   expect(text('.docs-runs p')).toContain(say);
-  expect(all('.docs-runs[data-waiting]')).toHaveLength(0);
+  expect(all('.docs-runs ~ .docs-cols')).toHaveLength(1);
 });

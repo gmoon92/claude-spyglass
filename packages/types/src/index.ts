@@ -142,11 +142,12 @@ export { lastWeekOf, type LastWeek } from './week';
 export type { TopAsk, TopAsksResponse } from './top-asks';
 export type { LongTalk, LongTalksResponse } from './long-talks';
 export type { ToolCall, ToolCallsResponse } from './tool-calls';
+export type { DocAround, DocLink, DocNear, DocNearSide, DocPairs, PairDoc } from './doc-pairs';
 export { weekLimitOf } from './picture';
 export { FOG_FROM, LOW_FROM, lowOf, RAIN_FROM, seasonOf, skyAt, STUCK_GROUP_MS } from './weather';
 export type { Season, Sky, StuckRun } from './weather';
 export type {
-  AskSum, AsksWhole, AskWhy, DayAlive, DayAsk, DayAsks, DayDay, DayDays, DayHour, DayHours, DayPicture, DayRewind, DayRewindAnswer, DayTalks, DayUsed, DocAsk, DocAsks, DocRuns, DocDay,
+  AskSum, AsksWhole, AskWhy, DayAlive, DayAsk, DayAsks, DayDay, DayDays, DayHour, DayHours, DayPicture, DayRewind, DayRewindAnswer, DayTalks, DayUsed, DocAsk, DocAsks, DocCalledAsk, DocRuns, DocDay,
   DocDays, DocRow, LoadedFile, PictureFrame, PictureMark, PictureScale, ClearMark, TalkMark, RewindAsk, RewindStep, TalkCell, TalkCompaction, TalkMini, TalkMiniCell, TalkMinis, TalkOneTurn, TalkShape, ToolTurn,
   WeekLimit, WeekLimitSource,
 } from './picture';

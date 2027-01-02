@@ -17,6 +17,13 @@ export interface ForkedCall {
   name: string;
 }
 
+export interface ForkedSpan extends ForkedCall {
+  tool_use_id: string;
+  /** 부른 쪽. 내 대화면 null. */
+  agent_id: string | null;
+  after: number | null;
+}
+
 export interface ForkedCallFilter {
   fromTs?: number;
   toTs?: number;
@@ -54,6 +61,22 @@ export function listForkedProjects(db: Database, filter: ForkedCallFilter): stri
 export function listForkedCalls(db: Database, filter: ForkedCallFilter = {}): ForkedCall[] {
   const { sql, params } = forkedCallsSql(db, filter);
   return db.query(`SELECT f.session_id, f.turn_id, f.project_name, f.called_at, f.name ${sql} ORDER BY f.called_at`).all(...params) as ForkedCall[];
+}
+
+/**
+ * 부른 때는 after 와 called_at 사이다. after 는 부른 쪽(내 대화나 그 안의 에이전트)의 바로 앞 묶음이 끝난 때이고, 없으면 null.
+ * 부른 쪽은 그 스킬이 든 묶음의 agent_id 로 안다. 갈라 도는 동안 그 안에서 끝난 묶음은 agent_id 가 다르다.
+ */
+export function listForkedSpans(db: Database, filter: ForkedCallFilter): ForkedSpan[] {
+  const { sql, params } = forkedCallsSql(db, filter);
+  const caller = `(SELECT b.agent_id FROM claude_events b INDEXED BY idx_events_session_time
+    WHERE b.session_id = f.session_id AND b.timestamp = f.called_at AND b.event_type = '${BATCH_EVENT}' LIMIT 1)`;
+  return db.query(`SELECT f.session_id, f.turn_id, f.project_name, f.called_at, f.name, f.tool_use_id, ${caller} AS agent_id,
+      (SELECT e.timestamp FROM claude_events e INDEXED BY idx_events_session_time
+        WHERE e.session_id = f.session_id AND e.timestamp < f.called_at AND e.event_type = '${BATCH_EVENT}'
+          AND e.agent_id IS ${caller}
+        ORDER BY e.timestamp DESC LIMIT 1) AS after
+    ${sql} ORDER BY f.called_at`).all(...params) as ForkedSpan[];
 }
 
 /** 이미 있거나 requests 에서 센 번호면 적지 않는다. 그 조건은 073 이 calls 를 올리는 조건과 같다. */
