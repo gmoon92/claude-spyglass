@@ -7,7 +7,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'bun:test';
 import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
-import { SpyglassDatabase, createEvent, createRequest, createSession, deleteOldData, setMetadata, useWindowStart } from '@spyglass/storage';
+import { SpyglassDatabase, createEvent, createRequest, createSession, deleteOldData, insertDocLoads, putHookRuns, setMetadata, useWindowStart, type DocLoadRow } from '@spyglass/storage';
 import { docUses, type DocUse } from '../docs-health/doc-uses';
 import { buildDocsOverview, type DocsOverview } from '../docs-health/overview';
 import { SLASH_BACKFILL_DONE_KEY, backfillSlashCommands } from '../hook/slash-command-backfill';
@@ -298,10 +298,18 @@ describe('압축되어 모르는 것', () => {
 });
 
 describe('사용되지 않아 다듬을 문서', () => {
-  const found = (w: World) => {
-    const list = listOf(w);
-    const { docs, ...rest } = unusedDocs(w.db, list, docUses(w.db, list, NOW), NOW);
-    return { names: docs.map((d) => [d.doc.name, d.last_used, d.talk_days]), ...rest };
+  const found = (w: World, list: DocsOverview = computeDocsHealth(w.db, { from: useWindowStart(NOW), to: NOW }, NOW)) => {
+    const uses = docUses(w.db, list, NOW);
+    const { docs, ...rest } = unusedDocs(w.db, list, uses, NOW);
+    // 후보와 뺀 것을 더하면 거르기의 「사용되지 않음」이다.
+    expect(docs.length + Object.values(rest.left_out).reduce((a, n) => a + n, 0)).toBe(uses.docs.filter((d) => d.state === 'unused').length);
+    return { names: docs.map((d) => [d.doc.name, d.last_used, d.talk_days]).sort(), old: docs.flatMap((d) => d.old_name ?? []), ...rest };
+  };
+  /** 대화한 날이 11일이라, 다른 까닭이 없으면 모두 후보인 곳. */
+  const talked = (name: string): World => {
+    const w = world(name);
+    for (let n = 1; n <= 11; n++) w.prompt(`t${n}`, 'T1', at(n));
+    return w;
   };
 
   it('생긴 지 30일이 넘고, 대화한 날이 10일을 넘고, 다른 글에 이름이 없을 때만 나온다', () => {
@@ -323,12 +331,148 @@ describe('사용되지 않아 다듬을 문서', () => {
       w.prompt('old', 'T1', at(40)); w.call('old', 'T1', at(40) + SEC, 'once', 'Agent');
       for (let n = 1; n <= 10; n++) { w.prompt(`t${n}`, 'T1', at(n)); w.prompt(`t${n}`, 'T2', at(n) + MIN); }
       for (const [tool, name] of [['Skill', 'busy'], ['Agent', 'helper']] as const) w.call('t1', 'T1', at(1) + SEC, name, tool);
-      expect(found(w)).toMatchObject({ names: [], left_out: { new: 1, by_hand: 1, few_talks: 6, named: 0 } });
+      expect(found(w)).toMatchObject({ names: [], left_out: { new: 1, by_hand: 1, few_talks: 6, named: 0, script_ran: 0, to_fix: 0 } });
       w.prompt('t11', 'T1', at(11));
       const { names, left_out, texts_unread } = found(w);
       expect(names.sort()).toEqual([['lonely', null, 11], ['once', day(40), 11]]);
-      expect(left_out).toEqual({ new: 1, by_hand: 1, few_talks: 1, named: 3 });
+      expect(left_out).toEqual({ new: 1, by_hand: 1, few_talks: 1, named: 3, script_ran: 0, to_fix: 0 });
       expect(texts_unread).toBe(false);
+    } finally {
+      w.close();
+    }
+  });
+
+  it('그동안 폴더의 파일을 명령이나 훅으로 돌린 스킬은 뺀다. 글만 읽었거나 31일 전에 돌린 것은 아니다', () => {
+    const w = talked('ran');
+    try {
+      for (const n of ['by-path', 'by-cd', 'by-long', 'by-hook', 'only-read', 'only-seen', 'path', 'long-ago']) w.doc('skill', n);
+      w.doc('agent', 'helper');
+      w.bash('t1', 'T1', at(1) + 1, 'python3 "/여기 저기/.claude/skills/by-path/scripts/run.py" --all');
+      w.bash('t1', 'T1', at(1) + 2, 'cd .claude/skills/by-cd && ./run.sh');
+      w.bash('t1', 'T1', at(1) + 3, `cat <<'E'\n${'글 '.repeat(3_000)}\nE\nbash .claude/skills/by-long/run.sh`);
+      w.bash('t1', 'T1', at(1) + 4, 'cat .claude/skills/only-read/SKILL.md .claude/agents/helper.md; ls .claude/skills/only-seen/');
+      w.bash('t1', 'T1', at(31), 'bash .claude/skills/long-ago/run.sh');
+      putHookRuns(w.db, { path: '/기록.jsonl', sessionId: 't1', offset: 1, state: '', waits: new Map(), hooks: [
+        { event: 'Stop', tool: '', command: 'bash .claude/skills/by-hook/hook.sh', day: day(2), runs: 1, late: 0, due: 0, ms: [3], saved: 0, slow: [] }] }, NOW);
+      const { names, left_out } = found(w);
+      expect(names.map(([n]) => n)).toEqual(['helper', 'long-ago', 'only-read', 'only-seen', 'path']);
+      expect(left_out).toMatchObject({ script_ran: 4, named: 0 });
+    } finally {
+      w.close();
+    }
+  });
+
+  /** 저마다 스킬 하나를 두고 그 명령을 한 번 적는다. 명령의 X 는 그 스킬의 폴더다. */
+  const leftAfter = (name: string, commands: string[]): { kept: string[]; ran: number } => {
+    const w = talked(name);
+    try {
+      commands.forEach((c, i) => {
+        w.doc('skill', `tool-${i}`);
+        w.bash('t1', 'T1', at(1) + i, c.replaceAll('X', `/여기/.claude/skills/tool-${i}`).replaceAll('NAME', `tool-${i}`));
+      });
+      const { names, left_out } = found(w);
+      return { kept: names.map(([n]) => commands[Number(String(n).slice('tool-'.length))]!), ran: left_out.script_ran };
+    } finally {
+      w.close();
+    }
+  };
+
+  it('폴더를 어떻게 적어 돌렸든 돌린 것이다', () => {
+    const ran = [
+      'S=X && bash $S/run.sh',
+      'S="X"; python3 "$S/a.py"',
+      '"X"/run.sh',
+      'env -C X ./run.sh',
+      'pushd X && ./run.sh',
+      'bun run --cwd X build',
+      `python3 - <<'E'\nimport sys\nsys.path.insert(0, 'X/scripts')\nimport helper\nE`,
+      'cd .claude/skills && bash NAME/run.sh',
+      'D=/여기/.claude/skills; bash "$D/NAME/run.sh"',
+      'D=/여기/.claude/skills/\n${D}/NAME/run.sh',
+      'cat X/run.sh | bash',
+      'cat "$(X/run.sh)"',
+      'cat <(X/run.sh)',
+      `cat 글.txt; echo '가; 나'; X/run.sh`,
+      'cat `X/run.sh`',
+      `ls 글 # don't\nX/run.sh 'a'`,
+      'ls X & X/run.sh 2>&1',
+      "find X -name '*.sh' -exec bash {} +",
+      'cat X/run.sh > /tmp/run.sh; bash /tmp/run.sh',
+      'cat X/SKILL.md; X/run.sh',
+      'X/run.sh SKILL.md',
+      'X/make.md.sh',
+    ];
+    expect(leftAfter('ran-forms', ran)).toEqual({ kept: [], ran: ran.length });
+  });
+
+  it('글만 가리키거나 보기만 한 명령은 돌린 것이 아니다', () => {
+    const seen = [
+      'python3 줄-수.py X/SKILL.md "X/recipes/a.md"',
+      'ls -la X 2>/dev/null',
+      'cd /여기 && ls X/ | head -5; grep -rn "가|나" X 2>&1 | sort | head',
+      "find X -name '*.sh'; cat 'X/run.sh'; grep 'a;b' X/run.sh",
+      'git -C /여기 log --oneline -- X; git add X/run.sh && git commit -m "NAME 을 고친다"',
+      '# X/run.sh 를 본다\nwc -l X/run.sh',
+      'bash X-more/run.sh; bash X.bak/run.sh; bash /여기/other-skills/NAME/run.sh',
+      'ls .claude/skills; bash NAME-more/run.sh',
+      'bash NAME/run.sh; bash /여기/NAME/run.sh; ls /여기/skills/other',
+    ];
+    expect(leftAfter('seen-forms', seen)).toEqual({ kept: seen, ran: 0 });
+  });
+
+  it('하위 폴더의 CLAUDE.md 와, 규칙이 @ 로 불러온 글에 이름이 나와도 뺀다', () => {
+    const w = talked('texts');
+    try {
+      for (const n of ['in-sub', 'in-import', 'in-import-of-sub', 'in-old-sub', 'nowhere']) w.doc('skill', n);
+      w.file('CLAUDE.md', '- 배포는 @docs/deploy.md, 를 본다\n- @types/node 와 me@example.com 은 글이 아니다\n- @' + '가'.repeat(400));
+      w.file('docs/deploy.md', '@deeper/more.txt 도 본다. @../CLAUDE.md');
+      w.file('docs/deeper/more.txt', 'in-import 를 쓴다');
+      w.file('qa/role.md', 'in-import-of-sub 를 쓴다');
+      const loaded = (path: string, text: string, loaded_at: number): DocLoadRow =>
+        ({ source: 'instructions', ref_id: `l${++seq}`, session_id: 't1', agent_id: null, cwd: null, loaded_at, file_path: w.file(path, text), content_hash: null, bytes: null, status: 'ok', part: 'full' });
+      insertDocLoads(w.db, [loaded('qa/CLAUDE.md', '- in-sub 를 쓴다\n- @role.md', at(29)), loaded('old/CLAUDE.md', '- in-old-sub 를 쓴다', at(31))]);
+      const { names, left_out, texts_unread } = found(w);
+      expect(texts_unread).toBe(false);
+      expect(names.map(([n]) => n)).toEqual(['in-old-sub', 'nowhere']);
+      expect(left_out.named).toBe(3);
+    } finally {
+      w.close();
+    }
+  });
+
+  it('「문서」가 고칠 것으로 올린 것은 뺀다. 까닭이 둘이면 먼저 맞는 하나에만 센다', () => {
+    const w = talked('fix');
+    try {
+      for (const n of ['to-fix', 'too-broad', 'never-missed', 'ran-and-fix']) w.doc('skill', n);
+      w.bash('t1', 'T1', at(1) + 1, 'bash .claude/skills/ran-and-fix/run.sh');
+      const list = computeDocsHealth(w.db, { from: useWindowStart(NOW), to: NOW }, NOW);
+      const rule = { called_turns: 0, manual_turns: 2, held_turns: 0, compacted_turns: 0, hit_rate: 0, broad: false };
+      const rules: Record<string, typeof rule> = { 'to-fix': rule, 'ran-and-fix': rule, 'too-broad': { ...rule, broad: true }, 'never-missed': { ...rule, manual_turns: 0 } };
+      const { names, left_out } = found(w, { ...list, docs: list.docs.map((d) => ({ ...d, rule: rules[d.name]! })) });
+      expect(names.map(([n]) => n)).toEqual(['never-missed', 'too-broad']);
+      expect(left_out).toMatchObject({ script_ran: 1, to_fix: 1 });
+    } finally {
+      w.close();
+    }
+  });
+
+  it('이름을 바꿨으면 옛 이름으로 사용된 날까지 보고, 그날의 이름을 함께 준다. 그동안 옛 이름으로 부른 것은 뺀다', () => {
+    const w = talked('renamed');
+    try {
+      w.doc('skill', 'was-name', { dir: 'moved', gone: true });
+      w.doc('skill', 'now-name', { dir: 'moved' });
+      w.doc('skill', 'was-older', { dir: 'kept', gone: true });
+      w.doc('skill', 'kept-name', { dir: 'kept' });
+      w.prompt('old', 'T1', at(60));
+      w.call('old', 'T1', at(60) + SEC, 'was-name'); w.call('old', 'T1', at(60) + SEC, 'was-older');
+      w.prompt('old', 'T2', at(40)); w.call('old', 'T2', at(40) + SEC, 'kept-name');
+      w.doc('skill', 'was-wanted', { dir: 'wanted', gone: true });
+      w.doc('skill', 'new-wanted', { dir: 'wanted' });
+      w.call('t29', 'T1', at(29), 'was-wanted');
+      const { names, old, left_out } = found(w);
+      expect(names).toEqual([['kept-name', day(40), 11], ['now-name', day(60), 11]]);
+      expect(old).toEqual(['was-name']);
+      expect(left_out.named).toBe(1);
     } finally {
       w.close();
     }
