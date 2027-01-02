@@ -11,6 +11,8 @@ export interface PanelPlace {
   turnId?: string | null;
   /** 이 대화의 그 요청을 여는 주소. */
   turnPath?: (turnId: string) => string;
+  /** 그 도구(TalkTool.key)가 모든 대화에서 최근 30일에 낸 오류. 「문서」의 목록을 그대로 쓴다. */
+  toolErrors?: (tool: string) => ReactNode;
   project?: string | null;
   /** 고른 기간. 시각은 ms. */
   from?: number;

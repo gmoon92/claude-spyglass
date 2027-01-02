@@ -323,6 +323,16 @@ export interface ToolTurn {
   /** 내가 친 말의 앞부분. 지워졌거나 모르면 null. */
   text: string | null;
   project: string | null;
+  /** 그 요청에서 실패한 횟수. 실패한 요청의 목록에만 있다. */
+  times?: number;
+}
+
+/** GET /api/tool-stats/errors?tool= — 최근 30일에 그 도구(TalkTool.key)가 실패한 횟수와 그 요청들. 모든 대화의 것이다. */
+export interface ToolErrors {
+  /** turns 가 잘리지 않았으면 그 times 를 모두 더한 것과 같다. */
+  count: number;
+  /** 새것부터 50개까지. */
+  turns: ToolTurn[];
 }
 
 /** 대화를 열 때 읽힌 규칙 파일 하나. */

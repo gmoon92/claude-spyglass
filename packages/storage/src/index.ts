@@ -191,7 +191,7 @@ export { fillDayDone, isDayDoneLeft } from './queries/picture-alive';
 export { getAskWhy, getDayAsks } from './queries/picture-asks';
 export { getDocDays } from './queries/picture-docs';
 export { getTalkReads } from './queries/talk-reads';
-export { getTalkTools, getTalkToolTurns } from './queries/talk-tools';
+export { getTalkTools, getTalkToolTurns, talkToolKey } from './queries/talk-tools';
 export { getTalkSubagents, hasSubagents } from './queries/talk-subagents';
 export { getDocRuns } from './queries/doc-runs';
 export { getTalkTurn, kindOf, nameOfInput, type TurnInput } from './queries/talk-turn';
@@ -278,6 +278,7 @@ export {
   getSessionToolStats,
   // 프로젝트 범위 도구 성능 통계 (ADR-004 meta-docs-tool-stats)
   getProjectToolStats,
+  listFailedTurns,
   listToolTurns,
   type ToolTurnRef,
   // 타입

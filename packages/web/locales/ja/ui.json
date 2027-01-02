@@ -1360,6 +1360,7 @@
   "panels.tool-group.linked": "接続したツール",
   "panels.tool-group.run": "コマンド",
   "panels.tool-group.search": "検索",
+  "panels.tool-month-failed": "過去 30日間に {{n}}回失敗",
   "panels.tool-no-match": "一致するツールはありません",
   "panels.tool-none": "まだツールを使っていません",
   "panels.tool-one": "リクエストが1件の会話では絞り込めません",

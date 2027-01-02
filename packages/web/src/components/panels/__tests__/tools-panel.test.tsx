@@ -8,6 +8,7 @@ import { i18next } from '../../../lib/i18n';
 import { setPrivacyMask } from '../../../lib/privacy-mask';
 import { useViewStore } from '../../../stores/view-store';
 import { dropSift, useSiftStore } from '../talk-sift';
+import { ToolErrorsFold } from '../../../features/docs/panels/ToolErrorsFold';
 import { ToolsPanel, tookName } from '../ToolsPanel';
 import type { PanelPlace } from '../types';
 
@@ -122,6 +123,64 @@ describe('거르기', () => {
     await show({ talkId: 's1' });
     expect([...host.querySelectorAll('button')].every((b) => b.disabled)).toBe(true);
     expect(host.textContent).toContain('ui:panels.tool-one');
+  });
+});
+
+describe('누른 도구의 최근 30일 오류', () => {
+  const turn = (turnId: string, times: number) => ({ sessionId: 's9', turnId, at: 1000, text: `요청 ${turnId}`, project: null, times });
+  let errors: unknown;
+  const folds = (): string[] => [...host.querySelectorAll('.tool-rows .panel-fold > button')].map((b) => b.textContent!);
+  const press = async (words: string): Promise<void> => {
+    await act(async () => button(words)!.click());
+    await vi.waitFor(() => expect(urls.some((u) => u.startsWith('/api/tool-stats/errors'))).toBe(true));
+    await act(async () => { await new Promise((done) => setTimeout(done)); });
+  };
+  beforeEach(() => {
+    dropSift();
+    answer = { tools: [tool('run', 9, 300_000), tool('use', 3, 10, { name: 'shop: find_item', linked: true })], slowest: null, of: 9 };
+    vi.stubGlobal('fetch', vi.fn(async (u: string) => {
+      urls.push(String(u));
+      const given = String(u).startsWith('/api/tool-stats/errors') ? errors : answer;
+      return given === null ? new Response('{}', { status: 500 }) : new Response(JSON.stringify({ success: true, data: given }));
+    }));
+  });
+  afterEach(() => { dropSift(); });
+
+  it('누르기 전에는 묻지 않는다. 누르면 한 줄이 서고, 펴면 그 요청들이 횟수와 함께 나온다', async () => {
+    errors = { count: 4, turns: [turn('t2', 1), turn('t1', 3)] };
+    await show({ talkId: 's1', toolErrors: (key) => <ToolErrorsFold tool={key} /> });
+    expect([folds(), urls.some((u) => u.includes('errors'))]).toEqual([[], false]);
+    await press('shop: find_item');
+    expect(urls.at(-1)).toBe('/api/tool-stats/errors?tool=use+shop%3A+find_item');
+    expect(folds()).toEqual(['ui:panels.tool-month-failed']);
+    await act(async () => button('ui:panels.tool-month-failed')!.click());
+    const links = [...host.querySelectorAll('.panel-turns a')];
+    expect(links.map((a) => [a.getAttribute('href'), a.textContent!.includes('ui:panels.tool-failed')])).toEqual([['/sessions/s9/all/t2', false], ['/sessions/s9/all/t1', true]]);
+    expect(host.textContent).not.toContain('ui:docs-panels.recent-only');
+    await act(async () => button('shop: find_item')!.click());
+    expect(folds()).toEqual([]);
+  });
+
+  it('오류가 없으면 줄도 없다', async () => {
+    errors = { count: 0, turns: [] };
+    await show({ talkId: 's1', toolErrors: (key) => <ToolErrorsFold tool={key} /> });
+    await press('call.command');
+    expect(host.querySelector('.panel-fold, .panel-say')).toBeNull();
+  });
+
+  it('읽지 못했으면 오류가 없는 것처럼 두지 않는다', async () => {
+    errors = null;
+    await show({ talkId: 's1', toolErrors: (key) => <ToolErrorsFold tool={key} /> });
+    await press('call.command');
+    expect(host.querySelectorAll('.tool-rows li > div')).toHaveLength(1);
+  });
+
+  it('목록이 잘렸으면 그렇게 말한다', async () => {
+    errors = { count: 9, turns: [turn('t2', 1), turn('t1', 3)] };
+    await show({ talkId: 's1', toolErrors: (key) => <ToolErrorsFold tool={key} /> });
+    await press('call.command');
+    await act(async () => button('ui:panels.tool-month-failed')!.click());
+    expect(host.textContent).toContain('ui:docs-panels.recent-only');
   });
 });
 
