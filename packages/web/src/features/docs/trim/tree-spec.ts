@@ -39,8 +39,17 @@ export function standing({ done }: Trim, { docs }: TrimBranch): TrimTwig[] {
   return docs.filter((d) => d.done === null || !gone.has(d.done));
 }
 
-/** @param shown 목록에 선 후보의 key. 다섯 밖의 후보는 묶은 가지에 든다. before: 다듬기 전의 모습. */
-export function specOf(trim: Trim, shown: ReadonlySet<string>, now: number, before = false): TreeSpec {
+/** 앞에서 most 개. near 가 그 뒤에 있으면 마지막 자리에 세운다. 앞의 것들은 움직이지 않는다. */
+function firstOf<T>(list: readonly T[], most: number, isNear: (one: T) => boolean): T[] {
+  const near = list.slice(most).find(isNear);
+  return near === undefined || list.slice(0, most).some(isNear) ? list.slice(0, most) : [...list.slice(0, most - 1), near];
+}
+
+/** 그림에 따로 서 있나. 묶은 가지에 든 것은 아니다. */
+export const isDrawn = (spec: TreeSpec, key: string): boolean => spec.shoots.some((s) => s.pick === key) || spec.limbs.some((l) => l.twigs.some((w) => w.pick === key));
+
+/** @param shown 목록에 선 후보의 key. 다섯 밖의 후보는 묶은 가지에 든다. before: 다듬기 전의 모습. near: 묶지 않을 것의 key. */
+export function specOf(trim: Trim, shown: ReadonlySet<string>, now: number, { before = false, near }: { before?: boolean; near?: string } = {}): TreeSpec {
   const items = new Map(trim.items.map((i) => [i.key, i]));
   const done = new Map(trim.done.map((d) => [d.key, d]));
   const limbs = trim.branches.map((branch): TreeLimb => {
@@ -52,18 +61,20 @@ export function specOf(trim: Trim, shown: ReadonlySet<string>, now: number, befo
       return item ? LOOKS[item.kind] ?? null : d.bloomed ? 'bloom' : null;
     };
     const leaves = (d: TrimTwig): number => (kind === 'rule' ? RULE_LEAVES : Math.min(MOST_LEAVES, d.days_30 ?? 0));
-    const own = docs.filter((d) => d.item === null || !items.has(d.item) || shown.has(d.item)).slice(0, MOST_TWIGS);
-    const twigs = own.map((d): TreeTwig => ({ id: d.key, pick: d.done ?? (d.item !== null && items.has(d.item) ? d.item : null), twig: d, leaves: leaves(d), look: look(d), rest: 0 }));
+    const pickOf = (d: TrimTwig): string | null => d.done ?? (d.item !== null && items.has(d.item) ? d.item : null);
+    const own = firstOf(docs.filter((d) => d.item === null || !items.has(d.item) || shown.has(d.item)), MOST_TWIGS, (d) => near !== undefined && pickOf(d) === near);
+    const twigs = own.map((d): TreeTwig => ({ id: d.key, pick: pickOf(d), twig: d, leaves: leaves(d), look: look(d), rest: 0 }));
     const rest = docs.filter((d) => !own.includes(d));
     // 묶은 가지는 든 것들의 평균이다. 모두 사용되지 않았으면 잎이 없다.
     if (rest.length > 0) twigs.push({ id: `${kind} rest`, pick: null, twig: null, leaves: Math.round(rest.reduce((sum, d) => sum + leaves(d), 0) / rest.length), look: null, rest: rest.length });
     return { kind, count: before ? docs.length : standing(trim, branch).length, twigs };
   });
   const order = { long: 0, idle: 1, normal: 2 } as const;
-  const shoots = trim.talks.map((talk): TreeShoot => {
+  const talks = trim.talks.map((talk): TreeShoot => {
     const item = trim.items.find((i) => i.session_id === talk.session_id);
     return { id: talk.session_id, pick: item?.key ?? null, name: talk.name, look: item ? talk.state : 'normal' };
-  }).sort((a, b) => order[a.look] - order[b.look]).slice(0, MOST_SHOOTS);
+  }).sort((a, b) => order[a.look] - order[b.look]);
+  const shoots = firstOf(talks, MOST_SHOOTS, (s) => near !== undefined && s.pick === near);
   const months = Math.max(1, Math.min(MOST_MONTHS, Math.round((now - new Date(`${trim.since}T12:00:00`).getTime()) / MONTH_MS)));
   return { months, young: months < 2, limbs, shoots };
 }

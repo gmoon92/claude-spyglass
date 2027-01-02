@@ -117,7 +117,7 @@ function Excluded({ item }: { item: TrimItem }): ReactElement {
   const hide = usePrivacyAlias();
   const failed = useTrimStore((s) => s.failed === item.key);
   const name = nameOf(hide, item);
-  return <p className="trim-pair"><span data-tip={name} data-tip-cut="">{failed ? t('ui:again.failed') : name}</span><button type="button" className="trim-link" aria-label={`${name}: ${t('ui:pane.undo')}`} onClick={() => void leaveOut(item.key, false)}>{t('ui:pane.undo')}</button></p>;
+  return <p className="trim-pair"><span data-tip={name} data-tip-cut="">{name}</span>{failed ? <span role="status">{t('ui:again.failed')}</span> : null}<button type="button" className="trim-link" aria-label={`${name}: ${t('ui:pane.undo')}`} onClick={() => void leaveOut(item.key, false)}>{t('ui:pane.undo')}</button></p>;
 }
 
 const BRANCHES = { rule: 'ui:trim.branch-rule', skill: 'ui:trim.branch-skill', tool: 'ui:trim.branch-tool', problem: 'ui:trim.branch-problem' } as const;

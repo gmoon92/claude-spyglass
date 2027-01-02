@@ -139,6 +139,17 @@ describe('가지와 잎', () => {
     expect(skill.twigs.filter((w) => w.look === 'bare').every((w) => shown.includes(w.pick!))).toBe(true);
     expect([skill.count, skill.twigs.filter((w) => w.rest === 0).length + skill.twigs.at(-1)!.rest]).toEqual([all, all]);
   });
+  it('고른 것은 묶지 않는다. 이미 보이는 것이면 가지의 차례와 자리가 그대로다', () => {
+    const items = Array.from({ length: 12 }, (_, i) => ({ ...item(trimUsual, 'unused-doc'), key: `unused-doc:skill:s${i}`, name: `s${i}` }));
+    const docs = items.map((i) => ({ key: `skill:${i.name}`, name: i.name, days: 0, days_30: 0, bloomed: false, item: i.key, done: null }));
+    const trim: Trim = { ...trimNone, items, branches: [{ kind: 'skill', docs }] };
+    const ids = (near?: string) => specOf(trim, new Set(items.map((i) => i.key)), NOW, { near }).limbs[0].twigs.map((w) => w.id);
+    expect(ids(items[3].key)).toEqual(ids());
+    expect(ids(items[10].key)).toEqual([...ids().slice(0, 7), 'skill:s10', 'skill rest']);
+    const talks = items.map((i) => ({ session_id: i.name, name: i.name, state: 'long' as const }));
+    const long = { ...trim, talks, items: talks.map((t) => ({ ...item(trimUsual, 'long-talk'), key: `long-talk:${t.session_id}`, session_id: t.session_id })) } as Trim;
+    expect(specOf(long, new Set(), NOW, { near: 'long-talk:s10' }).shoots.map((s) => s.id)).toEqual(['s0', 's1', 's2', 's3', 's4', 's5', 's6', 's10']);
+  });
   it('묶은 가지의 잎은 든 것들의 평균이다. 모두 사용되지 않았으면 없다', () => {
     const many = (days: (i: number) => number): Trim => ({ ...trimNone, branches: [{ kind: 'skill', docs: Array.from({ length: 12 }, (_, i) => ({ key: `skill:${i}`, name: `s${i}`, days: 1, days_30: days(i), bloomed: false, item: null, done: null })) }] });
     const leaves = (trim: Trim) => { const last = twigs(trim, 'skill').at(-1)!; return [last.rest, last.leaves]; };
@@ -166,7 +177,7 @@ describe('가지와 잎', () => {
     }
   });
   it('14일이 지난 것에만 꽃이 피고, 겹친 문장을 줄인 것에는 피지 않는다. 전의 모습은 다듬기 전의 가지다', () => {
-    const look = (before: boolean) => Object.fromEntries(specOf(trimAfter, new Set(), NOW, before).limbs.flatMap((l) => l.twigs).filter((w) => trimAfter.done.some((d) => d.key === w.pick)).map((w) => [done(trimAfter, trimAfter.done.find((d) => d.key === w.pick)!.how).how, w.look]));
+    const look = (before: boolean) => Object.fromEntries(specOf(trimAfter, new Set(), NOW, { before }).limbs.flatMap((l) => l.twigs).filter((w) => trimAfter.done.some((d) => d.key === w.pick)).map((w) => [done(trimAfter, trimAfter.done.find((d) => d.key === w.pick)!.how).how, w.look]));
     expect(look(false)).toEqual({ moved: 'cut', sentences_cut: 'cut', unloaded: 'grown' });
     expect(look(true)).toEqual({ moved: 'bare', sentences_cut: 'twist', unloaded: 'heavy' });
   });
