@@ -197,11 +197,12 @@ export { getDayDays, getDayHours, namedTalks } from './queries/picture-day';
 export { getDayRewind } from './queries/picture-rewind';
 export { getTalkMinis, getTalkShape } from './queries/picture-talk';
 export { getUsualTalkWeight } from './queries/usual-talk';
-export { backfillDayTotals, recountMissedDocs } from './queries/day-totals';
+export { backfillDayTotals, recountDocCalls, recountMissedDocs } from './queries/day-totals';
 export { settleUsage } from './queries/usage/settle';
 export { getUsageToday, getTypicalDay, type TypicalDay, getTopUsageSessions, getSessionUsageWeights, getCleanedSessionTotals, type CleanedSessionTotals, type UsageToday, type UsageDay, type UsageTopSession } from './queries/request/token-usage';
 export { getUsageWeek, type UsageWeek, type UsageWeekProject } from './queries/request/usage-week';
 // 문서 건강(4.17 HR1·HR7) — 문서별 불린 턴·중단, 365일 마지막 호출.
+export { addForkedCall, getToolUseTurn, listBatchesAfter, listForkedCalls, type BatchRow, type ForkedCall } from './queries/forked-skills';
 export { getMetaDocTurnStats, getMetaDocLastCalls, listCallingProjects, listRenamedDocs, docKey, useWindowStart, USE_WINDOW_DAYS, type DocTurnStats, type DocLastCall, type DocTurnStatsFilter } from './queries/docs-health';
 // 문서 중단 출처(5.1 K12) — 대화 본문의 중단 결과를 Skill·Agent 행에 잇고, 출처가 켜진 시각을 남긴다.
 export { ensureMcpDetailSince } from './queries/request/mcp-detail';
@@ -319,6 +320,7 @@ export {
 // =============================================================================
 
 export {
+  BATCH_EVENT,
   createEvent,
   getEventsBySession,
   getEventsByType,
@@ -425,6 +427,7 @@ export {
   tellsUse,
   type DocTurnUse,
   hasTurnHits,
+  judgeAllAgain,
   listTurnHitSummary,
   listSessionTurnMisses,
   TURN_EXCERPT_MAX,

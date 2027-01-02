@@ -499,7 +499,7 @@ function turnHitsOf({ turns, uncounted, rules_unread, result: { rule_hits } }: R
     .filter((t) => !(t.verdict === 'manual' && uncounted.has(t.doc)))
     .map((t) => ({
       session_id: t.session_id, turn_id: t.turn_id, turn_at: t.at, origin: t.origin,
-      doc: t.doc, kind: t.kind, verdict: t.verdict, held_why: t.held_why, excerpt: t.excerpt,
+      doc: t.doc, kind: t.kind, verdict: t.verdict, held_why: t.held_why, forked: t.forked, excerpt: t.excerpt,
     }));
   return { rows, rules_unread, broad: rule_hits.filter((h) => h.broad).map((h) => h.doc) };
 }

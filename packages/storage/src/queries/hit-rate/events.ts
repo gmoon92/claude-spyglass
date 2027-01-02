@@ -16,6 +16,7 @@ import type { Database } from 'bun:sqlite';
 import { decodeText } from '../../payload-codec';
 import { getActiveKey } from '../../runtime/encryption';
 import { ACTIVE_REQUEST_FILTER_SQL } from '../request/read';
+import { listForkedCalls } from '../forked-skills';
 import { projectNameIn } from '../project-alias';
 import { modelInvocationDisabledSql } from '../meta-document';
 
@@ -51,6 +52,8 @@ export interface HitRateSkillRow {
   name: string;
   /** 호출 시각(ms) — 지침 적용 중 판정(앞서 부른 뒤 압축이 있었나)에 쓴다. */
   timestamp: number;
+  /** 갈라 실행됐다. 부른 것은 맞지만 글이 그 대화에 실리지 않아 뒤 차례의 근거가 아니다. */
+  forked?: true;
 }
 
 export interface HitRateBashRow {
@@ -114,7 +117,11 @@ function whereRange(db: Database, range: HitRateRange, timeIndexed = true): { sq
   return { sql: conds.join(' AND '), params };
 }
 
-/** 기간 안의 프롬프트·Skill·Bash 사건. 시간 오름차순. */
+/** 기간 안에 갈라 실행된(forked) 스킬. 차례를 모르는 것은 묶음에 넣을 수 없어 뺀다. */
+export const forkedSkills = (db: Database, range: HitRateRange): HitRateSkillRow[] =>
+  listForkedCalls(db, range).flatMap(({ session_id, turn_id, name, called_at }) => (turn_id === null ? [] : [{ session_id, turn_id, name, timestamp: called_at, forked: true as const }]));
+
+/** 기간 안의 프롬프트·Skill·Bash 사건. 시간 오름차순이고, 갈라 실행된 스킬은 맨 뒤에 있다. */
 export function listHitRateEvents(db: Database, range: HitRateRange): HitRateEvents {
   const key = getActiveKey();
   const w = whereRange(db, range);
@@ -169,6 +176,7 @@ export function listHitRateEvents(db: Database, range: HitRateRange): HitRateEve
        ORDER BY r.timestamp ASC, r.id ASC`,
     )
     .all(...ws.params) as HitRateSkillRow[];
+  skills.push(...forkedSkills(db, range));
 
   const bash = (
     db

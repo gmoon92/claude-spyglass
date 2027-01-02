@@ -132,6 +132,8 @@ const ID_COLUMNS = [
   'project_alias_numbers.project_name', // Migration 081 — 가리기 별칭 번호의 프로젝트 이름 키
   'proxy_requests.id', 'proxy_requests.method', 'proxy_requests.path', 'proxy_requests.model',
   'proxy_requests.stop_reason', 'proxy_requests.error_type', 'proxy_requests.api_request_id',
+  'forked_skill_calls.tool_use_id', 'forked_skill_calls.session_id', 'forked_skill_calls.turn_id', 'forked_skill_calls.project_name',
+  'forked_skill_calls.name', // Migration 106
   'proxy_requests.session_id', 'proxy_requests.turn_id', 'proxy_requests.client_app',
   'proxy_requests.anthropic_org_id', 'proxy_requests.anthropic_request_id', 'proxy_requests.thinking_type',
   'proxy_requests.payload_algo', 'proxy_requests.system_hash', 'proxy_requests.preview_algo',

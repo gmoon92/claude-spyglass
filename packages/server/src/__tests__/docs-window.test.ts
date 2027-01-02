@@ -7,7 +7,7 @@ import { afterAll, beforeAll, beforeEach, expect, it, setSystemTime } from 'bun:
 import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { SpyglassDatabase, createRequest, createSession } from '@spyglass/storage';
+import { SpyglassDatabase, addForkedCall, createRequest, createSession } from '@spyglass/storage';
 import type { DocAsks, DocDays } from '@spyglass/types';
 import { apiRouter } from '../api';
 import { resolveDoc } from '../docs-health/doc-copies';
@@ -144,5 +144,24 @@ it.each([['프로젝트 문서를 등록되지 않은 프로젝트에서', 'proj
   } finally {
     put(was.source, was.source_root);
     db.instance.query("DELETE FROM requests WHERE session_id = 's-far'").run();
+  }
+});
+
+it('갈라 실행된 것은 부른 대화의 프로젝트에 들고, 모르는 줄에는 모르는 대화의 것만 든다', async () => {
+  setSystemTime(at(0, 12));
+  const path = `docs-health/docs/${docId}/projects`;
+  const sessions = [['s-known', '가나'], ['s-other', '다라'], ['s-unknown', '']] as const;
+  for (const [id, project_name] of sessions) {
+    createSession(db.instance, { id, project_name, started_at: at(1, 9) });
+    req(id, `t-${id}`, at(1, 9), { type: 'prompt', preview: '정리해 줘', prompt_origin: 'human' });
+    addForkedCall(db.instance, { tool_use_id: `u-${id}`, session_id: id, turn_id: `t-${id}`, called_at: at(1, 9) + SEC, name: 'commit' });
+  }
+  try {
+    const { rows } = await read<{ rows: Row[] }>(path);
+    expect(Object.fromEntries(rows.map((r) => [r.project, r.called]))).toEqual({ 가나: 3, 다라: 1, '': 2 });
+    const health = await read<{ docs: Array<{ id: number; turns: number }> }>('docs-health');
+    expect(health.docs.find((d) => d.id === docId)!.turns).toBe(sum(rows, 'called'));
+  } finally {
+    for (const [id] of sessions) { db.instance.query('DELETE FROM requests WHERE session_id = ?').run(id); db.instance.query('DELETE FROM forked_skill_calls WHERE session_id = ?').run(id); }
   }
 });

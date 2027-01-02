@@ -4,11 +4,12 @@
  * 끝난 날만 센다. 늦게 오는 기록과 나중에 정해지는 것(부탁의 출처, 워커인지)이 있어 RECHECK_DAYS 동안 날마다 다시 세고, 그 뒤로는 굳는다.
  * 원본을 지우기 전에는 settleUsage 가 밀린 날을 마저 센다 — 하루라도 원본이 지워진 날의 줄은 다시 세지 않는다.
  * 호출 흐름: server runtime/usage-sync.ts → backfillDayTotals / usage/settle.ts → backfillDayTotals /
- *   server docs-health/turn-snapshot.ts → recountMissedDocs
+ *   server docs-health/turn-snapshot.ts → recountMissedDocs / server hook/forked-skills.ts → recountDocCalls
  */
 import type { Database } from 'bun:sqlite';
 import { usageWeight } from '../domain/usage-weight';
 import { isTemp, localDay } from './find';
+import { listForkedCalls } from './forked-skills';
 import { FRICTION_MAX_LIMIT, getFrictionSummary, STUCK_STREAK } from './friction';
 import { getMetadata, setMetadata } from './metadata';
 import { round } from './request/token-usage';
@@ -52,7 +53,7 @@ export function backfillDayTotals(db: Database, now = Date.now()): boolean {
 /** 세는 기록이 사는 곳과 그 시각(ms). 모두 그 시각으로 시작하는 색인이 있다. */
 const DATED = [
   ['usage_by_session_hour', 'hour', 1], ['tool_runs_by_hour', 'hour', 1], ['stats_meta_usage_hourly', 'hour_ts', 1000], ['turn_hit_summary', 'hour_ts', 1000],
-  ['proxy_requests', 'timestamp', 1], ['requests', 'timestamp', 1], ['claude_events', 'timestamp', 1],
+  ['forked_skill_calls', 'called_at', 1], ['proxy_requests', 'timestamp', 1], ['requests', 'timestamp', 1], ['claude_events', 'timestamp', 1],
 ] as const;
 
 /**
@@ -161,9 +162,7 @@ function countDay(db: Database, day: string): Map<string, Sum> | null {
     for (const r of getFrictionSummary(db, { ...range, limit: FRICTION_MAX_LIMIT, repeatMin: STUCK_STREAK }).repeated_failures) add(r.session_id, (s) => { s.stuck!++; });
   }
   if (has.docs) {
-    const rows = db.query(`SELECT session_id AS id, project_name AS project, kind || ':' || name AS doc, SUM(calls) AS n FROM stats_meta_usage_hourly
-      WHERE hour_ts >= ? AND hour_ts < ? AND calls > 0 GROUP BY 1, 2, 3`).all(from / 1000, end / 1000) as Array<{ id: string; project: string | null; doc: string; n: number }>;
-    for (const r of rows) {
+    for (const r of docCalls(db, from, end)) {
       add(r.id, (s) => {
         s.docCalls! += r.n;
         s.docs!.add(r.doc);
@@ -193,6 +192,31 @@ function sessionReader(db: Database): (id: string) => SessionOwner {
     }
     return s;
   };
+}
+
+/** 그날 문서를 부른 것. 갈라 실행된(forked) 스킬도 있다. */
+const docCalls = (db: Database, from: number, end: number): Array<{ id: string; project: string | null; doc: string; n: number }> => [
+  ...db.query(`SELECT session_id AS id, project_name AS project, kind || ':' || name AS doc, SUM(calls) AS n FROM stats_meta_usage_hourly
+    WHERE hour_ts >= ? AND hour_ts < ? AND calls > 0 GROUP BY 1, 2, 3`).all(from / 1000, end / 1000) as Array<{ id: string; project: string | null; doc: string; n: number }>,
+  ...listForkedCalls(db, { fromTs: from, toTs: end - 1 }).map((c) => ({ id: c.session_id, project: c.project_name, doc: `skill:${c.name}`, n: 1 })),
+];
+
+/** 갈라 실행된 스킬을 뒤늦게 적은 뒤, 이미 센 날 가운데 그것이 있는 날의 부른 수만 다시 센다. */
+export function recountDocCalls(db: Database): void {
+  const sessionOf = sessionReader(db);
+  const set = db.query('UPDATE day_totals SET doc_calls = ?3, docs_called = ?4 WHERE day = ?1 AND project_name = ?2 AND doc_calls IS NOT NULL');
+  for (const day of new Set(listForkedCalls(db).map((c) => localDay(c.called_at)))) {
+    const sums = new Map<string, { calls: number; docs: Set<string> }>();
+    for (const { id, project, doc, n } of docCalls(db, startOf(day), startOf(addDays(day, 1)))) {
+      for (const p of new Set(['', project ?? sessionOf(id).project ?? ''])) {
+        const sum = sums.get(p) ?? { calls: 0, docs: new Set<string>() };
+        sum.calls += n;
+        sum.docs.add(doc);
+        sums.set(p, sum);
+      }
+    }
+    for (const [project, { calls, docs }] of sums) set.run(day, project, calls, docs.size);
+  }
 }
 
 const missedBySession = (db: Database, from: number, end: number): Array<{ id: string; n: number }> =>
