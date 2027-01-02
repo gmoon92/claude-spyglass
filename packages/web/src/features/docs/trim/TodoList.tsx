@@ -3,11 +3,12 @@
  *
  * 넓은 창에서는 패널에, 좁은 창에서는 그림 아래에 선다. 그림이 없어도 같은 후보가 같은 차례로 있다.
  */
-import { useState, type ReactElement, type ReactNode } from 'react';
+import { useRef, useState, type ReactElement, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useNavigate } from 'react-router-dom';
 import type { Trim, TrimItem } from '@spyglass/types';
 import { Icon } from '../../../components/kit/Icon';
+import { useRowsSlide } from '../../../hooks/use-settling';
 import { DOCS_BASE, docsPath } from '../../../lib/docs-path';
 import { usePrivacyAlias } from '../../../lib/privacy-alias';
 import { sessionPath } from '../../../lib/scene-path';
@@ -34,12 +35,16 @@ export function TodoList({ trim, go }: { trim: Trim; go: Go }): ReactElement {
   const far = items.find((i) => i.key === open && !shown.includes(i));
   const rows = far ? [...shown, far] : shown;
   const rest = items.length - rows.length;
+  const list = useRef<HTMLDivElement>(null);
+  // key 에는 이름이 들어 있어 가리기를 켜도 남는다. 제외해도 둘을 더한 것은 같으므로 그 안의 차례로 부른다.
+  const keys = [...items, ...excluded].map((i) => i.key).sort();
+  useRowsSlide(list, excluded.map((i) => i.key).sort().join('\n'));
   return (
-    <div className="kit trim-list kit-num">
+    <div ref={list} className="kit trim-list kit-num">
       {items.length === 0 ? <p>{t(trim.waiting ? 'ui:docs-home.filling' : trim.unused_from !== null ? 'ui:trim.young' : 'ui:trim.none')}</p> : null}
-      {rows.map((item) => <Card key={item.key} item={item} since={trim.since} open={item.key === open} go={go} />)}
-      {rest > 0 ? <button type="button" className="kit-btn plain trim-more" onClick={() => useTrimStore.setState({ all: true })}>{t('ui:trim.rest', { n: rest, count: rest })}</button> : null}
-      <div className="trim-foot">
+      {rows.map((item) => <Card key={item.key} slides={keys.indexOf(item.key)} item={item} since={trim.since} open={item.key === open} go={go} />)}
+      {rest > 0 ? <button type="button" className="kit-btn plain trim-more" data-slides="rest" onClick={() => useTrimStore.setState({ all: true })}>{t('ui:trim.rest', { n: rest, count: rest })}</button> : null}
+      <div className="trim-foot" data-slides="foot">
         {out !== null && out.total > 0 ? <LeftOut n={out.total} /> : null}
         {excluded.length > 0 ? <Fold name={t('ui:trim.excluded', { n: excluded.length })} open={excluded.some((i) => i.key === failed)}>{excluded.map((item) => <Excluded key={item.key} item={item} />)}</Fold> : null}
         <Fold name={t('ui:trim.show-words')}><Twigs trim={trim} /></Fold>
@@ -56,13 +61,13 @@ function Fold({ name, open = false, children }: { name: string; open?: boolean; 
   return <details open={start}><summary>{name}</summary>{children}</details>;
 }
 
-function Card({ item, since, open, go }: { item: TrimItem; since: string; open: boolean; go: Go }): ReactElement {
+function Card({ slides, item, since, open, go }: { slides: number; item: TrimItem; since: string; open: boolean; go: Go }): ReactElement {
   const { t } = useTranslation();
   const hide = usePrivacyAlias();
   const gain = gainOf(t, item);
   const name = nameOf(hide, item);
   return (
-    <section className="trim-card" data-open={open || undefined}>
+    <section className="trim-card" data-slides={slides} data-open={open || undefined}>
       <button type="button" className="trim-row" aria-expanded={open} onClick={() => pickTrim(open ? '' : item.key)}>
         <b data-tip={name} data-tip-cut="">{name}</b>{gain && !open ? <b>{gain.value}</b> : null}
         <span>{t('ui:trim.kind-why', { kind: kindOf(t, item), why: whyOf(t, hide, item, since) })}</span>
