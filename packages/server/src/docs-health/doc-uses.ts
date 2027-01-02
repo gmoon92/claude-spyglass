@@ -13,7 +13,8 @@ import type { Database } from 'bun:sqlite';
 import { docKey, getMetaUsageDaily, getRetentionCutoffTs, listDocTurnUses, listRenamedDocs, namerOf, slashAliases, tellsUse, useWindowStart, type DocTurnUse, type MetaDocType } from '@spyglass/storage';
 import { computeTurnHits, type TurnHits } from '../hit-rate/service';
 import { slashNamesKnownFrom } from '../hook/slash-command-backfill';
-import type { DocsOverview } from './overview';
+import { docCopyRules } from './doc-copies';
+import { listDeletedNames, nameKey, type DocsOverview } from './overview';
 import { judgedUntil } from './turn-snapshot';
 
 /** 위에서부터 처음 맞는 한 곳에만 든다: 지금 없음, 사용됨, 사용했는지 모르는 때만 있음, 사용되지 않음. */
@@ -94,8 +95,10 @@ export function docUses(db: Database, list: Pick<DocsOverview, 'docs' | 'ghost'>
   };
   const listed = new Set([...list.docs, ...list.ghost].map((d) => docKey(d.kind, d.name)));
   const others = [...called].filter((key) => !listed.has(key)).map((key) => { const [kind, name] = key.split('\u0000') as [string, string]; return { kind, name }; });
+  // 원본을 정리하면 지운 이름으로 부른 것이 list.ghost 에서 빠진다. 1년 남는 기록에는 있다.
+  const deleted = listDeletedNames(db, docCopyRules(db).isWorkCopy);
   return {
-    docs: [...list.docs.map((d) => useOf(d, false)), ...others.map((d) => useOf(d, false)), ...list.ghost.map((g) => useOf(g, true))].filter((d) => KINDS.has(d.kind)),
+    docs: [...list.docs.map((d) => useOf(d, false)), ...others.map((d) => useOf(d, deleted.has(nameKey(d.kind, d.name)))), ...list.ghost.map((g) => useOf(g, true))].filter((d) => KINDS.has(d.kind)),
     rules_unread: live.rules_unread,
   };
 }

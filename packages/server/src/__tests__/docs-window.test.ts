@@ -128,3 +128,21 @@ it('프로젝트를 모르는 대화의 것은 이름이 빈 한 줄이고, 그�
   expect((await read<{ rows: Row[] }>(path)).rows).toEqual([expect.objectContaining({ project: '가나', called: 2, rule_miss: 7 }), expect.objectContaining({ project: '', called: 1, rule_miss: 2 })]);
   expect((await read<{ rows: Row[] }>(`${path}?from=${at(2)}`)).rows.map((r) => r.project)).toEqual(['가나']);
 });
+
+it.each([['프로젝트 문서를 등록되지 않은 프로젝트에서', 'projectSettings'], ['공용 문서를 사람 글이 없는 프로젝트에서', 'userSettings']])('%s 불러도 더하면 상세의 수와 같다', async (_name, source) => {
+  setSystemTime(at(0, 12));
+  const was = db.instance.query('SELECT source, source_root FROM meta_documents WHERE id = ?').get(docId) as { source: string; source_root: string };
+  const put = (from: string, root: string | null): void => void db.instance.query('UPDATE meta_documents SET source = ?, source_root = ? WHERE id = ?').run(from, root, docId);
+  createSession(db.instance, { id: 's-far', project_name: '다라', started_at: at(1, 9) });
+  req('s-far', 't-far', at(1, 9), { type: 'tool_call', event_type: 'tool', tool_name: 'Skill', tool_detail: 'commit' });
+  try {
+    if (source === 'userSettings') put(source, null);
+    const asks = await read<DocAsks>(`docs-health/docs/${docId}/asks`);
+    const { rows } = await read<{ rows: Row[] }>(`docs-health/docs/${docId}/projects`);
+    expect([asks.called.length, sum(rows, 'called')]).toEqual([4, 4]);
+    expect(rows).toContainEqual(expect.objectContaining({ project: '다라', called: 1 }));
+  } finally {
+    put(was.source, was.source_root);
+    db.instance.query("DELETE FROM requests WHERE session_id = 's-far'").run();
+  }
+});

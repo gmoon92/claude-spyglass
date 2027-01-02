@@ -80,6 +80,18 @@ export function getMetaDocTurnStats(db: Database, f: DocTurnStatsFilter): Map<st
   return out;
 }
 
+/** 기간 안에 이 문서를 부른 대화의 프로젝트. 이름을 모르는 대화는 뺀다. getMetaDocTurnStats 의 turns 에 드는 호출만 본다. */
+export function listCallingProjects(db: Database, doc: { kind: string; name: string }, f: Pick<DocTurnStatsFilter, 'fromTs' | 'toTs'>): string[] {
+  const rows = db.query(`
+    SELECT DISTINCT s.project_name AS project
+      FROM requests r JOIN sessions s ON s.id = r.session_id
+     WHERE r.tool_name = ? AND r.tool_detail = ? AND r.tool_name IN ('Agent', 'Skill') AND r.tool_detail IS NOT NULL
+       AND (r.event_type IS NULL OR r.event_type != 'pre_tool')
+       AND r.timestamp >= ? AND r.timestamp <= ? AND s.project_name <> ''
+  `).all(doc.kind === 'agent' ? 'Agent' : 'Skill', doc.name, f.fromTs, f.toTs) as Array<{ project: string }>;
+  return rows.map((r) => r.project);
+}
+
 export function getMetaDocLastCalls(db: Database): Map<string, DocLastCall> {
   const rows = db.query(`
     SELECT kind, name, MAX(hour_ts) AS last_hour, SUM(calls) AS calls

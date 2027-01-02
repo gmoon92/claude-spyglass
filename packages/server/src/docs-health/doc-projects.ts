@@ -1,10 +1,10 @@
 /**
  * docs-health/doc-projects.ts — 프로젝트 비교(HR5, 기획 hitrate-plan 4절) 계산
  *
- * 행 = 이 문서를 쓰는 프로젝트. 프로젝트 문서는 같은 (종류, 이름)이 등록된 프로젝트(작업 복사본 제외 — 개요의 projects 와 같다)와 놓친 프로젝트,
+ * 행 = 이 문서를 쓰는 프로젝트. 프로젝트 문서는 같은 (종류, 이름)이 등록된 프로젝트(작업 복사본 제외 — 개요의 projects 와 같다)와 기간 안에 부르거나 놓친 프로젝트,
  * 사용자 공용 벌이 있는 문서는 어디서나 걸리므로 기간 안에 이 문서를 부르거나 놓친 프로젝트.
  * 칸(웹 ProjectCompareRow):
- * 프로젝트 이름이 없는 대화의 것은 이름이 '' 인 한 줄이다. 부르거나 놓친 것이 없으면 줄이 없다. 이 줄까지 더하면 놓침의 수가 첫 화면과 같다.
+ * 프로젝트 이름이 없는 대화의 것은 이름이 '' 인 한 줄이다. 부르거나 놓친 것이 없으면 줄이 없다. 이 줄까지 더하면 부른 수와 놓침의 수가 상세와 같다.
  *  - called: 기간 안 그 프로젝트에서 이 문서를 부른 턴(개요 turns 와 같은 원천 — getMetaDocTurnStats).
  *  - rule_miss: 문서 건강이 센 규칙 놓침을 프로젝트로 나눈 것(missesByProject) — 더하면 첫 화면의 수다. recall_miss: 다시 부름은 저장 원천이 없어 0.
  *  - judged_miss: 판정 "맞음"(083 countJudgedMisses). human_turns: 사람 턴(078 prompt_origin).
@@ -23,6 +23,7 @@ import {
   docKey,
   getMetaDocTurnStats,
   getSessionById,
+  listCallingProjects,
   type MatchDocRow,
 } from '@spyglass/storage';
 import { collectRules, type MissedTurns } from '../hit-rate/service';
@@ -98,8 +99,10 @@ export function buildDocProjects(
   const global = copies.some((c) => c.source !== 'projectSettings' || c.source_root == null);
   const docProjects = global ? [] : [...new Set(copies.map((c) => canonicalProject(db, basename(c.source_root!))))];
   const want = range.project ? canonicalProject(db, range.project) : null;
+  // 등록되지 않았거나 사람 글이 없는 프로젝트에서 부른 것도 상세의 수에 든다.
+  const calling = listCallingProjects(db, doc, span).map((name) => canonicalProject(db, name));
   // 사용자 문서는 사람 턴이 있던 프로젝트 중 이 문서를 부르거나 놓친 곳만(아래에서 거른다).
-  let projects = [...new Set([...(global ? human.keys() : docProjects), ...Object.keys(misses)])];
+  let projects = [...new Set([...(global ? human.keys() : docProjects), ...calling, ...Object.keys(misses)])];
   projects = !want ? [...new Set([...projects, UNKNOWN])] : global || projects.includes(want) ? [want] : [];
 
   const collected = doc.kind === 'skill' ? collectRules(db) : null;

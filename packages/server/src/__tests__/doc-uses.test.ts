@@ -7,7 +7,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'bun:test';
 import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
-import { SpyglassDatabase, createEvent, createRequest, createSession, setMetadata, useWindowStart } from '@spyglass/storage';
+import { SpyglassDatabase, createEvent, createRequest, createSession, deleteOldData, setMetadata, useWindowStart } from '@spyglass/storage';
 import { docUses, type DocUse } from '../docs-health/doc-uses';
 import { buildDocsOverview, type DocsOverview } from '../docs-health/overview';
 import { SLASH_BACKFILL_DONE_KEY, backfillSlashCommands } from '../hook/slash-command-backfill';
@@ -192,6 +192,21 @@ describe('모르는 것은 사용되지 않음이 아니다', () => {
 
 describe('「문서」의 거르기가 읽는 값', () => {
   const health = (w: World) => computeDocsHealth(w.db, { from: useWindowStart(NOW), to: NOW }, NOW);
+
+  it('지운 문서는 원본을 정리한 뒤에도 지금 없는 것이다', () => {
+    const w = world('purged');
+    try {
+      w.doc('skill', 'dropped', { gone: true });
+      w.prompt('s', 'T1', at(12)); w.call('s', 'T1', at(12) + SEC, 'dropped'); w.call('s', 'T1', at(12) + SEC, 'Explore', 'Agent');
+      const states = (): string[][] => docUses(w.db, listOf(w), NOW).docs.map((d) => [d.name, d.state]).sort();
+      const before = states();
+      expect(before).toEqual([['Explore', 'used'], ['dropped', 'gone']]);
+      deleteOldData(w.db, at(7));
+      expect(states()).toEqual(before);
+    } finally {
+      w.close();
+    }
+  });
 
   it('네 곳을 더하면 모두와 같고, 이름만 바꾼 것은 새 이름을 안다. 기본 에이전트는 지운 것이 아니다', async () => {
     const w = world('sift');
