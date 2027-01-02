@@ -176,6 +176,7 @@ export { getHookFile, markHookRunsFilled, putHookRuns, talkPaths } from './queri
 export { isHookToolsAsked, markHookToolsAsked } from './queries/hook-tools/asked';
 export { countTalkTools } from './queries/hook-tools/talk-tools';
 export { getHookTools, TOKENS_PER_WORD } from './queries/hook-tools/read';
+export { noteTalkVersion } from './queries/talk-versions';
 export { listTrimExcluded, listTrimSeen, saveTrimSeen, setTrimExcluded, type TrimSeen } from './queries/trim-seen';
 export { docDeletedAt, firstCallsByProject, listDocFiles, recordedSince, serverGoneSince, serverUseDays, talksByInstruction, talksWithServer, tokensAtStart, wantedAgain, type Wanted } from './queries/trim-sizes';
 export { localDay } from './queries/find';
@@ -626,6 +627,9 @@ export {
   DEFAULT_MAX_TOKENS,
   EXTENDED_MAX_TOKENS,
 } from './domain/model-limits';
+export { talkBasis, type BasisCall, type TalkBasis } from './queries/usage/context-basis';
+export { fileState } from './runtime/file-state';
+export { projectRoot } from './runtime/project-root';
 
 // =============================================================================
 // Anomaly Thresholds (T02 선반출 — Migration 033 bloated-sys / agent-spike 임계 정책)

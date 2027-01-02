@@ -74,7 +74,7 @@ describe('GET /api/picture/talk', () => {
       ['t2', 1, 0, 20_000, 20_000, { Bash: 1 }, 0, 0, 1, 0],
       ['t3', 1, 1, 0, null, {}, 0, 0, 0, 100],
     ]);
-    expect(data.cells.map((c) => [c.model, c.window_max])).toEqual([['fake-model', 200_000], ['fake-model', 200_000], [null, null]]);
+    expect(data.cells.map((c) => [c.model, c.window_max, c.window_why])).toEqual([['fake-model', 200_000, 'unknown'], ['fake-model', 200_000, 'unknown'], [null, null, null]]);
     expect(data.compactions).toEqual([{ at: BASE + 41 * MIN + 10, trigger: 'manual', pre_tokens: 60_000, post_tokens: 20_000 }]);
     expect(data).toMatchObject({ talkId: 'a', live: false, one: null, typical: null, scale: { max: 300_000, ticks: [100_000, 200_000] }, marks: [] });
   });
@@ -95,7 +95,7 @@ describe('GET /api/picture/talk', () => {
 
   it('20% 넘게 찬 적이 없으면 가장 많이 쓴 차례를 준다', async () => {
     expect((await get('small')).data.one).toEqual({
-      turnId: 's2', turn_index: 2, started_at: BASE + 1000, origin: 'human', weight: 4500, context_tokens: 2500, window_max: 200_000, tools: ['Read', 'Read'], duration_ms: 1000,
+      turnId: 's2', turn_index: 2, started_at: BASE + 1000, origin: 'human', weight: 4500, context_tokens: 2500, window_max: 200_000, window_why: 'unknown', tools: ['Read', 'Read'], duration_ms: 1000,
     });
   });
 

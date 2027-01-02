@@ -65,6 +65,12 @@ export function resolveSessionContextWindow(sortedTurns: ReadonlyArray<ContextTu
   };
 }
 
+/** 그 턴의 한도. 한 세션에서도 자동 압축 기준과 모델의 한도를 오간다. 턴이 한도를 모르면 그 앞 턴의 것이다. */
+export function windowAt(sortedTurns: ReadonlyArray<ContextTurn>, idx: number): ContextWindowInfo {
+  const upTo = resolveSessionContextWindow(sortedTurns.slice(0, idx + 1));
+  return upTo.model === null ? resolveSessionContextWindow(sortedTurns) : upTo;
+}
+
 /** 유효 데이터 존재 여부(빈 상태 판정) — prompt 있고 컨텍스트 값 > 0 인 턴. */
 export function hasValidContextData(turns: ReadonlyArray<ContextTurn> | null | undefined): boolean {
   return (turns || []).some((t) => !!t.prompt && turnContextValue(t) > 0);

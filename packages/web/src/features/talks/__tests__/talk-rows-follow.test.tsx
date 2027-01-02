@@ -7,7 +7,7 @@ import { TALK_ROW, TalkRows } from '../TalkList';
 
 const talk = (id: string): Talk => ({
   sessionId: id, at: 0, name: id, lastAsk: null, tellingAsk: null, project: 'shop', projectAliasNo: 1, aliasNo: 1, folder: null,
-  state: 'answered', live: false, waiting: null, left: null, full: null, answer: null, rest: null,
+  state: 'answered', live: false, waiting: null, left: null, full: null, basis: null, answer: null, rest: null,
 });
 const ROWS = Array.from({ length: 15 }, (_, i) => talk(`n${i}`));
 const HEIGHT = 5 * TALK_ROW;

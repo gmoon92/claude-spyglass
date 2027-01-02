@@ -28,7 +28,7 @@
 
 import { randomUUID } from 'node:crypto';
 import type { Database } from 'bun:sqlite';
-import { createRequest, getProxyToolUseById, encodeRequestPayload, upsertRequestPayload, getRequestById, getRetentionCutoffTs } from '@spyglass/storage';
+import { createRequest, noteTalkVersion, getProxyToolUseById, encodeRequestPayload, upsertRequestPayload, getRequestById, getRetentionCutoffTs } from '@spyglass/storage';
 import type { Request as DbRequest } from '@spyglass/storage';
 import type { NormalizedHookPayload, SubagentChildToolCall } from './types';
 import type { AssistantTextEntry } from './transcript';
@@ -645,6 +645,7 @@ export function persistAssistantTextResponses(
         // 새로 INSERT 된 행만 payload 를 off-row 기록(INSERT OR IGNORE 로 skip 된 기존 행은 보존).
         upsertRequestPayload(db, id, enc.value, enc.algo);
         dropFallback.run(context.sessionId, entry.messageId, previewText, entry.timestampMs);
+        if (entry.version) noteTalkVersion(db, context.sessionId, entry.version, entry.timestampMs);
         return true;
       })();
       if (isNew) inserted++;

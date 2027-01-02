@@ -9,7 +9,8 @@ import { createHash } from 'node:crypto';
 import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { readFile, stat } from 'node:fs/promises';
 import { homedir } from 'node:os';
-import { basename, dirname, join, resolve, sep } from 'node:path';
+import { basename, join, sep } from 'node:path';
+import { projectRoot } from '@spyglass/storage';
 
 const MAX_BYTES = 1_000_000;
 /** 점 폴더 아래의 것은 작업 복사본이나 임시 파일이다. .claude 만 규칙의 자리다. */
@@ -18,27 +19,6 @@ const IN_DOT_FOLDER = /(^|\/)\.(?!claude\/)[^/]+\//;
 export interface DocFile { path: string; /** 내용의 지문. */ print: string; text: string; changed: number }
 
 const isFolder = (path: string): boolean => statSync(path, { throwIfNoEntry: false })?.isDirectory() ?? false;
-
-/** 이 폴더가 속한 저장소의 뿌리. git 이 아니면 그 폴더다. 홈과 그 위는 프로젝트가 아니다. */
-export function projectRoot(cwd: string, home: string): string | null {
-  const start = resolve(cwd);
-  for (let dir = start; dir !== home && dir !== dirname(dir); dir = dirname(dir)) {
-    const git = statSync(join(dir, '.git'), { throwIfNoEntry: false });
-    if (git) return git.isDirectory() ? dir : mainRepo(dir) ?? dir;
-  }
-  return start !== home && isFolder(start) ? start : null;
-}
-
-/** 작업 복사본의 .git 은 본래 저장소를 가리키는 파일이다. 하위 모듈이면 null. */
-function mainRepo(dir: string): string | null {
-  try {
-    const gitDir = resolve(dir, readFileSync(join(dir, '.git'), 'utf8').replace(/^gitdir:\s*/, '').trim());
-    const common = resolve(gitDir, readFileSync(join(gitDir, 'commondir'), 'utf8').trim());
-    return basename(common) === '.git' ? dirname(common) : null;
-  } catch {
-    return null;
-  }
-}
 
 function rulesIn(folder: string): string[] {
   try {

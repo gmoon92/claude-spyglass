@@ -6,6 +6,7 @@
  *
  * 의존성: now.ts(웹 번들에도 들어간다).
  */
+import type { ContextBasis } from './context';
 import type { NowLeft, NowWaiting, TalkState } from './now';
 
 export interface Talk {
@@ -34,6 +35,8 @@ export interface Talk {
   left: NowLeft | null;
   /** 지금 컨텍스트가 찬 몫(0~1). 모르면 null. */
   full: number | null;
+  /** full 을 나눈 값. */
+  basis: ContextBasis | null;
   /** 마지막 답의 첫 문장. 마지막 말 뒤에 한 일이 더 있으면 일하는 도중의 말이라 null. */
   answer: string | null;
   /** 첫 문장 뒤의 글, 300자까지. */

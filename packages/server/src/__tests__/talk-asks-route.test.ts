@@ -85,7 +85,7 @@ describe('steps', () => {
 });
 
 it('길이를 잰 적이 없으면 share 가 null 이다', async () => {
-  expect((await call<TalkLengthResponse>('length', { id: 'none' })).data).toEqual({ share: null, stage: null, bars: [] });
+  expect((await call<TalkLengthResponse>('length', { id: 'none' })).data).toEqual({ share: null, basis: null, stage: null, bars: [] });
   expect((await call<TalkLengthResponse>('length', { id: ID })).data).toMatchObject({ stage: null, bars: [1000] });
 });
 

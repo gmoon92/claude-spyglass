@@ -6,7 +6,7 @@
  * 호출자: queries/compaction.ts
  */
 import type { Database } from 'bun:sqlite';
-import { mainThreadRequest } from '../proxy';
+import { mainThreadRequest, type MainRequest } from '../proxy';
 import { resolveCalls } from './api-calls';
 import type { QueueRow } from './recount-queue';
 
@@ -29,11 +29,11 @@ export function talkCalls(db: Database, sessionId: string): TalkCall[] {
   })();
 }
 
-/** 본체 호출인지 묻는 함수. 본체면 그 요청의 beta 헤더(한도를 정한다)를, 아니면 null 을 준다. */
-export function mainCallReader(db: Database): (c: TalkCall) => { beta: string | null } | null {
+/** 본체 호출인지 묻는 함수. 본체면 나눌 값을 정하는 것(beta 헤더와 Claude Code 의 버전)을, 아니면 null 을 준다. */
+export function mainCallReader(db: Database): (c: Pick<TalkCall, 'agent_id' | 'call_key'>) => MainRequest | null {
   const request = mainThreadRequest(db);
   return (c) => {
     if (c.agent_id !== '') return null;
-    return c.call_key.startsWith('p|') ? request(c.call_key.slice(2)) : { beta: null };
+    return c.call_key.startsWith('p|') ? request(c.call_key.slice(2)) : { beta: null, version: null };
   };
 }

@@ -6,9 +6,9 @@
  */
 import { readFileSync, realpathSync, statSync } from 'node:fs';
 import { basename, dirname, relative } from 'node:path';
-import type { CodeFile } from '@spyglass/storage';
+import { fileState, type CodeFile } from '@spyglass/storage';
 import { codeLine, type CodeCommitResponse, type CodeFileResponse } from '@spyglass/types';
-import { askGit, fileState, repoOf } from './talk-files';
+import { askGit, repoOf } from './talk-files';
 
 /** 이보다 큰 파일은 사람이 쓴 코드가 아니다. */
 const BYTES_MAX = 400_000;

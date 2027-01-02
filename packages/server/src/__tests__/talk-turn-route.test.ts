@@ -56,7 +56,7 @@ it('내 말과 답은 전문이고, 한 일은 막힌 것까지 차례대로다.
 
 it('쓴 양과 찬 정도가 한살이의 칸과 같다', async () => {
   const { data } = await call<TalkShape>('picture/talk?id=s');
-  for (const c of data.cells) expect(await turn(c.turnId)).toMatchObject({ at: c.at, weight: c.weight, model: c.model, peak: c.peak, window_max: c.window_max });
+  for (const c of data.cells) expect(await turn(c.turnId)).toMatchObject({ at: c.at, weight: c.weight, model: c.model, peak: c.peak, window_max: c.window_max, window_why: c.window_why });
 });
 
 it('막힌 것에는 풀이의 열쇠와 「또」의 번호가 붙는다. 없는 파일은 늘 나는 것이라 번호가 없고, 모르는 한두 글자에는 아무것도 없다', async () => {

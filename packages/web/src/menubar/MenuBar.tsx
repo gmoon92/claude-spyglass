@@ -10,6 +10,7 @@ import { useEffect, useRef, useState, type ReactElement, type ReactNode } from '
 import { useTranslation } from 'react-i18next';
 import type { NowWaiting } from '@spyglass/types';
 import { Picture, type PictureProps } from '../components/picture/Picture';
+import { contextText } from '../components/picture/context-words';
 import { clockName, dayName, usedName, weekdayName, weekdayShort } from '../components/picture/words';
 import { blankOf, hasAny } from '../features/now/use-now-feed';
 import { useBeforePaint } from '../hooks/use-before-paint';
@@ -101,7 +102,7 @@ export function MenuBar(): ReactElement {
   for (const f of nearlyFull) seen.add(f.sessionId);
   const talks = [
     ...stuck.map((w) => ({ id: w.sessionId, path: w.turnId ? sessionTurnPath(w.sessionId, w.turnId) : sessionPath(w.sessionId), icon: 'stuck' as const, name: nameOf(w), project: alias.project(w.projectAliasNo, w.project), doing: t('ui:menubar.stuck', { where: toolWords(t, w.tool ?? ''), n: w.count }) })),
-    ...nearlyFull.map((f) => ({ id: f.sessionId, path: sessionPath(f.sessionId), icon: 'full' as const, name: f.name === null && f.project !== null ? alias.project(f.projectAliasNo, f.project) : nameOf(f), project: f.project && alias.project(f.projectAliasNo, f.project), doing: t('ui:mac.full', { pct: f.used }) })),
+    ...nearlyFull.map((f) => ({ id: f.sessionId, path: sessionPath(f.sessionId), icon: 'full' as const, name: f.name === null && f.project !== null ? alias.project(f.projectAliasNo, f.project) : nameOf(f), project: f.project && alias.project(f.projectAliasNo, f.project), doing: contextText(t, f.used, f.basis) })),
     ...(now?.running ?? []).filter((r) => !seen.has(r.sessionId))
       .map((r) => ({ id: r.sessionId, path: sessionPath(r.sessionId), icon: 'running' as const, name: nameOf(r), project: alias.project(r.projectAliasNo, r.project), doing: r.doing && alias.content(r.doing) })),
   ];

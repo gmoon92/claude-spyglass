@@ -10,8 +10,9 @@
  *
  * longResting 은 「다듬기」의 오래 대기하는 대화다. 웹은 이 꾸러미에서 값을 가져오지 못해 computer-rows.ts 에 같은 것을 둔다. 같은지는 시험이 본다.
  *
- * 의존성: 없음(웹 번들에도 들어간다).
+ * 의존성: 타입뿐(웹 번들에도 들어간다).
  */
+import type { ContextBasis } from './context';
 
 /** working: 일하는 중, waiting: 내 답이나 허락을 기다림, idle: 쉬는 중 */
 export type ComputerTalkState = 'working' | 'waiting' | 'idle';
@@ -40,6 +41,8 @@ export interface ComputerTalk {
   doing: string | null;
   /** 담을 수 있는 길이 가운데 지금 쓴 몫(0~1). 잰 적이 없으면 null. */
   full: number | null;
+  /** full 을 나눈 값. */
+  basis: ContextBasis | null;
   /** 이 대화가 켠 것까지 더한 값. */
   cpu: number | null;
   memory: number | null;

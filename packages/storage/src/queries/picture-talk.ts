@@ -8,8 +8,8 @@
  * 호출자: server routes/picture.ts
  */
 import type { Database } from 'bun:sqlite';
-import type { TalkCell, TalkMini, TalkOneTurn, TalkShape } from '@spyglass/types';
-import { getModelMaxTokens } from '../domain/model-limits';
+import type { ContextBasis, TalkCell, TalkMini, TalkOneTurn, TalkShape } from '@spyglass/types';
+import { LEAST_WINDOW } from '../domain/context-basis';
 import { usageWeight } from '../domain/usage-weight';
 import { getSessionCompactions } from './compaction';
 import { FIND_TEXTS_COVERED_KEY } from './find-texts';
@@ -21,6 +21,7 @@ import { getToolFailures } from './request/tool-failure';
 import { readTalkTools } from './request/tool-hours';
 import { turnStarts } from './request/turn';
 import { lastAtOrBefore } from './usage/asks';
+import { talkBasis } from './usage/context-basis';
 import { contextOf, mainCallReader, talkCalls, type TalkCall } from './usage/talk-calls';
 
 const CELLS_MAX = 160;
@@ -52,7 +53,7 @@ export function getTalkShape(db: Database, talkId: string, now: number): TalkSha
   if (!db.query('SELECT 1 FROM sessions WHERE id = ?').get(talkId)) return null;
   const compactions = getSessionCompactions(db, talkId).filter((c) => c.completed_at !== null);
   const turns = turnsOf(db, talkId, compactions.map((c) => c.at));
-  const fullest = fullestReader(db);
+  const fullest = fullestReader(db, talkId);
   const cells = split(turns, CELLS_MAX).map((own): TalkCell => {
     const calls = own.flatMap((t) => t.calls);
     const { weight, model } = spentBy(calls);
@@ -168,27 +169,43 @@ export function spentBy(calls: TalkCall[]): { weight: number; model: string | nu
   return { weight: round(weight, 2), model: [...models].sort((a, b) => b[1] - a[1])[0]?.[0] || null };
 }
 
-type Filled = Pick<TalkCell, 'peak' | 'window_max'>;
+type Filled = Pick<TalkCell, 'peak' | 'window_max' | 'window_why'>;
 
-/** 이 호출들 가운데 대화가 가장 찼을 때. */
-export function fullestReader(db: Database): (calls: TalkCall[]) => Filled {
+/** 이 호출들 가운데 대화가 가장 찼을 때. 나누는 값이 모델과 압축 사이마다 달라 토큰이 아니라 몫으로 견준다. */
+export function fullestReader(db: Database, talkId: string): (calls: TalkCall[]) => Filled {
   const main = mainCallReader(db);
+  const basis = talkBasis(db, talkId);
   return (calls) => {
+    let best: Filled = { peak: null, window_max: null, window_why: null };
+    let share = 0;
+    const seen = new Set<string>();
     for (const c of calls.filter((c) => contextOf(c) > 0).sort((a, b) => contextOf(b) - contextOf(a))) {
-      const request = main(c);
-      if (request) return { peak: contextOf(c), window_max: getModelMaxTokens(db, c.model, request.beta) };
+      // 가장 작은 기준으로 나눠도 못 넘으면 그 뒤는 디스크를 읽지 않는다.
+      if (contextOf(c) / LEAST_WINDOW <= share) break;
+      const same = `${c.model}|${basis.partOf(c.ts)}`;
+      const request = seen.has(same) ? null : main(c);
+      if (!request) continue;
+      seen.add(same);
+      const { max, why } = basis.of({ at: c.ts, model: c.model, ...request, tokens: contextOf(c) });
+      if (contextOf(c) / max <= share) continue;
+      share = contextOf(c) / max;
+      best = { peak: contextOf(c), window_max: max, window_why: why };
     }
-    return { peak: null, window_max: null };
+    return best;
   };
 }
 
+export interface TalkFull { full: number; basis: ContextBasis }
+
 /** 대화가 지금 찬 몫. 마지막 본체 호출까지만 읽는다. 기록에 없으면 null. */
-export function talkFullReader(db: Database): (talkId: string) => number | null {
+export function talkFullReader(db: Database): (talkId: string) => TalkFull | null {
   const main = mainCallReader(db);
   return (talkId) => {
     for (const c of talkCalls(db, talkId).reverse()) {
       const request = contextOf(c) > 0 ? main(c) : null;
-      if (request) return contextOf(c) / getModelMaxTokens(db, c.model, request.beta);
+      if (!request) continue;
+      const basis = talkBasis(db, talkId).of({ at: c.ts, model: c.model, ...request, tokens: contextOf(c) });
+      return { full: contextOf(c) / basis.max, basis };
     }
     return null;
   };
@@ -199,11 +216,11 @@ function biggestTurn(db: Database, talkId: string, turns: Turn[], fullest: (call
   const i = weights.indexOf(Math.max(...weights));
   const turn = turns[i];
   if (!turn) return null;
-  const { peak, window_max } = fullest(turn.calls);
+  const { peak, window_max, window_why } = fullest(turn.calls);
   const { end } = db.query(`SELECT MAX(timestamp + COALESCE(duration_ms, 0)) AS end FROM requests
     WHERE session_id = ? AND turn_id = ? AND type IN ('tool_call', 'response')`).get(talkId, turn.id) as { end: number | null };
   return {
     turnId: turn.id, turn_index: i + 1, started_at: turn.timestamp, origin: turn.human ? 'human' : 'auto', weight: weights[i]!,
-    context_tokens: peak, window_max, tools: turn.tools.map((r) => r.tool), duration_ms: end === null ? null : end - turn.timestamp,
+    context_tokens: peak, window_max, window_why, tools: turn.tools.map((r) => r.tool), duration_ms: end === null ? null : end - turn.timestamp,
   };
 }

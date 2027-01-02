@@ -11,6 +11,7 @@ import { projectAliasNumbers } from './alias-numbers';
 import { projectsOf } from './project-alias';
 import { listSessionStates } from './session-state';
 import { LIVE_STALE_THRESHOLD_MS } from './session';
+import { claudeHomeOf } from './usage/context-basis';
 
 /** 이보다 오래 조용한 대화는 상태를 셈하지 않는다 — 물음을 찾느라 읽는 기록이 는다. */
 const LOOK_BACK_MS = 7 * 24 * 3_600_000;
@@ -57,11 +58,11 @@ export function getRunningTalks(db: Database, { now, ids }: { now: number; ids?:
   });
 }
 
-/** 기록이 온 Claude Code 의 설정 폴더들. 대화 글의 자리(<설정 폴더>/projects/<폴더>/<대화>.jsonl)에서 안다. */
+/** 기록이 온 Claude Code 의 설정 폴더들. */
 export function getClaudeHomes(db: Database): string[] {
   const rows = db.query(`
     SELECT (SELECT transcript_path FROM claude_events WHERE session_id = s.id AND transcript_path IS NOT NULL LIMIT 1) AS path
       FROM (SELECT id FROM sessions ORDER BY started_at DESC LIMIT ${RECENT_TALKS}) s
   `).all() as Array<{ path: string | null }>;
-  return [...new Set(rows.flatMap(({ path }) => /^(\/.+)\/projects\/[^/]+\/[^/]+\.jsonl$/.exec(path ?? '')?.[1] ?? []))];
+  return [...new Set(rows.flatMap(({ path }) => claudeHomeOf(path) ?? []))];
 }

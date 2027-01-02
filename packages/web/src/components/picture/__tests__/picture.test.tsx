@@ -32,7 +32,7 @@ const week: DayDays = {
   days: [0, 90, 40].map((weight, i) => ({ day_start: NOON - 12 * HOUR - (2 - i) * 24 * HOUR, weight, rest: weight / 2, sessions: 1, ...(weight && { a: weight / 2 }) })),
 };
 const cell = (i: number, more: Partial<TalkCell> = {}): TalkCell => ({
-  at: NOON - (9 - i) * HOUR, turnId: `t-${i}`, turns: 1, human: 1, weight: 10 + i, model: null, peak: null, window_max: null, tools: {}, edits: 0, failed: 0, compacted: 0, rest_before_min: 0, ...more,
+  at: NOON - (9 - i) * HOUR, turnId: `t-${i}`, turns: 1, human: 1, weight: 10 + i, model: null, peak: null, window_max: null, window_why: null, tools: {}, edits: 0, failed: 0, compacted: 0, rest_before_min: 0, ...more,
 });
 const talk: TalkShape = { talkId: 'a', live: false, cells: [cell(0), cell(1), cell(2)], tail: [], one: null, scale: { max: 12, ticks: [5, 10] }, typical: null, marks: [], compactions: [] } as TalkShape;
 const mini = { id: 'a', mini: { scale: null, cells: [{ at: NOON - HOUR, calls: 2, weight: 10 }, { at: NOON, calls: 1, weight: 11 }], tools: { Read: 2, Edit: 1 }, edits: 1, failed: 0 }, most: 42 };

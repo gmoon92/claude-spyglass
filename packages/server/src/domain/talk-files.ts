@@ -5,42 +5,12 @@
  * 호출 흐름: routes/talk-files.ts → 여기 → storage queries/talk-files.ts
  */
 import type { Database } from 'bun:sqlite';
-import { lstatSync, readFileSync, readlinkSync } from 'node:fs';
-import { homedir } from 'node:os';
+import { lstatSync, readFileSync } from 'node:fs';
 import { basename, dirname, join, resolve } from 'node:path';
-import { getTalkFiles } from '@spyglass/storage';
-import type { TalkFile, TalkFilesResponse } from '@spyglass/types';
+import { fileState, getTalkFiles } from '@spyglass/storage';
+import type { TalkFilesResponse } from '@spyglass/types';
 
-const LINKS_MAX = 40;
 const GIT_TIMEOUT_MS = 5_000;
-
-/** 연결한 디스크는 느리거나 허락을 묻는다. 맥의 폴더 이름은 대소문자를 가리지 않는다. */
-function isGuarded(path: string, home: string): boolean {
-  const at = `${path.toLowerCase()}/`;
-  return [join(home, 'Desktop'), join(home, 'Documents'), join(home, 'Downloads'), join(home, 'Library/Mobile Documents'), join(home, 'Library/CloudStorage'), '/Volumes']
-    .some((root) => at.startsWith(`${root.toLowerCase()}/`));
-}
-
-/** 링크가 가리키는 곳도 허락을 묻는 폴더일 수 있어 한 칸씩 따라간다. */
-export function fileState(path: string, home = homedir()): TalkFile['state'] {
-  let at = '/';
-  let links = 0;
-  const rest = resolve(path).split('/').filter(Boolean);
-  while (rest.length > 0) {
-    if (isGuarded(join(at, ...rest), home)) return 'unseen';
-    const next = join(at, rest.shift()!);
-    try {
-      if (!lstatSync(next).isSymbolicLink()) { at = next; continue; }
-      if (++links > LINKS_MAX) return 'unseen';
-      rest.unshift(...resolve(at, readlinkSync(next)).split('/').filter(Boolean));
-      at = '/';
-    } catch (err) {
-      const { code } = err as NodeJS.ErrnoException;
-      return code === 'ENOENT' || code === 'ENOTDIR' ? 'gone' : 'unseen';
-    }
-  }
-  return 'here';
-}
 
 export function filesOf(db: Database, sessionId: string): TalkFilesResponse {
   const { rows, temp } = getTalkFiles(db, sessionId);

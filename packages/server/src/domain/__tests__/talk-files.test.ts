@@ -3,7 +3,8 @@ import { afterAll, beforeAll, describe, expect, it } from 'bun:test';
 import { mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { fileState, isCommitted } from '../talk-files';
+import { fileState } from '@spyglass/storage';
+import { isCommitted } from '../talk-files';
 
 let home: string;
 const at = (...names: string[]): string => join(home, ...names);

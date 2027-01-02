@@ -25,6 +25,7 @@ import { setMetadata } from '../queries/metadata';
 import { API_CALLS_COVERED_KEY } from '../queries/usage/api-calls';
 import { getActiveProxySessions } from '../queries/proxy-active-sessions';
 import { listLiveSessions } from '../domain/session-status';
+import { talkBasis } from '../queries/usage/context-basis';
 
 let db: Database;
 beforeEach(() => {
@@ -110,6 +111,18 @@ describe('되풀이 집계의 실행 계획', () => {
   });
 });
 
+describe('컨텍스트를 나눌 값', () => {
+  const ask = (model: string) => (d: Database): void => void talkBasis(d, 's1').of({ at: 1, model, beta: null, version: '2.1.358', tokens: 1 });
+
+  it('기준을 넘긴 적이 있는지는 좁은 표에서 그 대화의 행만 읽는다', () => {
+    expect(planOf(ask('claude-opus-5-5'), 'FROM api_calls')).toBe('SEARCH api_calls USING PRIMARY KEY (session_id=?)');
+  });
+
+  it('모델의 한도가 기준이면 묻지 않는다', () => {
+    expect(() => planOf(ask('claude-haiku-4-5'), 'FROM api_calls')).toThrow();
+  });
+});
+
 describe('getSessionContextUsage — 고른 행', () => {
   it('세션의 마지막 prompt 와 그 턴의 첫 프록시 헤더를 준다. 턴이 없으면 null', () => {
     const req = db.prepare(`INSERT INTO requests (id, session_id, timestamp, type, turn_id, model, tokens_input, tokens_confidence)
@@ -118,15 +131,15 @@ describe('getSessionContextUsage — 고른 행', () => {
     req.run('a', 's1', 10, 't1', 100);
     req.run('b', 's1', 20, 't2', 200);
     req.run('c', 's2', 10, null, 300);
-    const proxy = db.prepare(`INSERT INTO proxy_requests (id, timestamp, method, path, session_id, turn_id, anthropic_beta)
-                              VALUES (?, ?, 'POST', '/v1/messages', 's1', ?, ?)`);
+    const proxy = db.prepare(`INSERT INTO proxy_requests (id, timestamp, method, path, session_id, turn_id, anthropic_beta, client_user_agent)
+                              VALUES (?, ?, 'POST', '/v1/messages', 's1', ?, ?, 'claude-cli/2.1.358 (external, cli)')`);
     proxy.run('p1', 11, 't1', 'old-turn');
     proxy.run('p3', 23, 't2', 'later');
     proxy.run('p2', 21, 't2', 'first');
     const rows = getSessionContextUsage(db).sort((x, y) => x.session_id.localeCompare(y.session_id));
     expect(rows).toEqual([
-      { session_id: 's1', model: 'm', anthropic_beta: 'first', final_tokens: 200 },
-      { session_id: 's2', model: 'm', anthropic_beta: null, final_tokens: 300 },
+      { session_id: 's1', model: 'm', anthropic_beta: 'first', version: 'claude-cli/2.1.358 (external, cli)', at: 20, final_tokens: 200 },
+      { session_id: 's2', model: 'm', anthropic_beta: null, version: null, at: 10, final_tokens: 300 },
     ]);
   });
 });

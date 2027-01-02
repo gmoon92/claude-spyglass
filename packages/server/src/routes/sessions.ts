@@ -59,8 +59,8 @@ import {
   type Request,
   type TurnItem,
   type TurnRef,
-  getModelMaxTokens,
   readFailureCounts,
+  talkBasis,
   talkToolKey,
   type ToolTurnRef,
 } from '@spyglass/storage';
@@ -115,26 +115,14 @@ function withUsageWeight<T extends { id: string }>(db: Database, sessions: T[]) 
   return sessions.map((s) => ({ ...s, usage_weight: weights.get(s.id) ?? 0 }));
 }
 
-/**
- * context-window-unify: turns 응답 prompt에 서버 SSoT 한도(model_limits + 1M opt-in 규칙)를
- * `window_max` 필드로 enrichment한다.
- *
- * 책임:
- *  - 클라이언트가 자체 추론 로직(거울 구현)을 갖지 않도록 단일 진입점 제공.
- *  - getModelMaxTokens()의 우선순위(`[1m]` suffix → `context-1m-2025-08-07` beta → DB 시드 → 200K 폴백)를
- *    그대로 turns 응답에 노출 — anomaly 계산이 쓰는 분모와 정확히 동일.
- *
- * 호출 시점: normalizeTurns(...) 직후, jsonResponse 직전.
- * SSoT: packages/server/src/model-limits.ts.
- */
-function enrichTurnsWithWindowMax(
-  db: Parameters<RouteHandler>[1],
-  turns: NormalizedTurn[],
-): NormalizedTurn[] {
+/** 턴마다 찬 만큼을 나눌 값과 그 까닭을 붙인다. 이상 징후와 그림이 쓰는 것과 같은 함수다. normalizeTurns 뒤, 응답 직전에 부른다. */
+function enrichTurnsWithWindowMax(db: Parameters<RouteHandler>[1], sessionId: string, turns: NormalizedTurn[]): NormalizedTurn[] {
+  const basis = talkBasis(db, sessionId);
   return turns.map((t) => {
     if (!t.prompt) return t;
-    const windowMax = getModelMaxTokens(db, t.prompt.model, t.prompt.anthropic_beta);
-    return { ...t, prompt: { ...t.prompt, window_max: windowMax } };
+    const { model, anthropic_beta: beta, claude_version: version, context_tokens: tokens, context_at } = t.prompt;
+    const { max, why } = basis.of({ at: context_at ?? t.prompt.timestamp, model, beta, version, tokens });
+    return { ...t, prompt: { ...t.prompt, window_max: max, window_why: why } };
   });
 }
 
@@ -212,7 +200,7 @@ export const sessionsRouter: RouteHandler = (_req, db, url, path, method) => {
       const implicit = buildImplicitTurnFromOrphans(db, sessionId, rawOrphans);
       const all = reduce(normalizeTurns([implicit], sessionId));
       // 프롬프트 없는 암묵 턴 — 출처를 모른다(unknown).
-      const turns = enrichTurnsWithWindowMax(db, sliceTurns(all, window)).map((t) => ({ ...t, origin: 'unknown' as const }));
+      const turns = enrichTurnsWithWindowMax(db, sessionId, sliceTurns(all, window)).map((t) => ({ ...t, origin: 'unknown' as const }));
       return turnsResponse(db, url, turns, { total: all.length, prologue_count: 0, auto_count: 0, implicit_turn: true, ...windowMeta(asked, window, all, turns.length) });
     }
 
@@ -225,7 +213,7 @@ export const sessionsRouter: RouteHandler = (_req, db, url, path, method) => {
     // 5.2 S21: 턴마다 입력 출처, 자동 턴 수는 자르기 전 전체 기준(흐름 탭 「n 턴 · 자동 m」).
     const origins = turnOriginMap(mergedTurns);
     const autoCount = all.filter((t) => origins.get(t.turn_id) === 'auto').length;
-    const turns = enrichTurnsWithWindowMax(db, sliceTurns(all, window))
+    const turns = enrichTurnsWithWindowMax(db, sessionId, sliceTurns(all, window))
       .map((t) => ({ ...t, origin: origins.get(t.turn_id) ?? 'unknown' }));
     return turnsResponse(db, url, turns, { total: all.length, prologue_count: 0, auto_count: autoCount, ...windowMeta(asked, window, all, turns.length) });
   }
@@ -324,7 +312,7 @@ function recentTurnsResponse(
     turns = keepNewReminderBlocks<{ turn_index: number; system_reminder?: string | null }>([...turns, ...seen]).slice(0, turns.length) as NormalizedTurn[];
   }
   const origins = new Map([...getTurnPromptOrigins(db, sessionId)].map(([id, prompt]) => [id, turnOrigin(prompt)]));
-  const data = enrichTurnsWithWindowMax(db, turns).map((t) => ({ ...t, origin: origins.get(t.turn_id) ?? 'unknown' }));
+  const data = enrichTurnsWithWindowMax(db, sessionId, turns).map((t) => ({ ...t, origin: origins.get(t.turn_id) ?? 'unknown' }));
   const auto_count = list.filter((t) => origins.get(t.turn_id) === 'auto').length;
   return turnsResponse(db, url, data, { total: list.length, prologue_count: 0, auto_count, ...opts.meta });
 }
@@ -515,6 +503,8 @@ function buildImplicitTurnFromOrphans(
       cache_read_tokens: cacheRead,
       cache_creation_tokens: cacheCreate,
       context_tokens: contextTokens,
+      context_at: proxyCtx?.timestamp ?? null,
+      claude_version: proxyCtx?.client_user_agent ?? null,
       tokens_confidence: 'low',
       anthropic_beta: proxyCtx?.anthropic_beta ?? null,
     },

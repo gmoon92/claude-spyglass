@@ -9,6 +9,8 @@
 import type { LongTalk, ToolCall, ToolCallsResponse, TopAsk, TopAsksResponse } from '@spyglass/types';
 import { USAGE_PATH } from '../../app/app-mode-route';
 import { historyPath } from '../../app/window/pages';
+import { autoLine, contextText } from '../../components/picture/context-words';
+import { usedName } from '../../components/picture/words';
 import { modelClassOf } from '../../components/render/model-classify';
 import { fmt, fmtToken } from '../../lib/formatters';
 import type { PrivacyAlias } from '../../lib/privacy-alias';
@@ -181,8 +183,8 @@ function costlierText(top: TopAsk, { t, privacy }: Pick<UsageCtx, 't' | 'privacy
 function fullRow([talk, next]: readonly LongTalk[], { t, privacy }: UsageCtx): Body | null {
   if (!talk) return null;
   const name = privacy.input(talk.name);
-  const used = t(`${K}.full.used`, { pct: pct(talk.share) });
-  const then = next && t(`${K}.full.next`, { name: cut(privacy.input(next.name)), pct: pct(next.share) });
+  const used = t(autoLine(t, talk.basis) === null ? `${K}.full.used-model` : `${K}.full.used`, { n: usedName(talk.basis.max), pct: pct(talk.share) });
+  const then = next && t(`${K}.full.next`, { name: cut(privacy.input(next.name)), full: contextText(t, pct(next.share), next.basis) });
   const links = [{ label: t(`${K}.full.link`), path: fullPath(talk.sessionId) }];
   const button = { label: t(`${K}.read-history`), path: historyPath(talk.sessionId, null) };
   return talk.stage === null

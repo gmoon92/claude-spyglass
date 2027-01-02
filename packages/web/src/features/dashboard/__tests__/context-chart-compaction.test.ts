@@ -13,6 +13,7 @@ import {
   computePoints,
   placeCompactionMarkers,
   buildCtxPointHoverDetail,
+  windowAt,
   type ContextTurn,
   type ContextCompaction,
 } from '../context-chart-data';
@@ -48,6 +49,13 @@ describe('placeCompactionMarkers', () => {
     const model = computeContextChartModel([turn(1, 1_000, 900_000)])!;
     expect(placeCompactionMarkers(model.sortedTurns, [])).toEqual([]);
   });
+});
+
+it('점마다 그 턴의 한도로 나눈다 — 압축 뒤의 기준이 작아도 앞의 점이 100%를 넘지 않는다', () => {
+  const small = turn(2, 2_000, 100_000);
+  const turns = [turn(1, 1_000, 500_000), { ...small, prompt: { ...small.prompt, window_max: 400_000 } }];
+  const at = (i: number, value: number) => buildCtxPointHoverDetail({ cx: 0, cy: 0, turnIndex: i, value, delta: null }, windowAt(turns, i), 0, 0);
+  expect([at(0, 500_000), at(1, 100_000)].map((d) => [d.windowLabel, d.usagePercent])).toEqual([['1M', '50.0'], ['400K', '25.0']]);
 });
 
 describe('computeContextChartModel — 측정 안 된 턴', () => {

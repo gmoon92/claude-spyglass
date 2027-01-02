@@ -4,7 +4,7 @@
  * 떠 있는 동안만 산다. 새 기록을 알리는 줄(SSE)은 잇지 않고 15초마다 모두 다시 읽는다.
  */
 import { useEffect, useMemo } from 'react';
-import type { DayPicture, NowResponse } from '@spyglass/types';
+import type { ContextBasis, DayPicture, NowResponse } from '@spyglass/types';
 import { useSessionsContext } from '../features/browse/use-sessions-context';
 import { FIVE_HOURS_MS, gonePercent } from '../lib/limit-time';
 import { findStatusItem, parseStatus, type StatusPayload } from '../lib/status-api';
@@ -28,6 +28,7 @@ export interface FullTalk {
   projectAliasNo: number | null;
   /** 찬 만큼(%). */
   used: number;
+  basis: ContextBasis | null;
 }
 
 export interface MenuBarData {
@@ -75,7 +76,7 @@ function useFullTalks(active: ActiveTalk[] | null, now: NowResponse | null, day:
       const context = contexts[talk.id];
       // 거의 찼는지는 서버가 정한다. 알림(M05)과 같은 기준이다.
       return context?.stage !== 'critical' ? [] : [{
-        sessionId: talk.id, name: names.get(talk.id) ?? null, project: talk.project_name, projectAliasNo: talk.project_alias_no, used: Math.round(context.latest_pct * 100),
+        sessionId: talk.id, name: names.get(talk.id) ?? null, project: talk.project_name, projectAliasNo: talk.project_alias_no, used: Math.round(context.latest_pct * 100), basis: context.basis ?? null,
       }];
     }).sort((a, b) => b.used - a.used);
   }, [active, contexts, now, day]);

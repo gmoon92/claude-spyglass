@@ -4,19 +4,21 @@
  *
  * 의존성: @spyglass/storage getRunningTalks, @spyglass/metrics detectCurrentContext(찬 정도)
  */
-import { detectCurrentContext } from '@spyglass/metrics';
+import { currentBasis, detectCurrentContext } from '@spyglass/metrics';
+import type { ContextBasis } from '@spyglass/types';
 import { getRunningTalks, type RunningTalkRow } from '@spyglass/storage';
 import { jsonResponse, type RouteHandler } from './_shared';
 import { firstHumanPrompt } from './sessions';
 
-export type NamedTalkRow = RunningTalkRow & { name: string | null; full: number | null };
+export type NamedTalkRow = RunningTalkRow & { name: string | null; full: number | null; basis: ContextBasis | null };
 
 export const thisComputerTalksRouter: RouteHandler = (_req, db, url, path, method) => {
   if (path !== '/api/this-computer/talks' || method !== 'GET') return null;
   const ids = url.searchParams.get('ids')?.split(',').filter(Boolean);
   const data: NamedTalkRow[] = getRunningTalks(db, { now: Date.now(), ids }).map((t) => {
     const context = detectCurrentContext(db, t.sessionId);
-    return { ...t, name: firstHumanPrompt(db, t.sessionId)?.text ?? null, full: context.latest_context_tokens > 0 ? context.latest_pct : null };
+    const known = context.latest_context_tokens > 0;
+    return { ...t, name: firstHumanPrompt(db, t.sessionId)?.text ?? null, full: known ? context.latest_pct : null, basis: known ? currentBasis(context) : null };
   });
   return jsonResponse({ success: true, data });
 };

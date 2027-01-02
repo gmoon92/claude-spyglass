@@ -7,7 +7,8 @@
  * 의존성: @spyglass/storage, @spyglass/metrics. 호출 흐름: alerts/watch.ts → read-runner alertFacts → readAlertFacts
  */
 import type { Database } from 'bun:sqlite';
-import { detectCurrentContext } from '@spyglass/metrics';
+import { currentBasis, detectCurrentContext } from '@spyglass/metrics';
+import type { ContextBasis } from '@spyglass/types';
 import {
   getFrictionSummary, getLimitStates, getRequestAfterSilence, getTypicalDay, isWorkerSession, listAsks, listLiveSessions, LIVE_STALE_THRESHOLD_MS, STUCK_STREAK,
   type LimitState, type TypicalDay,
@@ -18,8 +19,8 @@ const FAILURE_WINDOW_MS = 30 * 60_000;
 const FAILURE_FRESH_MS = 10 * 60_000;
 
 export interface AlertFacts {
-  /** 컨텍스트가 85% 이상인 세션(판정은 metrics detectCurrentContext). */
-  contexts: Array<{ session_id: string; pct: number }>;
+  /** 컨텍스트가 85% 이상인 세션(판정은 metrics detectCurrentContext). 무엇으로 나눌지 모르는 세션은 뺀다. */
+  contexts: Array<{ session_id: string; pct: number; basis: ContextBasis }>;
   failures: Array<{ session_id: string; tool: string; streak: number }>;
   /** 답을 기다리는 물음. 글은 싣지 않는다. */
   asks: Array<{ session_id: string; asked_at: number }>;
@@ -42,7 +43,8 @@ export function readAlertFacts(db: Database, now: number): AlertFacts {
   return {
     contexts: read(() => watched.flatMap((id) => {
       const c = detectCurrentContext(db, id);
-      return c.stage === 'critical' ? [{ session_id: id, pct: Math.round(c.latest_pct * 100) }] : [];
+      const basis = currentBasis(c);
+      return c.stage === 'critical' && basis && basis.why !== 'unknown' ? [{ session_id: id, pct: Math.round(c.latest_pct * 100), basis }] : [];
     }), []),
     failures: read(() => getFrictionSummary(db, { fromTs: now - FAILURE_WINDOW_MS, toTs: now, repeatMin: STUCK_STREAK }).repeated_failures
       .filter((r) => watched.includes(r.session_id) && now - r.last_at <= FAILURE_FRESH_MS)

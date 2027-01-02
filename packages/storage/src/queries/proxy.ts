@@ -664,6 +664,8 @@ export interface SessionContextProxyRow {
   cache_creation_tokens: number;
   /** context-window-derivation: orphan turn fallback에서도 클라이언트가 한도 추론 가능하도록 함께 노출. */
   anthropic_beta: string | null;
+  /** 그때의 Claude Code 버전이 든다. */
+  client_user_agent: string | null;
 }
 
 /**
@@ -681,7 +683,7 @@ export function getMaxContextProxyForSession(
 ): SessionContextProxyRow | null {
   const row = db.query<SessionContextProxyRow, [string]>(
     `SELECT timestamp, model, tokens_input, tokens_output,
-            cache_read_tokens, cache_creation_tokens, anthropic_beta
+            cache_read_tokens, cache_creation_tokens, anthropic_beta, client_user_agent
        FROM proxy_requests
       WHERE session_id = ?
       ORDER BY (COALESCE(tokens_input,0)
@@ -737,7 +739,7 @@ export function getLatestContextProxyForSession(
   sessionId: string,
 ): SessionContextProxyRow | null {
   const base = `SELECT timestamp, model, tokens_input, tokens_output,
-            cache_read_tokens, cache_creation_tokens, anthropic_beta
+            cache_read_tokens, cache_creation_tokens, anthropic_beta, client_user_agent
        FROM proxy_requests
       WHERE session_id = ?`;
   for (const cond of [MAIN_THREAD_CONDITION, 'COALESCE(tools_count, 0) > 0', '1']) {
@@ -748,6 +750,9 @@ export function getLatestContextProxyForSession(
   }
   return null;
 }
+
+/** 본체 요청 하나가 찬 만큼. version 은 그때의 Claude Code 버전이 든 이름표다. */
+export interface MainContext { tokens: number; at: number; version: string | null }
 
 /**
  * 턴마다 마지막 대화 본체 요청의 컨텍스트(입력 + 캐시 쓰기 + 캐시 읽기) — 세션 컨텍스트 차트(ux-clarity D-7).
@@ -760,16 +765,16 @@ export function getLatestContextProxyForSession(
  * @param turnIds 있으면 이 턴들만 읽는다.
  * @returns turn_id → 그 턴의 마지막 본체 요청 컨텍스트
  */
-export function getMainThreadContextByTurn(db: Database, sessionId: string, turnIds?: readonly string[]): Map<string, number> {
-  const rows = db.query<{ turn_id: string; ctx: number }, string[]>(
-    `SELECT turn_id,
-            COALESCE(tokens_input,0) + COALESCE(cache_read_tokens,0) + COALESCE(cache_creation_tokens,0) AS ctx
+export function getMainThreadContextByTurn(db: Database, sessionId: string, turnIds?: readonly string[]): Map<string, MainContext> {
+  const rows = db.query<MainContext & { turn_id: string }, string[]>(
+    `SELECT turn_id, timestamp AS at, client_user_agent AS version,
+            COALESCE(tokens_input,0) + COALESCE(cache_read_tokens,0) + COALESCE(cache_creation_tokens,0) AS tokens
        FROM proxy_requests ${turnIds ? 'INDEXED BY idx_proxy_requests_session_turn_ts' : ''}
       WHERE session_id = ?1 AND turn_id IS NOT NULL ${turnIds ? 'AND turn_id IN (SELECT value FROM json_each(?2))' : ''} AND ${MAIN_THREAD_CONDITION}
       ORDER BY timestamp ASC, rowid DESC`,
   ).all(...(turnIds ? [sessionId, JSON.stringify(turnIds)] : [sessionId]));
-  const out = new Map<string, number>();
-  for (const r of rows) out.set(r.turn_id, r.ctx); // 오름차순이라 마지막 값이 남는다
+  const out = new Map<string, MainContext>();
+  for (const { turn_id, ...own } of rows) out.set(turn_id, own); // 오름차순이라 마지막 값이 남는다
   return out;
 }
 
@@ -797,9 +802,11 @@ export function getLastMainRequestId(db: Database, sessionId: string): string | 
   return row?.id ?? null;
 }
 
-/** 요청 하나가 대화 본체 요청(MAIN_THREAD_CONDITION)인지 묻는 함수. 본체면 beta 헤더를, 아니면 null 을 준다. 호출자: usage/talk-calls.ts */
-export function mainThreadRequest(db: Database): (id: string) => { beta: string | null } | null {
-  const row = db.query<{ beta: string | null }, [string]>(`SELECT anthropic_beta AS beta FROM proxy_requests WHERE id = ? AND ${MAIN_THREAD_CONDITION}`);
+export interface MainRequest { beta: string | null; /** claude-cli/2.1.358 (…) 꼴. */ version: string | null }
+
+/** 요청 하나가 대화 본체 요청(MAIN_THREAD_CONDITION)인지 묻는 함수. 본체면 beta 헤더와 버전의 이름표를, 아니면 null 을 준다. 호출자: usage/talk-calls.ts */
+export function mainThreadRequest(db: Database): (id: string) => MainRequest | null {
+  const row = db.query<MainRequest, [string]>(`SELECT anthropic_beta AS beta, client_user_agent AS version FROM proxy_requests WHERE id = ? AND ${MAIN_THREAD_CONDITION}`);
   return (id) => row.get(id);
 }
 

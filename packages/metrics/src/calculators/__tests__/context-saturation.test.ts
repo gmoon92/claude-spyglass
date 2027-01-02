@@ -44,12 +44,14 @@ function createTestDb(): Database {
       cache_creation_tokens INTEGER DEFAULT 0,
       cache_read_tokens INTEGER DEFAULT 0,
       anthropic_beta TEXT,
+      client_user_agent TEXT,
       tools_count INTEGER DEFAULT 0,
       messages_count INTEGER DEFAULT 0,
       system_preview TEXT,
       request_preview TEXT
     );
   `);
+  db.run('CREATE TABLE talk_versions (session_id TEXT, from_ts INTEGER, version TEXT)');
   // claude_events — 압축 이벤트(PreCompact / SessionStart source=compact) 입력.
   db.run(`
     CREATE TABLE claude_events (
@@ -59,7 +61,9 @@ function createTestDb(): Database {
       session_id TEXT NOT NULL,
       timestamp INTEGER NOT NULL,
       payload TEXT NOT NULL DEFAULT '{}',
-      source TEXT
+      source TEXT,
+      cwd TEXT,
+      transcript_path TEXT
     );
   `);
   return db;

@@ -17,7 +17,7 @@ const ANSWERS: Record<string, unknown> = {
   '/api/usage/today': { weight: 8_200_000, tokens: 1, typical_weight: 10_300_000, ratio: 0.8, days_of_history: 14, days: [day(3), day(8)], top_sessions: [] },
   '/api/usage/top-asks': { weight: 1, rows: [MINE], mine: MINE },
   '/api/metrics/model-usage': [{ model: 'claude-opus-4-5', weight: 10 }],
-  '/api/usage/long-talks': { rows: [{ sessionId: 's3', name: '사진 정리', share: 0.9, stage: 'critical' }] },
+  '/api/usage/long-talks': { rows: [{ sessionId: 's3', name: '사진 정리', share: 0.9, stage: 'critical', basis: { max: 400_000, why: 'default' } }] },
   '/api/usage/week': { weight: 40, prev_weight: 50, cache_read_tokens: 0, days: [day(1), day(2)], projects: [{ project_name: 'shop', project_alias_no: 4, weight: 9 }] },
   '/api/friction/week': { runs: [], run_count: 2, prev_run_count: 6 },
   '/api/usage/limits': { state: 'ok', observed_at: NOW, seven_day: { used_percentage: 40, resets_at: NOW + 86_400_000, status: 'allowed' } },

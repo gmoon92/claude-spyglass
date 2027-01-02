@@ -6,7 +6,7 @@
  */
 import type { Database } from 'bun:sqlite';
 import { getAgain, getHookTools, listTrimSeen, recordedSince, serverGoneSince, serverUseDays, talksWithServer, useWindowStart, wantedAgain } from '@spyglass/storage';
-import type { LongTalksResponse } from '@spyglass/types';
+import type { ContextBasis, LongTalksResponse } from '@spyglass/types';
 import { QUIET_DAYS, type Fate } from './seen';
 
 const DAY_MS = 86_400_000;
@@ -30,7 +30,7 @@ export interface TrimRecords {
   filling: boolean;
   servers: TrimServer[];
   hooks: Array<{ id: string; name: string; times: number; wait_ms: number | null }>;
-  long: Array<{ id: string; name: string; full: number }>;
+  long: Array<{ id: string; name: string; full: number; basis: ContextBasis }>;
   problems: Array<{ id: string; name: string; days: number; clear: number; stopped: boolean }>;
   /** trim_seen 의 key → 지금. */
   fates: Record<string, Fate>;
@@ -58,7 +58,7 @@ export function trimRecords(db: Database, long: LongTalksResponse['rows'], now: 
       // 오래 걸린 것 몇 개만 온다. 초과한 것이 모두 그 안에 있을 때만 더한다.
       return { id: h.id, name: h.name, times: h.late, wait_ms: late.length === h.late ? late.reduce((a, s) => a + s.ms, 0) : null };
     }),
-    long: long.filter((t) => t.stage !== null).map((t) => ({ id: t.sessionId, name: t.name, full: t.share })),
+    long: long.filter((t) => t.stage !== null).map((t) => ({ id: t.sessionId, name: t.name, full: t.share, basis: t.basis })),
     problems: getAgain(db, now).rows.flatMap((r) => {
       const name = r.name ?? r.door_at?.line ?? r.door_at?.doc.name ?? null;
       return name === null ? [] : [{ id: r.id, name, days: r.days, clear: Math.min(CELLS, r.clear), stopped: r.stopped }];

@@ -70,11 +70,11 @@ export class ComputerMeter {
     const states = statesOf(alive ?? []);
     const rows = await names(alive && [...states.keys()]);
     const talks = rows.map((row): ComputerTalk => {
-      const { sessionId, name, project, projectAliasNo, aliasNo, full } = row;
+      const { sessionId, name, project, projectAliasNo, aliasNo, full, basis } = row;
       const state = row.state === 'waiting' ? 'waiting' : states.get(sessionId) ?? row.state;
       const load = loads?.get(sessionId);
       return {
-        sessionId, name, project, projectAliasNo, aliasNo, full, state,
+        sessionId, name, project, projectAliasNo, aliasNo, full, basis, state,
         since: state === 'working' ? row.askedAt : row.restedAt, doing: state === 'working' ? row.doing : null,
         cpu: load ? round(load.cpu) : null, memory: load?.memory ?? null,
         programs: (load?.programs ?? []).map((p) => ({ ...p, cpu: round(p.cpu) })), path: [],

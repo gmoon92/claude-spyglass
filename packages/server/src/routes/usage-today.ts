@@ -49,7 +49,7 @@
  */
 
 import type { Database } from 'bun:sqlite';
-import { detectCurrentContext } from '@spyglass/metrics';
+import { currentBasis, detectCurrentContext } from '@spyglass/metrics';
 import type { LongTalksResponse, TopAsk, TopAsksResponse } from '@spyglass/types';
 import {
   getFailedCallsOf, getLastPromptPreviews, getToolCalls, getTopAsks, getTopUsageSessions, getUsageToday, getUsageWeek, handedFrom, listSessionStates, resolveProjectScope, turnOfPrompt, type TopAskRow,
@@ -144,9 +144,10 @@ export function readLongTalks(db: Database, now: number): LongTalksResponse {
   const open = listSessionStates(db, { now, activeSince: now - LONG_TALK_WINDOW_MS }).filter((s) => s.state !== 'ended' && s.hubRole !== 'worker');
   return {
     rows: open.flatMap(({ id }) => {
-      const { latest_pct: share, stage, awaiting_post_compact: unmeasured } = detectCurrentContext(db, id);
+      const c = detectCurrentContext(db, id);
+      const basis = currentBasis(c);
       const name = firstHumanPrompt(db, id)?.text ?? null;
-      return share > 0 && !unmeasured && name !== null ? [{ sessionId: id, name, share, stage }] : [];
+      return c.latest_pct > 0 && !c.awaiting_post_compact && basis && name !== null ? [{ sessionId: id, name, share: c.latest_pct, basis, stage: c.stage }] : [];
     }).sort((a, b) => b.share - a.share),
   };
 }

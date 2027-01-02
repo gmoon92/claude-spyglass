@@ -4,6 +4,7 @@
  * 종류 여섯: 컨텍스트 85% · 같은 도구 4번 연속 실패 · 구독 한도 · 수집 끊김 · 평소 하루의 3배 · 5분 넘게 답하지 않은 물음.
  * 한도는 우리 문턱을 두지 않는다 — 응답 헤더의 status 가 allowed_warning·rejected 일 때만 알린다.
  */
+import type { ContextBasis } from '@spyglass/types';
 import type { AlertFacts } from './facts';
 
 export const ALERT_KINDS = ['context', 'failures', 'limit', 'silence', 'usage', 'waiting'] as const;
@@ -12,6 +13,8 @@ export type AlertKind = (typeof ALERT_KINDS)[number];
 export interface AlertDetail {
   session_id?: string;
   pct?: number;
+  /** 컨텍스트 알림의 pct 를 나눈 값. */
+  basis?: ContextBasis;
   asked_at?: number;
   tool?: string;
   streak?: number;

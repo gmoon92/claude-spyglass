@@ -7,7 +7,7 @@
  * 의존성:
  *   - queries/event.ts getEventsByTypesInRange — PreCompact·SessionStart·PostCompact (Hot/Archive 병합, payload 복호)
  *   - queries/usage/talk-calls.ts — 압축 직전·직후의 대화 본체 호출
- *   - domain/model-limits.ts getModelMaxTokens — 비율 계산용 한도
+ *   - queries/usage/context-basis.ts — 비율을 무엇으로 나눌지
  *
  * 호출 흐름: GET /api/sessions/:id/compactions (server routes/session-compactions.ts) → getSessionCompactions.
  *
@@ -19,9 +19,11 @@
  */
 
 import type { Database } from 'bun:sqlite';
+import type { ContextWhy } from '@spyglass/types';
 import { getEventsByTypesInRange } from './event';
+import type { MainRequest } from './proxy';
+import { talkBasis } from './usage/context-basis';
 import { contextOf, mainCallReader, talkCalls, type TalkCall } from './usage/talk-calls';
-import { getModelMaxTokens } from '../domain/model-limits';
 
 /** 완료 이벤트(SessionStart compact·PostCompact)를 직전 압축에 묶는 최대 간격. 압축 요약 생성 시간보다 넉넉히. */
 const COMPLETION_MERGE_MS = 60_000;
@@ -43,8 +45,9 @@ export interface SessionCompaction {
   /** 압축 뒤 첫 본체 호출의 컨텍스트 토큰. 다음 압축이 시작되기 전의 것만 본다. 없으면 null. */
   post_tokens: number | null;
   post_at: number | null;
-  /** 비율 계산용 한도 — 압축 전 요청의 모델 기준(없으면 압축 후 요청). 둘 다 없으면 null. */
+  /** 앞뒤의 비율을 무엇으로 나눌지 — 압축 전 요청의 것(없으면 압축 후 요청). 둘 다 없으면 null. */
   window_max: number | null;
+  window_why: ContextWhy | null;
 }
 
 function triggerOf(payload: unknown): 'auto' | 'manual' | null {
@@ -93,6 +96,7 @@ export function getSessionCompactions(db: Database, sessionId: string): SessionC
 
   const calls = talkCalls(db, sessionId);
   const main = mainCallReader(db);
+  const basis = talkBasis(db, sessionId);
   /** [after, before] 를 뺀 사이의 본체 호출 가운데 앞 끝(first)이나 뒤 끝의 것. */
   const pick = (after: number, before: number, first: boolean): Measured | null => {
     const step = first ? 1 : -1;
@@ -100,7 +104,7 @@ export function getSessionCompactions(db: Database, sessionId: string): SessionC
       const call = calls[k]!;
       if (first ? call.ts >= before : call.ts <= after) return null;
       const request = main(call);
-      if (request) return { call, beta: request.beta };
+      if (request) return { call, request };
     }
     return null;
   };
@@ -109,18 +113,20 @@ export function getSessionCompactions(db: Database, sessionId: string): SessionC
     const pre = pick(shown[i - 1]?.completed_at ?? -Infinity, c.at, false);
     const post = c.completed_at === null ? null : pick(c.completed_at, shown[i + 1]?.at ?? Infinity, true);
     const measured = pre ?? post;
+    const full = measured && basis.of({ at: measured.call.ts, model: measured.call.model, ...measured.request, tokens: contextOf(measured.call) });
     return {
       ...c,
       pre_tokens: pre ? contextOf(pre.call) : null,
       pre_at: pre?.call.ts ?? null,
       post_tokens: post ? contextOf(post.call) : null,
       post_at: post?.call.ts ?? null,
-      window_max: measured ? getModelMaxTokens(db, measured.call.model, measured.beta) : null,
+      window_max: full?.max ?? null,
+      window_why: full?.why ?? null,
     };
   });
 }
 
-interface Measured { call: TalkCall; beta: string | null }
+interface Measured { call: TalkCall; request: MainRequest }
 
 /** ts 뒤의 첫 호출의 자리. */
 function firstAfter(calls: TalkCall[], ts: number): number {

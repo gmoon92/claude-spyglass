@@ -159,6 +159,7 @@ export type { Repeat, RepeatedAsk, RepeatsResponse } from './repeats';
 export type { AgainAsk, AgainDoc, AgainDocChoice, AgainDoor, AgainHit, AgainOne, AgainPath, AgainResponse, AgainRow } from './again';
 export { AGAIN_ASK_OPENERS } from './again';
 export type { HookRow, HookSlow, HookTimes, HookToolsAnswer, HookToolsAt, ServerTool, ToolServer } from './hook-tools';
+export type { ContextBasis, ContextWhy } from './context';
 export type { Talk, TalkFolds, TalkGroup, TalkSort, TalksResponse } from './talks';
 export type { TalkFile, TalkFileSavedResponse, TalkFilesResponse } from './talk-files';
 export type { CacheBreak, SavingCause, SavingCell, SavingItem, SavingPart, TalkSavings } from './talk-savings';
