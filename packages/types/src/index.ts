@@ -161,7 +161,7 @@ export type { Talk, TalkFolds, TalkGroup, TalkSort, TalksResponse } from './talk
 export type { TalkFile, TalkFileSavedResponse, TalkFilesResponse } from './talk-files';
 export type { CacheBreak, SavingCause, SavingCell, SavingItem, SavingPart, TalkSavings } from './talk-savings';
 export type { FirstCall, SentGroup, SentKind, SentPart, SentResponse, SentText } from './talk-sent';
-export type { AskDid, TalkAsk, TalkAsksResponse, TalkDidResponse, TalkLengthResponse, TalkRawResponse, TalkReads, TalkStep, TalkStepBody, TalkStepPart, TalkStepsResponse, TalkTool, TalkTools, TalkTurn, TalkTurnStep, TurnAsk, TurnEnd } from './talk-asks';
+export type { AskDid, TalkAsk, TalkAsksResponse, TalkDidResponse, TalkLengthResponse, TalkRawResponse, TalkReads, TalkStep, TalkStepBody, TalkStepPart, TalkStepsResponse, TalkTool, TalkToolTurn, TalkToolTurns, TalkTools, TalkTurn, TalkTurnStep, TurnAsk, TurnEnd } from './talk-asks';
 export type { ComputerProgram, ComputerTalk, ComputerTalkState, ThisComputer } from './this-computer';
 export type { NowAwayKind, NowFinished, NowLeft, NowLeftResponse, NowResponse, NowRunning, NowWaiting, TalkState } from './now';
 // SSE 핑 간격(server)과 조용해진 연결을 버리는 규칙(web·tui) 공용(단일 출처)
