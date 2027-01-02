@@ -1,5 +1,7 @@
 /** usage-rows.test.ts — 조회의 답이 「사용량」의 줄과 문장이 되는 규칙 */
-import { describe, expect, it } from 'vitest';
+import { beforeAll, describe, expect, it } from 'vitest';
+import type { ContextBasis } from '@spyglass/types';
+import { i18next } from '../../../lib/i18n';
 import type { PrivacyAlias } from '../../../lib/privacy-alias';
 import { msg } from '../../../test-support/locales';
 import { usageRows, type T, type UsageData, type UsageDetail, type UsageId } from '../usage-rows';
@@ -24,6 +26,9 @@ type Ask = ReturnType<typeof ask>;
 /** mine 을 주지 않으면 맨 위가 내 부탁이다. */
 const asks = (top?: Ask, mine: Ask | null = top ?? null) => ({ weight: 1, rows: top ? [top] : [], mine });
 const work = (over: object = {}): Ask => ask({ requestId: 'w', sessionId: 's9', turnId: 't9', worker: true, name: null, ask: null, share: 0.4, rereadShare: 0, ...over });
+
+// 토큰의 수는 화면의 언어로 적는다(40만)
+beforeAll(async () => { await i18next.changeLanguage('ko'); });
 
 describe('목록', () => {
   it('하나라도 읽는 중이면 모두 제자리에 세워 두고, 다 읽은 뒤에 값이 없는 줄을 한 번에 뺀다', () => {
@@ -85,15 +90,19 @@ describe('가장 비싼 부탁', () => {
 });
 
 describe('가장 길어진 대화', () => {
-  const talk = (name: string, share: number, stage: 'warn' | null) => ({ sessionId: name, name, share, stage });
+  const talk = (name: string, share: number, stage: 'warn' | null, basis: ContextBasis = { max: 400_000, why: 'default' }) => ({ sessionId: name, name, share, stage, basis });
   it('길다고 본 대화는 새 대화를 권하고, 그다음으로 긴 것을 말한다', () => {
     const d = one('full', { talks: [talk('요약', 0.74, 'warn'), talk('검색', 0.63, null)] });
     expect([d.head, d.why, d.say]).toEqual(['이 대화는 너무 길어졌습니다', '요약', '요약']);
-    expect(d.more).toEqual({ lead: '담을 수 있는 길이의 74%를 썼습니다. 그다음은 「검색」이고 63%입니다.', links: [{ label: '길어진 모습 보기', path: '/sessions/%EC%9A%94%EC%95%BD/full' }] });
+    expect(d.more).toEqual({ lead: '자동 압축 기준 40만의 74%를 썼습니다. 그다음은 「검색」(컨텍스트 63% 사용)입니다.', links: [{ label: '길어진 모습 보기', path: '/sessions/%EC%9A%94%EC%95%BD/full' }] });
+  });
+  it('나눈 기준이 서로 다르면 저마다 무엇으로 나눴는지 말한다', () => {
+    const d = one('full', { talks: [talk('요약', 0.74, 'warn', { max: 1_000_000, why: 'model' }), talk('검색', 0.63, null)] });
+    expect(d.more!.lead).toBe('모델 한도 100만의 74%를 썼습니다. 그다음은 「검색」(컨텍스트 63% 사용)입니다.');
   });
   it('길지 않으면 넉넉하다고 말한다', () => {
     const d = one('full', { talks: [talk('요약', 0.36, null)] });
-    expect([d.head, d.why, d.todo]).toEqual(['가장 긴 대화도 아직 넉넉합니다', '넉넉함', '담을 수 있는 길이의 36%를 썼습니다.']);
+    expect([d.head, d.why, d.todo]).toEqual(['가장 긴 대화도 아직 넉넉합니다', '넉넉함', '자동 압축 기준 40만의 36%를 썼습니다.']);
   });
   it('이어 쓸 대화가 없으면 줄이 없다', () => expect(rows({ talks: [] })).toEqual([]));
 });
@@ -172,7 +181,7 @@ it('가리면 대화 이름, 친 말, 프로젝트, 파일, 명령이 어디에�
   const secret = '비밀';
   const text = JSON.stringify(rows({
     asks: asks(work({ from: { sessionId: 'a', turnId: null, ask: secret } }), ask({ name: secret, ask: secret })),
-    talks: [{ sessionId: 'a', name: secret, share: 0.9, stage: 'critical' }, { sessionId: 'b', name: secret, share: 0.5, stage: null }],
+    talks: [{ sessionId: 'a', name: secret, share: 0.9, stage: 'critical', basis: { max: 1, why: 'model' } }, { sessionId: 'b', name: secret, share: 0.5, stage: null, basis: { max: 1, why: 'model' } }],
     week: { weight: 1, cacheReadTokens: 0, prevWeight: 2, days: [], projects: [{ name: secret, aliasNo: 1, weight: 1 }] },
     calls: { total: 1, failed: 0, lastFailed: null, rows: [{ id: 'x', sessionId: 's', turnId: null, at: 0, tool: 'Bash', detail: secret, state: 'done' }] },
   }, true));

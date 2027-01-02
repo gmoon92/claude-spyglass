@@ -2,7 +2,7 @@
  * features/session-detail/ContextSummary.tsx — 컨텍스트 차트 머리 「컨텍스트 창 77% · 770K / 1M」 (5.2 4c-2 · S15)
  *
  * 서버 /api/sessions/:id 의 anomalies.context_saturation 을 그대로 읽는다(D5 — 웹에서 다시 계산하지 않는다).
- *  - % = latest_pct, 쓴 양 = latest_context_tokens, 한도 = window_max(없으면 쓴 양 ÷ %).
+ *  - % = latest_pct, 쓴 양 = latest_context_tokens, 한도 = latest_window_max. window_max 는 최고점의 것이라 지금과 다를 수 있다.
  *  - 색은 서버 단계(stage warn·critical)로, 진행 중 세션만 칠한다(D5). 끝난 세션은 숫자만.
  *  - 압축 직후 다음 요청 전이면 숫자 대신 「압축 후 측정 대기」(배지와 같은 문구).
  *  - 값이 없으면 아무것도 그리지 않는다(가짜 0 금지).
@@ -29,7 +29,7 @@ export function contextSummaryOf(raw: unknown): ContextSummaryValue | null {
   const pct = num(c.latest_pct) ?? num(c.pct);
   if (pct == null) return null;
   const used = num(c.latest_context_tokens) ?? num(c.context_tokens);
-  const max = num(c.window_max) ?? (used != null && pct > 0 ? Math.round(used / pct) : null);
+  const max = num(c.latest_window_max) ?? num(c.window_max) ?? (used != null && pct > 0 ? Math.round(used / pct) : null);
   const stage = c.stage === 'warn' || c.stage === 'critical' ? c.stage : null;
   return { pct, used, max, stage, awaiting: c.awaiting_post_compact === true };
 }

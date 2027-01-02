@@ -146,6 +146,12 @@ it('컨텍스트가 거의 찬 대화는 오류가 이어진 대화 다음, 많�
   expect(bridge.act).toHaveBeenLastCalledWith('open', '/sessions/r1');
 });
 
+it('모델의 한도로 나눈 몫이면 그 한도를 함께 적는다', async () => {
+  contexts({ s7: [0.9, 'critical'] });
+  Object.assign((answers['/api/sessions/context'] as Record<string, object>).s7, { basis: { max: 1_000_000, why: 'model' } });
+  expect(await show()).toContain('shop모델 한도 100만 중 90%');
+});
+
 it('컨텍스트가 거의 찬 대화의 이름을 모르면 프로젝트 이름, 가리면 둘 다 보이지 않는다', async () => {
   contexts({ s7: [0.9, 'critical'], s1: [0.88, 'critical'] });
   expect(await show()).toContain('shop컨텍스트 90% 사용');

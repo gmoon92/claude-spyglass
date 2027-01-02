@@ -8,7 +8,9 @@ import en from '../../../locales/en/ui.json';
 import ja from '../../../locales/ja/ui.json';
 import ko from '../../../locales/ko/ui.json';
 import zh from '../../../locales/zh/ui.json';
+import { contextTexts } from '../../components/picture/context-words';
 import { seatLabels } from '../../components/picture/seats';
+import { i18next } from '../../lib/i18n';
 import { drawings, LANGS, touching, wordsIn, type Written } from '../../test-support/drawn-pictures';
 import { openRoom } from '../../test-support/theme-room';
 import { folders } from '../folders';
@@ -48,6 +50,36 @@ describe.each(Object.keys(folders.pictures).map((path) => [path.split('/')[1], p
           const { yesterday, today } = wordsIn(lang, WORDS[lang], days);
           // 시계는 바늘이 오늘이 어디까지인지를 말한다
           expect(written.map((w) => w.text), `${lang} ${width}: 어제와 오늘`).toEqual(expect.arrayContaining(theme === 'clock' ? [yesterday] : [yesterday, today]));
+        }
+      }
+    }
+    expect(found).toEqual([]);
+  }, 30_000);
+});
+
+describe.each(Object.keys(folders.pictures).map((path) => [path.split('/')[1], path]))('%s: 컨텍스트의 기준을 적은 대화', (theme, path) => {
+  afterEach(async () => { await i18next.changeLanguage('ko'); });
+  it.each([['자동 압축 기준', { max: 400_000, why: 'default' }], ['모델의 한도', { max: 1_000_000, why: 'model' }]] as const)('%s: 글이 겹치지 않고, 모델의 한도로 나눴으면 그 수가 보인다', async (_, base) => {
+    await folders.pictures[path]();
+    const found: string[] = [];
+    for (const lang of LANGS) {
+      await i18next.changeLanguage(lang);
+      const say = (key: string, vars: Record<string, unknown> = {}): string => (WORDS[lang] as Record<string, string>)[key.replace(/^ui:/, '')]!.replace(/\{\{(\w+)\}\}/g, (_all, name: string) => String(vars[name]));
+      const text = { ...wordsIn(lang, WORDS[lang], null), ...contextTexts(say, base) };
+      for (const { name, values } of drawings(lang, WORDS[lang]).filter((d) => d.kind === 'talk')) {
+        for (const share of [.25, .41, .99]) {
+          const talk = values as ThemeValues['talk'];
+          const cells = talk.cells.map((c, i) => ({ ...c, peak: Math.round(base.max * share * (i + 1) / talk.cells.length), window_max: base.max }));
+          for (const [width, height, menu] of WINDOWS) {
+            written.length = 0;
+            const box = document.body.appendChild(document.createElement('div'));
+            (window.SpyTheme![theme] as ThemePictures).talk(box, { ...talk, cells }, { width: width - menu - 40, height: Math.round(height * .55), dark: true, pick: null, motion: false, pace: 'still', seat: seatLabels, text }).destroy();
+            box.remove();
+            const at = `${lang} ${width} ${name} ${share}`, all = written.map((w) => w.text).join(' ');
+            found.push(...touching(written).map((pair) => `${at}: ${pair}`), ...written.filter((w) => w.left < 0 || w.right > width - menu - 40).map((w) => `${at}: 「${w.text}」가 밖으로 나감`));
+            if (!all.includes(`${Math.round(share * 100)}%`)) found.push(`${at}: 몫이 없음`);
+            else if (base.why === 'model' && !all.includes(lang === 'en' ? '1M' : '100万') && !all.includes('100만')) found.push(`${at}: 무엇으로 나눴는지 없음`);
+          }
         }
       }
     }

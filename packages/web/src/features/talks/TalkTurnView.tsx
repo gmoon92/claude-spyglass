@@ -10,6 +10,7 @@ import type { AgainResponse, Talk, TalkStepPart, TalkTool, TalkTurn, TalkTurnSte
 import { againPath } from '../../app/browse-route';
 import { useLeave } from '../../app/window/use-return';
 import { isDoneWith } from '../../components/panels/talk-sift';
+import { basisOf, contextName } from '../../components/picture/context-words';
 import { clockName, momentName, usedName } from '../../components/picture/words';
 import { useBeforePaint } from '../../hooks/use-before-paint';
 import { copyTarget } from '../../lib/copy-target';
@@ -245,7 +246,7 @@ export const turnFacts = (t: T, turn: TalkTurn): (Fact | null)[] => [
   turn.model === null ? null : { value: modelName(turn.model), label: t('ui:talks.fact.model') },
   { value: momentName(turn.asks[0]?.at ?? turn.at), label: t('ui:talks.fact.sent') },
   turn.ms === null ? null : { value: tookText(turn.ms), label: t('ui:talks.fact.took') },
-  turn.peak === null || !turn.window_max ? null : { value: percent(turn.peak, turn.window_max), label: t('ui:talks.fact.full') },
+  turn.peak === null || !turn.window_max ? null : { value: percent(turn.peak, turn.window_max), label: contextName(t, basisOf(turn.window_max, turn.window_why)) },
 ];
 
 /** 쓴 양의 까닭: 한 부탁에 Claude 를 몇 번 불렀고 무엇을 했나. */

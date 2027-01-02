@@ -13,7 +13,7 @@ import { ComputerPanel } from '../ComputerPanel';
 let NOW = Date.now();
 const HOUR = 3_600_000;
 const talk = (sessionId: string, more: Partial<ComputerTalk> = {}): ComputerTalk => ({
-  sessionId, name: `이름 ${sessionId}`, project: null, projectAliasNo: null, aliasNo: 3, state: 'working', since: NOW - 60_000, doing: 'plan.md', full: .38, cpu: 13, memory: 8e8,
+  sessionId, name: `이름 ${sessionId}`, project: null, projectAliasNo: null, aliasNo: 3, state: 'working', since: NOW - 60_000, doing: 'plan.md', full: .38, basis: { max: 400_000, why: 'default' }, cpu: 13, memory: 8e8,
   programs: [{ name: 'claude', count: 1, cpu: 1, memory: 1 }, { name: 'node', count: 2, cpu: 12, memory: 1 }], path: ['working'], ...more,
 });
 const answer = (more: Partial<ThisComputer> = {}): ThisComputer => ({

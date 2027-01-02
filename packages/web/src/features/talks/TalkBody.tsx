@@ -19,6 +19,7 @@ import { dropSift, siftOf, useSift } from '../../components/panels/talk-sift';
 import { Icon } from '../../components/kit/Icon';
 import { useAwaited, usePhase } from '../../components/one-piece';
 import { Picture } from '../../components/picture/Picture';
+import { basisOf, contextName } from '../../components/picture/context-words';
 import { miniWeight } from '../../components/picture/values';
 import { clockName, momentName, usedName } from '../../components/picture/words';
 import { useBeforePaint } from '../../hooks/use-before-paint';
@@ -31,7 +32,7 @@ import { viewKey } from '../../stores/view-store';
 import { countIn, SiftedCell, SiftedTurns, useToolTurns } from './SiftedTurns';
 import { CopyButton, Facts, Waiting, type Fact } from './talk-parts';
 import { readAsks, readShape, readTools, readTurn, type Gone } from './talks-api';
-import { modelName, percent, spanText, timesOf, type T } from './talks-words';
+import { fullLines, modelName, percent, spanText, timesOf, type T } from './talks-words';
 import { turnFacts, TurnSplit, TurnWay } from './TalkTurnView';
 import { useMinis, useRead, useTalkLive } from './use-talks';
 
@@ -295,7 +296,7 @@ function CellNote({ shape: { cells, compactions }, starts, at }: { shape: TalkSh
   const lines = [
     `${t('ui:talks.fact.used')} ${usedName(c.weight)}`,
     before === 0 ? null : t(before > 0 ? 'ui:talks.note.more' : 'ui:talks.note.less', { n: usedName(Math.abs(before)) }),
-    c.peak !== null && c.window_max ? `${t('ui:talks.fact.full')} ${percent(c.peak, c.window_max)}` : null,
+    ...fullLines(t as T, c),
     c.model === null ? null : modelName(c.model),
     c.edits > 0 ? t('ui:talks.note.edits', { n: c.edits }) : null,
     c.failed > 0 ? t('ui:talks.note.stuck', { n: c.failed }) : null,
@@ -329,7 +330,7 @@ function Sum({ cells, starts, turns, compacted, facts, live, openCell, onAsks }:
   const list: (Fact | null)[] = [
     { value: usedName(used), label: timesOf(t, used, facts?.usualWeight ?? null), ...(tokens && { run: () => setInside(!inside), open: inside }) },
     { value: turns.toLocaleString(), label: t('ui:talks.fact.turns'), run: onAsks },
-    last ? { value: percent(last.peak!, last.window_max!), label: t('ui:talks.fact.full') } : null,
+    last ? { value: percent(last.peak!, last.window_max!), label: contextName(t, basisOf(last.window_max, last.window_why)) } : null,
     compacted > 0 ? { value: times(compacted), label: t('ui:talks.fact.compacted') } : null,
     facts?.model ? { value: modelName(facts.model), label: t('ui:talks.fact.model') } : null,
     { value: spanText(cells[0].at, facts?.lastAt ?? cells.at(-1)!.at, Date.now(), live ? t('ui:picture.now') : null), label: t('ui:talks.fact.span') },

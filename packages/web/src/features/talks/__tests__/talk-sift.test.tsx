@@ -30,13 +30,13 @@ const placesOf = (tool: string, of: number): number[] => Array.from({ length: of
 
 /** 대화마다의 요청 수와, 그림의 한 칸에 드는 요청 수. */
 const TALKS: Record<string, [of: number, size: number]> = { a: [40, 1], b: [2, 1], big: [95, 10], one: [1, 1] };
-const talk = (id: string): Talk => ({ sessionId: id, at: NOW, name: `이름 ${id}`, lastAsk: null, tellingAsk: null, project: 'shop', projectAliasNo: 1, aliasNo: 4, folder: 'shop', state: 'answered', live: false, waiting: null, left: null, full: null, answer: null, rest: null });
+const talk = (id: string): Talk => ({ sessionId: id, at: NOW, name: `이름 ${id}`, lastAsk: null, tellingAsk: null, project: 'shop', projectAliasNo: 1, aliasNo: 4, folder: 'shop', state: 'answered', live: false, waiting: null, left: null, full: null, basis: null, answer: null, rest: null });
 const cellsOf = ([of, size]: [number, number]): TalkCell[] => Array.from({ length: Math.ceil(of / size) }, (_, i) => ({
-  at: NOW + i * size + 1, turnId: `t${i * size + 1}`, turns: Math.min(size, of - i * size), human: 1, weight: 100, model: null, peak: null, window_max: null, tools: {}, edits: 0, failed: 0, compacted: 0, rest_before_min: 0,
+  at: NOW + i * size + 1, turnId: `t${i * size + 1}`, turns: Math.min(size, of - i * size), human: 1, weight: 100, model: null, peak: null, window_max: null, window_why: null, tools: {}, edits: 0, failed: 0, compacted: 0, rest_before_min: 0,
 }));
 const turnOf = (n: number, of: number): TalkTurn => ({
   turnId: `t${n}`, place: n, at: NOW + n, index: n, to: n, last: n, turns: of, prev: n > 1 ? `t${n - 1}` : null, next: n < of ? `t${n + 1}` : null, origin: 'human', asks: [{ turnId: `t${n}`, at: NOW + n, text: `요청 ${n}` }], notices: [], end: 'done', error: null, answer: '답', midway: null,
-  steps: stepsOf(n), more: 0, weight: 1, calls: 1, model: null, peak: null, window_max: null, ms: 1,
+  steps: stepsOf(n), more: 0, weight: 1, calls: 1, model: null, peak: null, window_max: null, window_why: null, ms: 1,
 });
 
 let root: Root;

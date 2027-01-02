@@ -3,7 +3,8 @@
  *
  * 기록이 말하지 않는 것은 쓰지 않는다. 호출 흐름: TalksScreen · TalkBody · TalkTurnView → 여기.
  */
-import type { FindKind, FindRow } from '@spyglass/types';
+import type { FindKind, FindRow, TalkCell } from '@spyglass/types';
+import { autoLine, basisOf, contextText } from '../../components/picture/context-words';
 import { clockName, dayName, spanName } from '../../components/picture/words';
 import { timeText, type TimeUnit } from '../../lib/duration';
 import { getLocale } from '../../lib/i18n-utils';
@@ -57,7 +58,15 @@ export function timesOf(t: T, used: number, usual: number | null): string {
 }
 
 export { modelName } from '../../components/render/model-classify';
-export const percent = (peak: number, max: number): string => `${Math.min(100, Math.round((peak / max) * 100))}%`;
+const pctOf = (peak: number, max: number): number => Math.min(100, Math.round((peak / max) * 100));
+export const percent = (peak: number, max: number): string => `${pctOf(peak, max)}%`;
+
+/** 그림의 칸 하나가 얼마나 찼고 무엇으로 나눴는지. 한 대화에서도 칸마다 기준이 다를 수 있다. */
+export function fullLines(t: T, { peak, window_max: max, window_why: why }: Pick<TalkCell, 'peak' | 'window_max' | 'window_why'>): string[] {
+  const basis = basisOf(max, why);
+  if (peak === null || !max) return [];
+  return [contextText(t, pctOf(peak, max), basis), autoLine(t, basis)].filter((line) => line !== null);
+}
 
 /** 제목 표시나 문장 끝에서 남은 부호. 「.env」나 「-v」처럼 글에 붙은 것은 이름의 일부다. */
 const LOOSE_MARKS = /^(?:[^\p{L}\p{N}\s]+\s+)+(?=\S)/u;

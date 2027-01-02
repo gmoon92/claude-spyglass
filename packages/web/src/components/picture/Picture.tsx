@@ -19,6 +19,7 @@ import { sharesOf } from '../frame/shares';
 import { LoadFailed } from '../LoadFailed';
 import { aliveText, doneOf, madeOf, paceText } from './alive';
 import { followPointer, Grip, LINE_PX, type Rewind } from './Grip';
+import { basisOf, contextTexts } from './context-words';
 import { choiceOf, itemAt, itemsOf, keyOf, usedOn, type Choice, type PictureItem } from './items';
 import { paceNow, watchPace, type Pace } from './pace';
 import { seatLabels } from './seats';
@@ -119,7 +120,9 @@ export function Picture<K extends PictureKind>({ kind, data, label, onOpen, pick
   const values = useMemo(() => data && themeValues(kind, data, { now: drawnNow, alias, noName, word, quota, cut, rewind: then, t }), [kind, data, drawnNow, alias, noName, word, quota, cut, then, t]);
   const day = kind === 'day' ? (values as ThemeValues['day'] | null) : null;
   const days = day && 'days' in day ? day.days.length : null;
-  const text = useMemo(() => pictureText(t, days), [t, days]);
+  // 한 대화에서도 기준이 바뀐다. 줄은 하나라 마지막 칸의 것을 적는다.
+  const { window_max: max, window_why: why } = (kind === 'talk' ? (data as PictureData['talk'] | null)?.cells.findLast((c) => c.peak !== null && c.window_max !== null) : null) ?? { window_max: null, window_why: null };
+  const text = useMemo(() => ({ ...pictureText(t, days), ...(max && contextTexts(t, basisOf(max, why))) }), [t, days, max, why]);
   const shares = useMemo(() => new Map(kind === 'day' && data ? sharesOf(data as PictureData['day']).map((s) => [s.id, s.percent]) : []), [kind, data]);
   const items = useMemo(() => {
     const named = kind === 'day' ? (data as PictureData['day'] | null) : null;

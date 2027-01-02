@@ -26,6 +26,12 @@ describe('sessionContextChip', () => {
     });
   });
 
+  it('모델의 한도로 나눈 몫이면 그 한도를 말한다', () => {
+    const tip = (why: 'model' | 'default') => sessionContextChip(item({ basis: { max: 1_000_000, why } }), 'live', t)!.tip;
+    expect(tip('model')).toContain('ui:context.of-model');
+    expect(tip('default')).toBe('session:rows.context.tip|{"pct":42}');
+  });
+
   it('진행 중 세션의 warn·critical 은 경고·압축 임박 톤과 문구', () => {
     expect(sessionContextChip(item({ latest_pct: 0.74, stage: 'warn' }), 'live', t)).toMatchObject({
       label: '74%', tone: 'warn', tip: 'session:rows.context.warn|{"pct":74}',
