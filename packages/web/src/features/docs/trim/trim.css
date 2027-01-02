@@ -22,6 +22,7 @@
 /* ── 그림 위의 글. 자리는 place-labels.ts 가 정한다 ── */
 .trim-limb, .trim .trim-mark, .trim-tip, .trim-half { position: absolute; box-sizing: border-box; white-space: nowrap; }
 .trim-limb { font-size: var(--text-small); line-height: 20px; font-weight: var(--w-mid); text-shadow: 0 0 8px var(--air-2), 0 0 3px var(--air-2); pointer-events: none; }
+.trim-limb[data-split] > span { display: block; width: fit-content; }
 .trim-limb small { color: var(--sub); font-size: inherit; font-weight: var(--w); }
 .trim .trim-mark { max-width: 180px; overflow: hidden; padding: 0 var(--space-2); border-radius: var(--radius-tag); background: var(--face); box-shadow: inset 0 0 0 1px var(--line); font-size: var(--text-tick); line-height: 26px; font-weight: var(--w-mid); text-overflow: ellipsis; transition: background var(--quick); }
 .trim .trim-mark:hover { background: var(--lift); }

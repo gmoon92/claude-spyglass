@@ -192,6 +192,14 @@ describe('가지와 잎', () => {
 });
 
 describe('이름표의 자리', () => {
+  it('한 줄로 설 빈자리가 없을 때만 두 줄이 된다', () => {
+    const at = new Map([['#skill', [300, 200] as const]]);
+    const label: Label = { id: '#skill', width: 160, height: 20, far: 110, limb: true, split: { width: 90, height: 40 } };
+    const room = (right: number) => ({ left: 200, right, top: 60, bottom: 420, lead: { right: 0, bottom: 0 } });
+    expect(placeLabels([label], { at, busy: [] }, room(700))[0]).toMatchObject({ split: false, width: 160, height: 20 });
+    expect(placeLabels([label], { at, busy: [] }, room(320))[0]).toMatchObject({ split: true, width: 90, height: 40 });
+    expect(placeLabels([{ ...label, split: undefined }], { at, busy: [] }, room(320))).toEqual([]);
+  });
   it('서로, 머리의 글, 창의 끝과 겹치지 않는다', () => {
     const at = new Map(Array.from({ length: 9 }, (_, i) => [`${i}`, [380 + (i % 3) * 30, 200 + Math.floor(i / 3) * 24] as const]));
     const labels: Label[] = [...at.keys()].map((id) => ({ id, width: 120, height: 26, far: 130 }));
