@@ -33,7 +33,7 @@ export function keepSift({ kind, show, order }: Sift): void {
 const byName = (a: WeaveRow, b: WeaveRow): number => a.name.localeCompare(b.name);
 const byLast = (a: WeaveRow, b: WeaveRow): number => ((a.last ?? '') === (b.last ?? '') ? 0 : (a.last ?? '') < (b.last ?? '') ? 1 : -1);
 const SORTS: Record<Order, (a: WeaveRow, b: WeaveRow) => number> = {
-  recent: (a, b) => byLast(a, b) || byName(a, b), most: (a, b) => b.calls - a.calls || byName(a, b), name: byName,
+  recent: (a, b) => byLast(a, b) || b.days - a.days || byName(a, b), most: (a, b) => b.calls - a.calls || byName(a, b), name: byName,
 };
 
 export const sorted = (rows: readonly WeaveRow[], order: Order): WeaveRow[] => [...rows].sort(SORTS[order]);
@@ -54,7 +54,7 @@ export function firstLook(rows: readonly WeaveRow[]): FirstLook {
   // 지운 문서는 고칠 수 없다.
   const isFix = (r: WeaveRow): boolean => r.state !== 'gone' && (r.missed?.n ?? 0) > 0;
   const of = (state: DocUseState): WeaveRow[] => sorted(rows.filter((r) => r.state === state && !isFix(r)), 'recent');
-  const used = rows.filter((r) => r.state === 'used' && !isFix(r)).sort((a, b) => b.days - a.days || byName(a, b));
+  const used = of('used');
   return {
     fix: rows.filter(isFix).sort((a, b) => b.missed!.n - a.missed!.n || Number(a.calls > 0) - Number(b.calls > 0) || b.days - a.days || byName(a, b)),
     rest: used.filter((r) => r.days !== 1), once: used.filter((r) => r.days === 1),

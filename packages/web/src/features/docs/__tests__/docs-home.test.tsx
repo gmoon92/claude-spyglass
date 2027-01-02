@@ -491,6 +491,19 @@ it('서버가 센 뒤에 막 부른 문서는 사용된 것이다. 글이 실려
   expect([look.once, look.rest, look.gone].map((l) => l.map((r) => r.name))).toEqual([['fresh'], ['followed'], ['left']]);
 });
 
+it('처음 목록의 차례는 메뉴의 「최근에 사용된 순」과 같다. 마지막 날이 같으면 사용된 날이 많은 것, 그다음 이름이다', async () => {
+  const called = (name: string, ...days: string[]) => ({ name, kind: 'skill', days: days.map((date) => ({ date, calls: 1 })), edited: [] });
+  answers['/api/again?'] = feed([]);
+  answers['/api/picture/docs'] = { ...DAYS, docs: [called('often', '2027-03-02', '2027-03-03', '2027-03-04'), called('b-two', '2027-03-20', '2027-03-25'), called('a-two', '2027-03-20', '2027-03-25'), called('c-three', '2027-03-20', '2027-03-21', '2027-03-25')] };
+  answers['/api/docs-health?'] = { ...HEALTH, docs: [], uses: [use('often', 'used', '2027-03-04'), use('followed', 'used', '2027-03-10'), ...['a-two', 'b-two', 'c-three'].map((name) => use(name, 'used', '2027-03-25'))] };
+  await open('/docs');
+  await settle();
+  const first = names();
+  await pickSift('show-used', 'order-recent');
+  const wanted = ['c-three', 'a-two', 'b-two', 'followed', 'often'];
+  expect([first, names()]).toEqual([wanted, wanted]);
+});
+
 it('고른 종류는 화면을 새로 열어도 그대로다. 모르는 값이면 모든 종류다', async () => {
   answers['/api/again?'] = feed([]);
   const again = async (): Promise<void> => {
