@@ -11,7 +11,18 @@ const message = (a, masked = false, locale = 'ko') => alertMessage(a, { now: NOW
 describe('alertMessage', () => {
   it('세션 알림 — 이름과 값, 누르면 그 세션', () => {
     expect(message(failures(1))).toEqual({ title: '같은 도구에서 오류가 연속으로 났습니다', body: 'demo-app · Bash 4회', path: '/sessions/abcdef12-0000' });
-    expect(message({ ...failures(1), kind: 'context', pct: 90 }).body).toBe('demo-app · 90%');
+    expect(message({ ...failures(1), kind: 'context', pct: 90 }).body).toBe('demo-app · 90% · 새 대화를 열거나 압축하세요');
+  });
+  it('모델의 한도로 나눈 몫이면 그 수도 적는다', () => {
+    const body = (why, locale) => message({ ...failures(1), kind: 'context', pct: 90, basis: { max: 1_000_000, why } }, false, locale).body;
+    expect(body('model')).toContain(' · 모델 한도 100만 중 90% · ');
+    expect(body('unknown', 'en')).toContain(' · 90% of the model’s 1M limit · ');
+    expect(body('default')).toContain('demo-app · 90% · ');
+  });
+  it('이름이 길면 이름을 줄이고 할 일은 남긴다', () => {
+    const body = message({ ...failures(1, { session: { ...session, project_name: 'long-name-'.repeat(12) } }), kind: 'context', pct: 90 }).body;
+    expect(body).toMatch(/^long-name-.*… · 90% · 새 대화를 열거나 압축하세요$/);
+    expect(body.length).toBeLessThan(60);
   });
   it('가리기가 켜지면 이름 대신 번호', () => {
     expect(message(failures(1), true).body).toBe('대화 7 · Bash 4회');

@@ -167,6 +167,7 @@
   "again.word.stopped": "재발 없음",
   "again.word.stuck-count": "반복된 오류 {{n}}",
   "alerts.context": "컨텍스트가 거의 찼습니다",
+  "alerts.context-do": "새 대화를 열거나 압축하세요",
   "alerts.empty": "아직 알림이 없습니다",
   "alerts.failures": "같은 도구에서 오류가 연속으로 났습니다",
   "alerts.failures-detail": "{{tool}} {{count}}회",

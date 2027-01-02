@@ -174,6 +174,7 @@
   "again.word.stopped": "No recurrence",
   "again.word.stuck-count": "Recurring errors {{n}}",
   "alerts.context": "Context is almost full",
+  "alerts.context-do": "Start a new conversation or compact this one",
   "alerts.empty": "No alerts yet",
   "alerts.failures": "The same tool keeps failing",
   "alerts.failures-detail": "{{tool}} {{count}} times",

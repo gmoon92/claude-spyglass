@@ -16,11 +16,18 @@ const SESSIONS_PATH = '/sessions';
 const LIMITS_PATH = '/?panel=limit';
 /** 맥이 보이는 것은 이보다 짧다. */
 const BODY_MAX = 300;
+/** 맥은 글의 뒤를 자른다. 할 일이 남도록 이름을 줄인다. */
+const NAME_MAX = 32;
+const shortName = (name) => { const letters = Array.from(name); return letters.length > NAME_MAX ? `${letters.slice(0, NAME_MAX - 1).join('')}…` : name; };
 const sessionPath = (id) => `${SESSIONS_PATH}/${encodeURIComponent(id)}`;
+
+/** 「90%」. 모델의 한도로 나눈 것이면 그 수도 적는다. 말은 웹 components/picture/context-words.ts 와 같다. */
+const ofModel = ({ pct, basis }, t, locale) => (basis?.why === 'model' || basis?.why === 'unknown'
+  ? t.contextOfModel(new Intl.NumberFormat(locale, { notation: 'compact', maximumFractionDigits: 1 }).format(basis.max), pct) : `${pct}%`);
 
 /**
  * @param {{ id: number, at: number, kind: string, count: number, session: { id: string, project_name: string | null, alias_no: number | null } | null,
- *   asked_at?: number, pct?: number, tool?: string, streak?: number, window?: string, status?: string, resets_at?: number, full_at?: number | null }} a
+ *   asked_at?: number, pct?: number, basis?: { max: number, why: string } | null, tool?: string, streak?: number, window?: string, status?: string, resets_at?: number, full_at?: number | null }} a
  * @param {{ now: number, locale: string, masked: boolean, ask?: { name: string | null, text: string | null } }} ctx ask 는 그 물음의 /api/now 줄. 비밀번호와 키는 서버가 가렸다
  * @returns {{ title: string, body: string, path: string } | null} 이 앱이 모르는 종류면 null
  */
@@ -33,7 +40,7 @@ export function alertMessage(a, { now, locale, masked, ask }) {
   const about = (value) => (a.session ? `${name()} · ${value}` : t.sessions(a.count));
   const path = a.session ? sessionPath(a.session.id) : SESSIONS_PATH;
   switch (a.kind) {
-    case 'context': return { title: t.context, body: about(`${a.pct}%`), path };
+    case 'context': return { title: t.context, body: a.session ? `${shortName(name())} · ${ofModel(a, t, locale)} · ${t.contextDo}` : t.sessions(a.count), path };
     case 'failures': return { title: t.failures, body: about(t.failuresDetail(a.tool, a.streak)), path };
     case 'limit': {
       const reset = t.resetAt(clockLabel(a.resets_at, now, locale, 'weekday'));

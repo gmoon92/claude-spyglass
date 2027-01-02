@@ -47,6 +47,8 @@ export const DESKTOP_TEXT = {
     },
     alerts: {
       context: '컨텍스트가 거의 찼습니다',
+      contextDo: '새 대화를 열거나 압축하세요',
+      contextOfModel: (n, pct) => `모델 한도 ${n} 중 ${pct}%`,
       failures: '같은 도구에서 오류가 연속으로 났습니다',
       failuresDetail: (tool, n) => `${tool} ${n}회`,
       limitFive: '5시간 한도에 가까워졌습니다',
@@ -183,6 +185,8 @@ export const DESKTOP_TEXT = {
     },
     alerts: {
       context: 'Context is almost full',
+      contextDo: 'Start a new conversation or compact this one',
+      contextOfModel: (n, pct) => `${pct}% of the model’s ${n} limit`,
       failures: 'The same tool keeps failing',
       failuresDetail: (tool, n) => `${tool} ${n} times`,
       limitFive: 'Approaching the 5-hour limit',
@@ -318,6 +322,8 @@ export const DESKTOP_TEXT = {
     },
     alerts: {
       context: 'コンテキストがほぼいっぱいです',
+      contextDo: '新しい会話を始めるか、圧縮してください',
+      contextOfModel: (n, pct) => `モデル上限${n}の${pct}%`,
       failures: '同じツールでエラーが続いています',
       failuresDetail: (tool, n) => `${tool} ${n}回`,
       limitFive: '5時間制限に近づいています',
@@ -451,6 +457,8 @@ export const DESKTOP_TEXT = {
     },
     alerts: {
       context: '上下文快满了',
+      contextDo: '请新建对话或压缩此对话',
+      contextOfModel: (n, pct) => `占模型上限${n}的${pct}%`,
       failures: '同一工具连续出错',
       failuresDetail: (tool, n) => `${tool} ${n}次`,
       limitFive: '接近 5小时限制',

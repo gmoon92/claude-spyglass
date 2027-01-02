@@ -167,6 +167,7 @@
   "again.word.stopped": "再発なし",
   "again.word.stuck-count": "繰り返し起きたエラー {{n}}",
   "alerts.context": "コンテキストがほぼいっぱいです",
+  "alerts.context-do": "新しい会話を始めるか、圧縮してください",
   "alerts.empty": "まだ通知はありません",
   "alerts.failures": "同じツールでエラーが続いています",
   "alerts.failures-detail": "{{tool}} {{count}}回",

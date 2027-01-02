@@ -167,6 +167,7 @@
   "again.word.stopped": "未再出现",
   "again.word.stuck-count": "反复出现的错误 {{n}}",
   "alerts.context": "上下文快满了",
+  "alerts.context-do": "请新建对话或压缩此对话",
   "alerts.empty": "暂无通知",
   "alerts.failures": "同一工具连续出错",
   "alerts.failures-detail": "{{tool}} {{count}}次",

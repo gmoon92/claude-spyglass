@@ -69,6 +69,16 @@ describe('AlertsButton', () => {
     expect(gone).toEqual(['/sessions/s1', '/?panel=limit', '/sessions']);
   });
 
+  it('컨텍스트가 거의 찼으면 할 일을 함께 적는다', async () => {
+    server = { alerts: [{ id: 4, at: AT, kind: 'context', count: 1, session, pct: 90 }], muted: [] };
+    await open();
+    expect(row('context').querySelector('span')!.textContent).toBe('demo-app · 90% · ui:alerts.context-do');
+    server = { alerts: [{ id: 4, at: AT, kind: 'context', count: 1, session, pct: 90, basis: { max: 1_000_000, why: 'model' } }], muted: [] };
+    await press(host.querySelector('[data-alerts-toggle]'));
+    await open();
+    expect(row('context').querySelector('span')!.textContent).toBe('demo-app · ui:context.of-model · ui:alerts.context-do');
+  });
+
   it('가리기가 켜지면 프로젝트 이름을 보이지 않는다', async () => {
     act(() => setPrivacyMask(true));
     await open();
