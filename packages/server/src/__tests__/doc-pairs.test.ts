@@ -30,11 +30,13 @@ const say = (talk: string, turn: string, at: number, text = '정리해 줘', pro
   req(talk, at, { turn_id: turn, type: 'prompt', preview: text, prompt_origin, slash_command: resolveSlashCommand(db, text), payload: JSON.stringify({ prompt: text, cwd: ROOT }) });
 const call = (talk: string, turn: string, at: number, name: string, p: Record<string, unknown> = {}): void =>
   req(talk, at, { turn_id: turn, type: 'tool_call', tool_name: 'Skill', event_type: 'tool', tool_detail: name, tool_use_id: `t${++seq}`, ...p });
-const batch = (talk: string, at: number, agent_id: string | null = null): void =>
-  createEvent(db, { event_id: `e${++seq}`, event_type: 'PostToolBatch', session_id: talk, timestamp: at, agent_id, payload: '{}' } as never);
-const forked = (talk: string, at: number, name: string, agent_id: string | null = null): void => {
-  recordForkedSkills(db, { session_id: talk, timestamp: at }, { tool_calls: [{ tool_name: 'Skill', tool_use_id: `f${++seq}`, tool_input: { skill: name }, tool_response: `Skill "${name}" completed (forked execution).\n\nResult:\n끝` }] });
-  batch(talk, at, agent_id);
+const batch = (talk: string, at: number, agent_id: string | null = null, ids: string[] = []): void =>
+  createEvent(db, { event_id: `e${++seq}`, event_type: 'PostToolBatch', session_id: talk, timestamp: at, agent_id, payload: JSON.stringify({ tool_calls: ids.map((tool_use_id) => ({ tool_name: 'Skill', tool_use_id })) }) } as never);
+/** withIds 는 같은 묶음에서 함께 부른 것이다. */
+const forked = (talk: string, at: number, name: string, agent_id: string | null = null, withIds: string[] = []): void => {
+  const tool_use_id = `f${++seq}`;
+  recordForkedSkills(db, { session_id: talk, timestamp: at }, { tool_calls: [{ tool_name: 'Skill', tool_use_id, tool_input: { skill: name }, tool_response: `Skill "${name}" completed (forked execution).\n\nResult:\n끝` }] });
+  batch(talk, at, agent_id, [tool_use_id, ...withIds]);
 };
 const read = async <T>(path: string): Promise<T> => ((await (await apiRouter(new Request(`http://x/api/docs-health/${path}`), db)).json()) as { data: T }).data;
 const short = ({ from, to, ordered, turns }: DocLink): string => `${from.name}${ordered ? '>' : '~'}${to.name} ${turns}`;
@@ -179,6 +181,77 @@ describe('차례와 수', () => {
     say('same', 'same-2', START + MIN); call('same', 'same-2', START + MIN + 1, 'graph'); call('same', 'same-2', START + MIN + 2, 'table'); call('same', 'same-2', START + MIN + 3, 'graph');
     clearDocsHealthCache();
     expect(await linksOf('table', 'graph')).toEqual(['graph>table 1', 'graph~table 1', 'table>graph 1']); // 마지막 것은 fork-1
+  });
+
+  describe('한 응답에서 나란히 부른 것은 차례를 모른다', () => {
+    /** 부름마다 [문서, 시작한 때]. 한 묶음이다. */
+    const together = (talk: string, turn: string, ends: number, calls: Array<[string, number]>, p: Record<string, unknown> = {}): void => {
+      const ids = calls.map(([name, at]) => { const id = `b${++seq}`; call(talk, turn, at, name, { tool_use_id: id, ...p }); return id; });
+      batch(talk, ends, (p.agent_id as string | undefined) ?? null, ids);
+    };
+    const talkOf = (id: string): string => { createSession(db, { id, project_name: 'hub', started_at: START }); return id; };
+    beforeAll(() => {
+      const ins = db.query("INSERT INTO meta_documents (type, name, source, source_root, file_path, description) VALUES ('skill', ?, 'projectSettings', ?, ?, '글')");
+      for (const n of ['pa', 'pb', 'pc', 'pd', 'pe', 'pf', 'pg']) ins.run(n, ROOT, join(ROOT, '.claude/skills', n, 'SKILL.md'));
+    });
+
+    it('시작한 때가 수십 초 달라도 그렇고, 다른 요청에서 차례로 부른 것은 그대로 앞이나 뒤다', async () => {
+      const t = talkOf('par');
+      say(t, 'par-1', START); together(t, 'par-1', START + 60_000, [['pa', START + 1], ['pb', START + 40_000]]);
+      say(t, 'par-2', START + 2 * MIN); together(t, 'par-2', START + 2 * MIN + 9, [['pa', START + 2 * MIN + 1], ['pb', START + 2 * MIN + 2]]);
+      say(t, 'par-3', START + 4 * MIN); together(t, 'par-3', START + 4 * MIN + 5, [['pb', START + 4 * MIN + 1]]); together(t, 'par-3', START + 4 * MIN + 9, [['pa', START + 4 * MIN + 6]]);
+      clearDocsHealthCache();
+      expect(await linksOf('pa', 'pb')).toEqual(['pa~pb 2', 'pb>pa 1']);
+    });
+
+    it('처음 사용된 때로 가른다. 앞에서 이미 썼으면 뒤에 나란히 불러도 차례가 있다', async () => {
+      const t = talkOf('first');
+      say(t, 'first-1', START); together(t, 'first-1', START + 5, [['pc', START + 1]]); together(t, 'first-1', START + 9, [['pd', START + 6], ['pc', START + 7]]);
+      clearDocsHealthCache();
+      expect(await linksOf('pc', 'pd')).toEqual(['pc>pd 1']);
+    });
+
+    it('에이전트와 그 안에서 부른 스킬은 나란히가 아니다. 등록되지 않은 에이전트도 이름이 나온다', async () => {
+      const t = talkOf('inside');
+      say(t, 'inside-1', START);
+      call(t, 'inside-1', START + 1, 'Explore', { tool_name: 'Agent', tool_use_id: 'outer' });
+      together(t, 'inside-1', START + 20, [['pe', START + 10], ['pf', START + 11]], { agent_id: 'sub' });
+      batch(t, START + 50, null, ['outer']);
+      clearDocsHealthCache();
+      expect(await linksOf('Explore', 'pe', 'pf')).toEqual(['Explore>pe 1', 'Explore>pf 1', 'pe~pf 1']);
+    });
+
+    it('갈라 실행된 스킬도 함께 부른 것과는 차례가 없다. 함께 부른 것이 묶음보다 늦게 적혔어도 그렇다', async () => {
+      const t = talkOf('forks');
+      say(t, 'forks-1', START); call(t, 'forks-1', START + 31, 'pa', { tool_use_id: 'beside' }); forked(t, START + 30, 'pg', null, ['beside']);
+      clearDocsHealthCache();
+      expect(await linksOf('pg', 'pa')).toEqual(['pa~pg 1']);
+    });
+
+    it('처음 부른 것이 갈라 실행된 것이면 그때로 가른다. 뒤에 다른 문서와 나란히 불러도 차례가 있다', async () => {
+      const t = talkOf('fork-first');
+      say(t, 'fork-first-1', START); forked(t, START + 30, 'pe'); together(t, 'fork-first-1', START + 60, [['pb', START + 50], ['pe', START + 51]]);
+      clearDocsHealthCache();
+      expect(await linksOf('pe', 'pb')).toEqual(['pe>pb 1']);
+    });
+
+    it('나란히 부른 에이전트가 도는 사이 그 안의 묶음이 여럿 끝나도 제 묶음을 찾는다', async () => {
+      const t = talkOf('long');
+      say(t, 'long-1', START); call(t, 'long-1', START + 1, 'Plan', { tool_name: 'Agent', tool_use_id: 'slow' }); call(t, 'long-1', START + 2, 'pf', { tool_use_id: 'quick' });
+      for (let i = 1; i <= 5; i++) batch(t, START + 10 * i, 'in-slow', [`안의 부름 ${i}`]);
+      batch(t, START + 90, null, ['slow', 'quick']);
+      clearDocsHealthCache();
+      expect(await linksOf('Plan', 'pf')).toEqual(['Plan~pf 1']);
+    });
+
+    it('제 묶음이 남지 않았으면 시각으로 가르고, 제 묶음보다 늦게 적힌 부름도 그 묶음을 찾는다', async () => {
+      const t = talkOf('odd');
+      say(t, 'odd-1', START); call(t, 'odd-1', START + 1, 'pg'); call(t, 'odd-1', START + 2, 'pa'); batch(t, START + 9, null, ['다른 부름']);
+      say(t, 'odd-2', START + MIN); together(t, 'odd-2', START + MIN + 5, [['pg', START + MIN + 1], ['pd', START + MIN + 6]]);
+      clearDocsHealthCache();
+      expect(await linksOf('pg', 'pa')).toEqual(['pa~pg 1', 'pg>pa 1']); // 앞의 것은 forks-1
+      expect(await linksOf('pg', 'pd')).toEqual(['pd~pg 1']);
+    });
   });
 
   it('줄마다 적힌 수와 나온 요청의 수가 같고, 요청마다 두 문서가 적힌 차례로 있다', async () => {
