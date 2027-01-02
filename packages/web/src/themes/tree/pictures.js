@@ -309,22 +309,22 @@
       });
     }
 
-    /** 나무 한 그루. 꼭대기가 쓴 양, 잎의 빛깔이 대화, 그 빛깔의 높이가 그 대화의 몫이다. */
+    /** 나무 한 그루. 꼭대기가 쓴 양, 잎의 빛깔이 대화, 그 빛깔의 높이가 그 대화의 몫이다. 높이는 눈금과 같은 foot 에서 재고, 줄기만 땅까지 내려간다. */
     function tree(g, b, isHung, sway, hung) {
-      const { css, tone, isDay, ground, small } = G, { pick } = m.o, total = b.tall, scale = total / b.total;
+      const { css, tone, isDay, ground, foot, small } = G, { pick } = m.o, total = b.tall, scale = total / b.total;
       if (!(total >= 2)) return;
       const talk = pickedTalk(), id = isDay ? b.at : dayId(b.at);
       g.globalAlpha = (pick?.kind === 'rest' || pick?.kind === 'day') && pick.id !== id ? .35 : 1;
       const layers = talk !== null && !isDay ? portion(b, talk) : b.layers.map((p) => ({ ...p, tone: talk !== null && p.id !== talk ? '--pale' : p.tone }));
       const r = rng(900 + b.i * 7), low = b.low * scale, wide = b.wide * Math.min(1, .4 + scale * .6);
-      const at = (t) => [b.x + b.bend * Math.sin(t / total * Math.PI) + sway * (t / total) ** 2, ground + 1 - t];
+      const at = (t) => [b.x + b.bend * Math.sin(t / total * Math.PI) + sway * (t / total) ** 2, foot - t];
       const toneAt = (t) => { const q = (t + (r() - .5) * Math.min(16, total * .1)) / scale; return (layers.find((p) => q <= p.hi) || layers.at(-1)).tone; };
       const half = (t) => { const u = clamp((t - low) / (total - low), 0, 1), full = isDay ? Math.min(1, .72 + u * 2.4) * (1 - u) ** .5 : Math.sin(Math.PI * Math.min(1, .2 + u * .8)) ** .7; return wide * Math.max(.2, full) * (1 + .2 * Math.sin(t / 15 + b.lobe) + .1 * Math.sin(t / 6.3 + b.lobe * 2)); };
       // 줄기
-      const base = clamp(total * .028, 2, 7), edge = (t, side) => { const [x, y] = at(t * total * .94); g.lineTo(x + side * (base * (1 - t * .85) * .5 + (t < .05 ? base * .35 : 0)), y); };
+      const base = clamp(total * .028, 2, 7), edge = (t, side) => { const [x, y] = at(t * total * .94); g.lineTo(x + side * (base * (1 - t * .85) * .5 + (t < .05 ? base * .35 : 0)), t ? y : ground + 1); };
       g.fillStyle = css('--bark'); g.beginPath(); for (let i = 0; i <= 10; i++) edge(i / 10, -1); for (let i = 10; i >= 0; i--) edge(i / 10, 1); g.fill();
       // 가지와 잎. 어느 잎도 꼭대기를 넘지 않는다
-      const step = clamp(wide * .5, 6.5, 13), size = clamp(wide * .86, 6, 15), tiers = Math.max(1, Math.floor((total - low) / step)), top = ground - total;
+      const step = clamp(wide * .5, 6.5, 13), size = clamp(wide * .86, 6, 15), tiers = Math.max(1, Math.floor((total - low) / step)), top = foot - total;
       g.lineCap = 'round'; g.lineWidth = Math.max(.8, base * .26); g.strokeStyle = css('--bark-2');
       for (let j = 0; j < tiers; j++) {
         for (const side of [-1, 1]) {
@@ -550,7 +550,7 @@
         const near = marks.findLast((q) => Math.hypot(q.x - x, q.y - y) < q.near);
         if (near) return { kind: near.kind, id: near.id, x: near.x, y: near.y };
         if (isDay && !small) {
-          const close = trees.filter((b) => Math.abs(b.x - x) < gap * 1.2).flatMap((b) => fruitsOf(b).filter((q) => q.isRipe).map((q) => ({ b, q, x: b.x + b.bend * Math.sin(q.t / b.total * Math.PI) + q.side * (b.reach?.(q.t) ?? 0) * .8, y: ground + 4 - q.t }))).find((q) => Math.hypot(q.x - x, q.y - y) < q.q.r + 2);
+          const close = trees.filter((b) => Math.abs(b.x - x) < gap * 1.2).flatMap((b) => fruitsOf(b).filter((q) => q.isRipe).map((q) => ({ b, q, x: b.x + b.bend * Math.sin(q.t / b.total * Math.PI) + q.side * (b.reach?.(q.t) ?? 0) * .8, y: G.foot + 3 - q.t }))).find((q) => Math.hypot(q.x - x, q.y - y) < q.q.r + 2);
           if (close) return { kind: 'talk', id: close.q.id, at: close.b.at, made: close.q.made, x: close.x, y: close.y };
         }
         const slot = Math.floor((x - x0) / gap), b = trees.find((q) => q.slot === slot && q.sum > 0);
@@ -558,8 +558,8 @@
         if (storm && y < ground && y > S.top && (!b || y < b.top - 12)) return { kind: 'sky', id: storm.q.from, x: (storm.a + storm.b) / 2, y: Math.min(ground - G.high, b ? b.top - 12 : ground) };
         if (slot < 0 || slot >= n || !b) return null;
         if (!isDay) return { kind: 'day', id: dayId(b.at), x: b.x, y: b.top };
-        const up = ground + 1 - y, on = up >= 0 && b.layers.find((p, i) => up <= p.hi && (up >= p.lo || i === 0));
-        return on && on.id !== 'rest' ? { kind: 'talk', id: on.id, at: b.at, x: b.x, y: ground - on.hi } : { kind: 'rest', id: b.at, x: b.x, y: b.top };
+        const up = G.foot - y, on = y <= ground + 1 && b.layers.find((p, i) => up <= p.hi && (up >= p.lo || i === 0));
+        return on && on.id !== 'rest' ? { kind: 'talk', id: on.id, at: b.at, x: b.x, y: G.foot - on.hi } : { kind: 'rest', id: b.at, x: b.x, y: b.top };
       },
     };
   }
