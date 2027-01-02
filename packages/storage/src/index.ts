@@ -578,6 +578,7 @@ export {
   listMetaDocsWithUsage,
   metaDocCallAlias,
   namerOf,
+  slashAliases,
   getMetaDocByFilePath,
   countMetaDocs,
   getMetaFlowAggregate,

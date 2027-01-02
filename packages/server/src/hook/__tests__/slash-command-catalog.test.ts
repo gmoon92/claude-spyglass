@@ -14,19 +14,20 @@ import { afterEach, beforeEach, describe, expect, it } from 'bun:test';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { unlinkSync } from 'node:fs';
-import { SpyglassDatabase, createRequest, createSession, upsertMetaDocument } from '@spyglass/storage';
+import { SpyglassDatabase, createRequest, createSession, getRetentionCutoffTs, setMetadata, upsertMetaDocument } from '@spyglass/storage';
 import { resolveSlashCommand } from '../slash-command';
-import { backfillSlashCommands } from '../slash-command-backfill';
+import { backfillSlashCommands, slashNamesKnownFrom } from '../slash-command-backfill';
+import { linkExpansionToPrompt } from '../prompt-expansion';
 import { handleHookHttpRequest } from '../http-entry';
 
 const TEST_DB_PATH = join(tmpdir(), `spyglass-slash-${Date.now()}-${process.pid}-${crypto.randomUUID().slice(0, 8)}.db`);
 let db: SpyglassDatabase;
 const NOW = Date.now();
 
-function doc(type: 'skill' | 'command' | 'agent', name: string): void {
+function doc(type: 'skill' | 'command' | 'agent', name: string, file = `${name}.md`): void {
   upsertMetaDocument(db.instance, {
     type, name, source: 'projectSettings', source_root: '/repo',
-    file_path: `/repo/.claude/${type}s/${name}.md`, description: null,
+    file_path: `/repo/.claude/${type}s/${file}`, description: null,
     user_invocable: type !== 'agent', frontmatter_json: null, seen_at: NOW,
   });
 }
@@ -36,6 +37,8 @@ beforeEach(() => {
   doc('skill', 'commit');
   doc('command', 'review');
   doc('skill', 'cc:setup');
+  doc('skill', 'pretty-name', 'folder-name/SKILL.md');
+  doc('skill', 'other-review', 'review/SKILL.md');
   doc('agent', 'planner'); // 에이전트는 `/` 로 부르는 문서가 아니다
 });
 afterEach(() => {
@@ -48,6 +51,8 @@ describe('resolveSlashCommand — 카탈로그에 있는 이름만', () => {
     ['스킬 + 인자', '/commit 워크트리에서 경로 지정으로', 'commit'],
     ['명령, 인자 없음', '/review', 'review'],
     ['콜론 이름', '/cc:setup', 'cc:setup'],
+    ['폴더 이름은 그 문서의 이름으로', '/folder-name 정리', 'pretty-name'],
+    ['폴더 이름과 같은 이름의 문서가 있으면 그 문서', '/review 한 번', 'review'],
     ['앞 공백', '  /commit', 'commit'],
     ['첫 줄만 본다 — 둘째 줄의 /commit', '이거 해줘\n/commit', null],
     ['경로', '/Users/x/project 를 봐줘', null],
@@ -82,14 +87,14 @@ function post(body: Record<string, unknown>): Request {
 describe('/collect(UserPromptSubmit) — slash_command 저장', () => {
   it('/commit 은 저장하고 가상 tool_use_id 를 붙인다, /login·/Users 는 저장하지 않는다', async () => {
     const sid = `sl-${crypto.randomUUID()}`;
-    for (const prompt of ['/commit 메시지', '/login', '/Users/x 봐줘']) {
+    for (const prompt of ['/commit 메시지', '/login', '/Users/x 봐줘', '/folder-name']) {
       const res = await handleHookHttpRequest(post({ hook_event_name: 'UserPromptSubmit', session_id: sid, cwd: '/repo', prompt }), db);
       expect(res.status).toBe(200);
       await Bun.sleep(2);
     }
     const rows = db.instance.query("SELECT slash_command, tool_use_id, turn_id FROM requests WHERE session_id = ? AND type = 'prompt' ORDER BY timestamp")
       .all(sid) as Array<{ slash_command: string | null; tool_use_id: string | null; turn_id: string | null }>;
-    expect(rows.map((r) => r.slash_command)).toEqual(['commit', null, null]);
+    expect(rows.map((r) => r.slash_command)).toEqual(['commit', null, null, 'pretty-name']);
     expect(rows[0].tool_use_id).toBe(`slash:${rows[0].turn_id}`);
   });
 });
@@ -131,5 +136,36 @@ describe('backfillSlashCommands — 이전 행 채우기', () => {
     expect(again.skipped).toBe(true);
     const agg = db.instance.query("SELECT SUM(calls) AS n FROM stats_meta_usage_hourly WHERE kind = 'command' AND name = 'commit'").get() as { n: number };
     expect(agg.n).toBe(1);
+  });
+
+  it('예전 규칙으로 끝난 곳도 다시 훑어, 폴더 이름으로 부른 것을 그 문서의 이름으로 채운다', () => {
+    seed();
+    setMetadata(db.instance, 'backfill.slash_command.v1.done', '1');
+    createRequest(db.instance, { id: 'p4', session_id: 's', timestamp: T0 + 30, type: 'prompt', event_type: 'prompt', turn_id: 'T4', preview: '/folder-name' });
+    backfillSlashCommands(db.instance, { key: null });
+    expect(row('p4').slash_command).toBe('pretty-name');
+  });
+
+  it('언제부터 이름을 아는지: 끝나기 전에는 모르고, 읽지 못한 요청이 있으면 그 뒤부터다', () => {
+    seed();
+    expect(slashNamesKnownFrom(db.instance)).toBe(Infinity);
+    backfillSlashCommands(db.instance, { key: null });
+    const known = slashNamesKnownFrom(db.instance);
+    expect(Math.abs(known - getRetentionCutoffTs())).toBeLessThan(60_000);
+
+    db.instance.query("DELETE FROM metadata WHERE key LIKE 'backfill.slash_command.%'").run();
+    createRequest(db.instance, { id: 'p5', session_id: 's', timestamp: NOW - 1_000, type: 'prompt', event_type: 'prompt', turn_id: 'T5', preview: 'AAAA' });
+    db.instance.query("UPDATE requests SET preview_algo = 'aes256gcm' WHERE id = 'p5'").run();
+    backfillSlashCommands(db.instance, { key: null });
+    expect(slashNamesKnownFrom(db.instance)).toBe(NOW - 999);
+  });
+});
+
+describe('확장(UserPromptExpansion)이 준 폴더 이름', () => {
+  it('그 문서의 이름으로 단다', () => {
+    createSession(db.instance, { id: 'x', project_name: 'p', started_at: NOW });
+    createRequest(db.instance, { id: 'e1', session_id: 'x', timestamp: NOW, type: 'prompt', event_type: 'prompt', turn_id: 'X1', preview: '/folder-name' });
+    linkExpansionToPrompt(db.instance, 'x', { expansion_type: 'slash_command', command_name: 'folder-name', command_args: '', prompt: '/folder-name' }, NOW);
+    expect(db.instance.query("SELECT slash_command AS n FROM requests WHERE id = 'e1'").get()).toEqual({ n: 'pretty-name' });
   });
 });

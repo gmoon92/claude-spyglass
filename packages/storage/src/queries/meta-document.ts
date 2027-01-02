@@ -576,9 +576,21 @@ export function docNamer(docs: Parameters<typeof buildAliasMap>[0]): (kind: Meta
   };
 }
 
+const namedRows = (db: Database): MetaDocUsageRow[] =>
+  db.query('SELECT id, type, name, file_path, deleted_at FROM meta_documents').all() as MetaDocUsageRow[];
+
 /** 지운 것까지 모든 등록 행으로 만든 docNamer. */
-export const namerOf = (db: Database): ReturnType<typeof docNamer> =>
-  docNamer(db.query('SELECT id, type, name, file_path, deleted_at FROM meta_documents').all() as MetaDocUsageRow[]);
+export const namerOf = (db: Database): ReturnType<typeof docNamer> => docNamer(namedRows(db));
+
+/** 폴더(파일) 이름이 문서 이름과 다른 스킬과 명령: 폴더 이름 → 문서. 둘이 같은 폴더 이름이면 명령이 이긴다. */
+export function slashAliases(db: Database): Map<string, { kind: MetaDocType; name: string }> {
+  const aliases = buildAliasMap(namedRows(db));
+  const bySlash = new Map<string, { kind: MetaDocType; name: string }>();
+  for (const kind of ['skill', 'command'] as const) {
+    for (const [key, name] of aliases) if (key.startsWith(aliasKey(kind, ''))) bySlash.set(key.slice(aliasKey(kind, '').length), { kind, name });
+  }
+  return bySlash;
+}
 
 /** 별칭 이름으로 잡힌 미등록 행을 정의 행(같은 이름의 모든 경로 행)에 더하고 미등록 행은 지운다. */
 function mergeAliasOrphans(rows: MetaDocUsageRow[], aliases: Map<string, string>): MetaDocUsageRow[] {

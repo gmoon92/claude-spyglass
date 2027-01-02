@@ -21,7 +21,7 @@
  */
 import type { Database } from 'bun:sqlite';
 import { decodeText, getActiveKey, getEventsByTypesInRange } from '@spyglass/storage';
-import { isCatalogDoc } from './slash-command';
+import { catalogDocName } from './slash-command';
 import { markSlashCommand } from './slash-command-backfill';
 
 export const PROMPT_EXPANSION_EVENT = 'UserPromptExpansion';
@@ -46,7 +46,7 @@ const firstLine = (text: string): string => text.split('\n', 1)[0]!.trim();
 function expansionDocName(db: Database, p: ExpansionPayload): string | null {
   if (p.expansion_type !== 'slash_command' || typeof p.command_name !== 'string') return null;
   const name = p.command_name.replace(/^\//, '').trim();
-  return name && isCatalogDoc(db, name) ? name : null;
+  return name ? catalogDocName(db, name) : null;
 }
 
 /** 사용자가 친 첫 줄이 이 확장을 부른 명령 줄인가. */

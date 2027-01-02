@@ -5,6 +5,7 @@
  *   예전 규칙은 훅에 오지 않는 `<command-name>` 태그만 찾아 slash_command 가 0건이었다. 지난 프롬프트의 원문은
  *   requests.preview(앞 2,000자 — 첫 줄이면 충분)에 있지만 평문·zstd·AES 중 하나라 SQL 로는 못 푼다 → TS 로 풀어
  *   새 규칙(slash-command.ts resolveSlashCommand — 카탈로그에 있는 이름만)으로 한 번 채운다.
+ *   v2 는 폴더 이름으로 부른 것까지 채운다.
  *
  * 채울 때 함께 맞추는 것(새 행과 같은 모양이 되게):
  *   - 가상 tool_use_id 'slash:<turn_id>' (037, persist.ts 와 같다 — 비어 있을 때만)
@@ -21,12 +22,14 @@
  */
 
 import type { Database } from 'bun:sqlite';
-import { decodeText, getMetadata, logVerbose, setMetadata } from '@spyglass/storage';
+import { decodeText, getMetadata, getRetentionCutoffTs, logVerbose, setMetadata } from '@spyglass/storage';
 import { resolveSlashCommand } from './slash-command';
 
 /** metadata 키 — 진행 위치와 끝 표시. 규칙이 바뀌어 다시 채워야 하면 접미사를 올린다. */
-export const SLASH_BACKFILL_CURSOR_KEY = 'backfill.slash_command.v1.cursor';
-export const SLASH_BACKFILL_DONE_KEY = 'backfill.slash_command.v1.done';
+export const SLASH_BACKFILL_CURSOR_KEY = 'backfill.slash_command.v2.cursor';
+export const SLASH_BACKFILL_DONE_KEY = 'backfill.slash_command.v2.done';
+/** 글을 읽지 못해 이름을 가리지 못한 요청 가운데 마지막 것의 시각. */
+const SLASH_BACKFILL_UNREAD_KEY = 'backfill.slash_command.v2.unread_at';
 
 export interface SlashBackfillOptions {
   /** preview 암호화 키(getActiveKey). null 이면 암호문 행은 건너뛴다(채우지 않음). */
@@ -86,9 +89,12 @@ export function backfillSlashCommands(db: Database, opts: SlashBackfillOptions):
       return result;
     }
     db.transaction(() => {
+      let unreadAt: number | null = null;
       for (const r of rows) {
         result.scanned++;
-        const name = resolveSlashCommand(db, decodeOrNull(r.preview, r.preview_algo, opts.key));
+        const text = decodeOrNull(r.preview, r.preview_algo, opts.key);
+        if (text === null) unreadAt = r.timestamp;
+        const name = resolveSlashCommand(db, text);
         if (name) {
           markSlashCommand(db, r, name);
           result.updated++;
@@ -96,10 +102,19 @@ export function backfillSlashCommands(db: Database, opts: SlashBackfillOptions):
       }
       const last = rows[rows.length - 1];
       [ts, id] = [last.timestamp, last.id];
+      if (unreadAt !== null) setMetadata(db, SLASH_BACKFILL_UNREAD_KEY, String(unreadAt));
       setMetadata(db, SLASH_BACKFILL_CURSOR_KEY, `${ts}|${id}`);
     })();
   }
   return result;
+}
+
+/** 이 시각부터는 폴더 이름으로 부른 것도 빠짐없이 적혀 있다. 그 앞은 원본이 없거나 읽지 못해 모른다. 채우기가 끝나기 전이면 Infinity. */
+export function slashNamesKnownFrom(db: Database): number {
+  const done = getMetadata(db, SLASH_BACKFILL_DONE_KEY);
+  if (!done) return Infinity;
+  const unread = getMetadata(db, SLASH_BACKFILL_UNREAD_KEY);
+  return Math.max(getRetentionCutoffTs(Number(done)), unread ? Number(unread) + 1 : 0);
 }
 
 function parseCursor(v: string | null): [number, string] {

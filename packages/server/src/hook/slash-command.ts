@@ -9,13 +9,13 @@
  * 규칙(M1 — 오탐 0 이 히트율의 전제):
  *  - 후보: 첫 줄이 `/이름 인자` 꼴(앞 공백 허용). 이름 뒤는 공백이나 줄 끝 — `/Users/x` 처럼 `/` 가 다시 오면 경로라 아니다.
  *    `<command-name>` 태그가 있으면 그것도 후보(transcript 를 거친 입력과 호환).
- *  - 저장: 그 이름이 카탈로그(meta_documents, 스킬·명령, 지워지지 않음)에 있을 때만. `/login`·`/clear` 같은
+ *  - 저장: 그 이름이 카탈로그(meta_documents, 스킬·명령, 지워지지 않음)에 있을 때만. 폴더 이름으로 불렀으면 그 문서의 이름을 남긴다. `/login`·`/clear` 같은
  *    내장 명령은 문서가 아니라 히트율 대상이 아니다.
  *
  * 외부 노출:
  *  - extractSlashCommand(prompt): 후보 이름(카탈로그 확인 전, 순수 함수) 또는 null
  *  - resolveSlashCommand(db, prompt): 카탈로그에 있는 이름 또는 null
- *  - isCatalogDoc(db, name): 카탈로그에 있는 이름인가
+ *  - catalogDocName(db, called): 부른 이름(문서 이름이나 폴더 이름)의 문서 이름 또는 null
  *
  * 대체 수단: UserPromptExpansion 이 오면 그 이름이 먼저다(prompt-expansion.ts — 있으면 쓰고 없으면 이 정규식).
  *
@@ -26,6 +26,7 @@
  */
 
 import type { Database } from 'bun:sqlite';
+import { slashAliases } from '@spyglass/storage';
 
 const COMMAND_NAME_RE = /<command-name>\s*\/?([^<\s]+)\s*<\/command-name>/;
 /** 첫 줄 `/이름` — 이름 글자는 스킬 이름 규칙(영숫자·`:`·`_`·`-`), 뒤는 공백이나 끝(`/` 가 오면 경로). */
@@ -53,14 +54,16 @@ const SQL_IN_CATALOG = `
   LIMIT 1
 `;
 
-/** 이름이 카탈로그(스킬·명령, 지워지지 않음)에 있나 — 직접 부름으로 남길 수 있는 이름인가(prompt-expansion.ts 도 쓴다). */
-export function isCatalogDoc(db: Database, name: string): boolean {
-  return db.query(SQL_IN_CATALOG).get(name) !== null;
+/**
+ * 부른 이름의 문서 이름. 카탈로그(스킬·명령, 지워지지 않음)에 그 이름이 있으면 그대로, 폴더 이름이면 그 문서의 이름, 아니면 null.
+ * prompt-expansion.ts 도 쓴다.
+ */
+export function catalogDocName(db: Database, called: string): string | null {
+  return db.query(SQL_IN_CATALOG).get(called) !== null ? called : slashAliases(db).get(called)?.name ?? null;
 }
 
-/** 저장할 slash_command — 후보가 카탈로그(스킬·명령)에 있을 때만 그 이름, 아니면 null. */
+/** 저장할 slash_command — 후보가 카탈로그(스킬·명령)에 있을 때만 그 문서의 이름, 아니면 null. */
 export function resolveSlashCommand(db: Database, prompt: string | undefined | null): string | null {
   const name = extractSlashCommand(prompt);
-  if (!name) return null;
-  return isCatalogDoc(db, name) ? name : null;
+  return name ? catalogDocName(db, name) : null;
 }
