@@ -18,7 +18,7 @@ const unusedDoc = (id: number, name: string, kind: 'skill' | 'agent' | 'command'
 });
 
 const repeated: TrimItem = {
-  key: 'repeated-rule:9f3a61c8d204', kind: 'repeated-rule', name: 'CLAUDE.md', doc: { id: 40, kind: 'rule' }, place: `${REPO}/CLAUDE.md`,
+  key: 'repeated-rule:9f3a61c8d204', kind: 'repeated-rule', name: 'CLAUDE.md', doc: null, place: `${REPO}/CLAUDE.md`,
   excluded: false, session_id: null,
   why: {
     places: [`${REPO}/CLAUDE.md`, `${REPO}/.claude/rules/watering.md`],
@@ -52,8 +52,9 @@ function branchesOf(items: TrimItem[], done: TrimDone[] = []): TrimBranch[] {
   const was = (kind: TrimDone['kind']) => done.filter((d) => d.kind === kind);
   return [
     { kind: 'rule', docs: [
-      twig('rule:garden', 'CLAUDE.md', null, null, of('repeated-rule')[0]?.key ?? null, was('repeated-rule')[0]?.key ?? null),
-      twig('rule:watering', 'watering.md', null, null),
+      twig('rule:1b7e04aa93c2', 'CLAUDE.md', null, null, of('repeated-rule')[0]?.key ?? null, was('repeated-rule')[0]?.key ?? null),
+      twig('rule:c40d5e91f6b8', 'CLAUDE.md', null, null), // 이름이 같은 규칙. 프로젝트마다 CLAUDE.md 가 있다
+      twig('rule:7a2f8c13d05e', 'watering.md', null, null),
     ] },
     { kind: 'skill', docs: [
       ...of('unused-doc').map((i) => twig(`${i.doc?.kind}:${i.name}`, i.name, i.kind === 'unused-doc' && i.why.last_used !== null ? 4 : 0, 0, i.key)),
@@ -77,13 +78,13 @@ const talks: TrimTalk[] = [
 ];
 
 const usualItems: TrimItem[] = [
-  server,
   unusedDoc(11, 'compost-guide', 'skill', 410, '2026-02-11', 'compost-helper'),
+  server,
   repeated,
-  hook,
-  idleTalk,
-  unusedDoc(12, 'frost-watch', 'agent', null),
   longTalk,
+  idleTalk,
+  hook,
+  unusedDoc(12, 'frost-watch', 'agent', null),
 ];
 
 /** 보통: 여섯 종류가 모두 있다. 줄어드는 양을 재지 못한 것과, 사람이 제외한 것이 하나씩 있다. */
@@ -122,19 +123,19 @@ export const trimTwelve: Trim = { ...trimUsual, unused: 17, items: twelveItems, 
 
 const moved: TrimDone = {
   key: 'unused-doc:skill:old-planner', kind: 'unused-doc', name: 'old-planner', on: '2026-05-16', how: 'moved',
-  from: `${HOME}/skills/old-planner/SKILL.md`, to: `${HOME}/archive/skills/old-planner/SKILL.md`, before: 18_200, after: 17_800,
+  from: `${HOME}/skills/old-planner/SKILL.md`, to: `${HOME}/archive/skills/old-planner/SKILL.md`, before: 400, after: 0,
   state: 'watching', quiet_days: 4, wanted_again: null,
 };
 const unloaded: TrimDone = {
   key: 'unused-tool:tide-table', kind: 'unused-tool', name: 'tide-table', on: '2026-05-02', how: 'unloaded',
-  from: null, to: null, before: 20_600, after: 18_200, state: 'quiet', quiet_days: 14, wanted_again: null,
+  from: null, to: null, before: 2_400, after: 0, state: 'quiet', quiet_days: 14, wanted_again: null,
 };
 const cut: TrimDone = {
   key: 'repeated-rule:9f3a61c8d204', kind: 'repeated-rule', name: 'CLAUDE.md', on: '2026-05-15', how: 'sentences_cut',
-  from: `${REPO}/CLAUDE.md`, to: null, before: 18_260, after: 18_200, state: null, quiet_days: null, wanted_again: null,
+  from: `${REPO}/CLAUDE.md`, to: null, before: 60, after: 0, state: null, quiet_days: null, wanted_again: null,
 };
 
-const afterItems: TrimItem[] = [hook, longTalk];
+const afterItems: TrimItem[] = [longTalk, hook];
 const afterDone: TrimDone[] = [moved, cut, unloaded];
 /** 다듬은 뒤: 보는 중인 문서, 14일이 지난 서버, 세지 않는 겹친 문장. */
 export const trimAfter: Trim = { ...trimUsual, start: { tokens: 17_800, docs: 43, before_tokens: 18_200 }, items: afterItems, talks: talks.slice(0, 2), unused: 10, done: afterDone, saved: 2_860, branches: branchesOf(afterItems, afterDone) };

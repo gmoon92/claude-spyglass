@@ -25,6 +25,7 @@ export interface TrimWhy {
   'slow-hook': { times: number };
   /** full: 담을 수 있는 길이 가운데 지금 쓴 몫(0~1). */
   'long-talk': { full: number };
+  /** days: 대기한 날 수. 하루가 안 되면 0. */
   'idle-talk': { days: number; memory_bytes: number | null };
 }
 
@@ -33,14 +34,15 @@ export type TrimSaves = { tokens: number; per: 'start' | 'request' } | { memory_
 
 interface TrimItemOf<K extends TrimKind> {
   /**
-   * 앱을 다시 켜도 같다. 문서는 종류:이름, 서버는 이름, 대화는 session_id, 훅과 겹친 문장은 해시로 만든다.
+   * 앱을 다시 켜도 같다. 스킬, 에이전트, 명령은 종류:이름, 서버는 이름, 대화는 session_id, 훅과 겹친 문장과 규칙은 해시로 만든다.
    * 제외 목록에 저장되고 주소로 오가므로 명령이나 글은 넣지 않는다.
    */
   key: string;
   kind: K;
   name: string;
-  /** 문서일 때만. 이 번호로 문서의 상세를 연다. */
+  /** 스킬, 에이전트, 명령일 때만. 이 번호로 문서의 상세를 연다. 규칙과 CLAUDE.md 는 번호가 없어 null. */
   doc: { id: number; kind: string } | null;
+  /** 여러 자리에 있으면 하나만. 모든 자리에서 없어져야 다듬은 것이다. */
   place: string | null;
   excluded: boolean;
   /** 대화일 때만. 누르면 그 창을 연다. */
@@ -66,7 +68,7 @@ export interface TrimDone {
   from: string | null;
   /** 옮긴 자리. 모르면 null 이고, 문서는 이때 되돌리기 요청을 내지 않는다. 끈 서버는 옮긴 자리가 없어 늘 null 이고 그래도 낸다. */
   to: string | null;
-  /** 대화를 시작할 때 읽는 토큰. */
+  /** 이것 하나가 차지하던 토큰과 지금 차지하는 토큰. 끈 서버는 요청마다의 것이다. */
   before: number | null;
   after: number | null;
   /** watching: 14일을 보는 중, quiet: 14일 동안 다시 찾지 않음, wanted: 다시 찾음. 겹친 문장은 찾을 이름이 없어 null. */
@@ -81,7 +83,7 @@ export interface TrimDone {
 export interface TrimTwig {
   key: string;
   name: string;
-  /** 1년 안에 사용된 날의 수. 반복되는 문제는 나온 날의 수. 규칙은 읽히는 것이고 훅은 세지 않아 null. */
+  /** 1년 안에 사용된 날의 수. 반복되는 문제는 최근 30일에 나온 날의 수. 규칙은 읽히는 것이고 훅은 세지 않아 null. */
   days: number | null;
   /** 최근 30일에 사용된 날의 수. 반복되는 문제는 마지막으로 나온 뒤 지난 날(30에서 멈춘다). days 가 null 이면 null. */
   days_30: number | null;
@@ -99,10 +101,11 @@ export interface TrimBranch {
   docs: TrimTwig[];
 }
 
-/** 지금 열려 있는 대화. 후보가 아닌 것은 normal. */
+/** 지금 열려 있는 대화. 후보가 아닌 것은 normal, 길면서 대기도 하면 items 에서 앞에 오는 쪽이다. */
 export interface TrimTalk {
   session_id: string;
-  name: string;
+  /** 모르면 null. */
+  name: string | null;
   state: 'normal' | 'long' | 'idle';
 }
 
@@ -113,8 +116,8 @@ export interface Trim {
   unused_from: string | null;
   /** 문서를 아직 세는 중. 문서가 아닌 후보는 이때도 있다. 답의 바깥 칸은 status: 'stale', retry_after_ms 다. */
   waiting: boolean;
-  /** 대화를 시작할 때 읽는 양과, 문서와 도구의 수. before_tokens 는 마지막으로 다듬기 전날에 잰 값이고, 줄어든 양을 더해 만들지 않는다. */
-  start: { tokens: number | null; docs: number; before_tokens: number | null };
+  /** 대화를 시작할 때 읽는 양과, 문서와 도구의 수(세는 중이면 null). before_tokens 는 마지막으로 다듬기 전날에 잰 값이고, 줄어든 양을 더해 만들지 않는다. */
+  start: { tokens: number | null; docs: number | null; before_tokens: number | null };
   /** 보일 차례대로 모두. */
   items: TrimItem[];
   /** 「목록」의 「최근 30일에 사용되지 않음」의 수. 세는 중이거나 기록이 30일이 안 됐으면 null. */
