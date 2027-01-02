@@ -2,9 +2,12 @@
 # build-icons.sh — 앱과 메뉴 막대와 브라우저 탭의 그림을 packages/desktop/brand 의 SVG 에서 모두 다시 만든다.
 #
 # 그림을 바꾸려면 brand 의 SVG 만 갈아 끼우고 이 스크립트를 돌린 뒤 바뀐 파일을 함께 커밋한다.
-#   app-icon.svg(1024), app-icon-32.svg, app-icon-16.svg → build/icon.icns(앱, Dock, About, 설치 창), web/favicon.svg
+#   app-icon.svg(1024), app-icon-32.svg, app-icon-16.svg → build/icon.icns(앱, Dock, About, 설치 창)
+#   favicon.svg → web/favicon.svg(브라우저 탭. 여백 없이 꽉 차게 따로 그렸고 밝은 탭과 어두운 탭에서 바탕이 다르다)
 #   tray-<모양>.svg → src/assets/tray/tray-<모양>Template(@2x).png
+#   SVG 모두 → docs/design/brand (문서가 보이는 사본)
 # 32 와 16 은 따로 그린 것이다. 1024 를 줄이면 선 사이가 메워진다.
+# SVG 에 filter 를 쓰지 않는다. sips 가 그리지 않아 그 자리가 사라진다. <svg> 에 width 와 height 도 적지 않는다.
 # 메뉴 막대 그림은 검정 한 가지 색이다. 이름이 Template 로 끝나야 macOS 가 막대의 밝기에 맞춰 색을 바꾼다.
 #
 # 호출: bash scripts/build-icons.sh   (macOS 의 sips 와 iconutil 만 쓴다)
@@ -37,4 +40,5 @@ for size in 128 256 512; do
 done
 iconutil -c icns "$SET" -o "$DESKTOP/build/icon.icns"
 
-cp "$DESKTOP/brand/app-icon-32.svg" "$ROOT/packages/web/favicon.svg"
+cp "$DESKTOP/brand/favicon.svg" "$ROOT/packages/web/favicon.svg"
+cp "$DESKTOP"/brand/*.svg "$ROOT/docs/design/brand/"
