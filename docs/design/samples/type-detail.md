@@ -25,24 +25,26 @@
 |---|---|---|---|
 | `1.1` | line-height | <!--n-->2<!--/n--> | <!--n-->kit/kit.css, today/today.css<!--/n--> |
 | `1.2` | line-height | <!--n-->2<!--/n--> | <!--n-->settings/look-sheet.css, today/today.css<!--/n--> |
-| `1.3` | line-height | <!--n-->5<!--/n--> | <!--n-->kit/kit.css, menubar/menubar.css, panels/this-computer/this-computer.css, today/detail/detail.css, today/today.css<!--/n--> |
+| `1.3` | line-height | <!--n-->7<!--/n--> | <!--n-->docs/trim/trim.css, kit/kit.css, menubar/menubar.css, panels/this-computer/this-computer.css, today/detail/detail.css, today/today.css<!--/n--> |
 | `1.4` | line-height | <!--n-->4<!--/n--> | <!--n-->app/window/frame.css, menubar/menubar.css, panels/panels.css, talks/talks.css<!--/n--> |
 | `1.5` | line-height | <!--n-->3<!--/n--> | <!--n-->panels/panels.css, settings/look-sheet.css, today/today.css<!--/n--> |
 | `1.6` | line-height | <!--n-->1<!--/n--> | <!--n-->talks/talks.css<!--/n--> |
 | `1.15` | line-height | <!--n-->1<!--/n--> | <!--n-->today/today.css<!--/n--> |
 | `1.25` | line-height | <!--n-->1<!--/n--> | <!--n-->today/today.css<!--/n--> |
-| `1.35` | line-height | <!--n-->6<!--/n--> | <!--n-->docs/docs.css, kit/kit.css, menubar/menubar.css, panels/panels.css<!--/n--> |
+| `1.35` | line-height | <!--n-->7<!--/n--> | <!--n-->docs/docs.css, kit/kit.css, menubar/menubar.css, notice/notice.css, panels/panels.css<!--/n--> |
+| `1.45` | line-height | <!--n-->1<!--/n--> | <!--n-->notice/notice.css<!--/n--> |
+| `20px` | line-height | <!--n-->1<!--/n--> | <!--n-->docs/trim/trim.css<!--/n--> |
 | `24px` | line-height | <!--n-->2<!--/n--> | <!--n-->docs/docs-flow.css<!--/n--> |
-| `26px` | line-height | <!--n-->1<!--/n--> | <!--n-->code-history/code.css<!--/n--> |
+| `26px` | line-height | <!--n-->2<!--/n--> | <!--n-->code-history/code.css, docs/trim/trim.css<!--/n--> |
 | `inherit` | line-height | <!--n-->1<!--/n--> | <!--n-->code-history/code.css<!--/n--> |
 
 ## 글자 사이
 
 | 값 | 속성 | 수 | 파일 |
 |---|---|---|---|
-| `-.01em` | letter-spacing | <!--n-->7<!--/n--> | <!--n-->app/window/frame.css, kit/kit.css, menubar/menubar.css, panels/panels.css, today/today.css<!--/n--> |
+| `-.01em` | letter-spacing | <!--n-->8<!--/n--> | <!--n-->app/window/frame.css, kit/kit.css, menubar/menubar.css, notice/notice.css, panels/panels.css, today/today.css<!--/n--> |
 | `-.02em` | letter-spacing | <!--n-->4<!--/n--> | <!--n-->app/window/frame.css, kit/kit.css, menubar/menubar.css, panels/panels.css<!--/n--> |
-| `-.03em` | letter-spacing | <!--n-->8<!--/n--> | <!--n-->kit/kit.css, menubar/menubar.css, panels/hook-tools/hook-tools.css, panels/savings/savings.css, panels/this-computer/this-computer.css, today/detail/detail.css, today/today.css<!--/n--> |
+| `-.03em` | letter-spacing | <!--n-->10<!--/n--> | <!--n-->docs/trim/trim.css, kit/kit.css, menubar/menubar.css, panels/hook-tools/hook-tools.css, panels/savings/savings.css, panels/this-computer/this-computer.css, today/detail/detail.css, today/today.css<!--/n--> |
 | `-.04em` | letter-spacing | <!--n-->2<!--/n--> | <!--n-->today/today.css<!--/n--> |
 | `-.025em` | letter-spacing | <!--n-->1<!--/n--> | <!--n-->talks/talks.css<!--/n--> |
 | `-.045em` | letter-spacing | <!--n-->3<!--/n--> | <!--n-->app/window/frame.css, kit/kit.css, today/today.css<!--/n--> |

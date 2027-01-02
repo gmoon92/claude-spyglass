@@ -1,7 +1,7 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="960" height="1812" viewBox="0 0 960 1812">
+<svg xmlns="http://www.w3.org/2000/svg" width="960" height="2100" viewBox="0 0 960 2100">
 <!-- design-samples 가 만든다. 손으로 고치지 않는다 -->
 <title>나무 테마의 색</title>
-<rect x="0" y="0" width="480" height="1812" rx="0" fill="#e7eddc"/>
+<rect x="0" y="0" width="480" height="2100" rx="0" fill="#e7eddc"/>
 <filter id="drop-light" x="-50%" y="-50%" width="200%" height="200%"><feDropShadow dx="0" dy="6" stdDeviation="5.5" flood-color="#3c5028" flood-opacity="0.18"/></filter>
 <text x="24" y="40" font-family="-apple-system, 'Apple SD Gothic Neo', 'Hiragino Sans', 'PingFang SC', sans-serif" font-size="18" font-weight="750" text-anchor="start" fill="#18241a">나무 · 밝음</text>
 <text x="24" y="76" font-family="-apple-system, 'Apple SD Gothic Neo', 'Hiragino Sans', 'PingFang SC', sans-serif" font-size="13" font-weight="650" text-anchor="start" fill="#4d5c4b">바탕과 면</text>
@@ -16,7 +16,7 @@
 <text x="456" y="155" font-family="-apple-system, 'Apple SD Gothic Neo', 'Hiragino Sans', 'PingFang SC', sans-serif" font-size="11" font-weight="500" text-anchor="end" fill="#4d5c4b">바탕 위 1.1</text>
 <rect x="24" y="168" width="56" height="28" rx="6" fill="#ffffff" stroke="#28381e" stroke-opacity="0.14"/>
 <text x="92" y="180" font-family="ui-monospace, Menlo, monospace" font-size="12" font-weight="650" text-anchor="start" fill="#18241a">--lift</text>
-<text x="92" y="195" font-family="-apple-system, 'Apple SD Gothic Neo', 'Hiragino Sans', 'PingFang SC', sans-serif" font-size="11" font-weight="500" text-anchor="start" fill="#4d5c4b">떠 있는 것, 고른 칸</text>
+<text x="92" y="195" font-family="-apple-system, 'Apple SD Gothic Neo', 'Hiragino Sans', 'PingFang SC', sans-serif" font-size="11" font-weight="500" text-anchor="start" fill="#4d5c4b">떠 있는 것, 이어진 고르기의 고른 칸, 대화 목록의 고른 줄</text>
 <text x="456" y="180" font-family="ui-monospace, Menlo, monospace" font-size="11" font-weight="500" text-anchor="end" fill="#18241a">#ffffff</text>
 <text x="456" y="195" font-family="-apple-system, 'Apple SD Gothic Neo', 'Hiragino Sans', 'PingFang SC', sans-serif" font-size="11" font-weight="500" text-anchor="end" fill="#4d5c4b">바탕 위 1.2</text>
 <rect x="24" y="208" width="56" height="28" rx="6" fill="#28381e" fill-opacity="0.14" stroke="#28381e" stroke-opacity="0.14"/>
@@ -42,7 +42,7 @@
 <text x="24" y="428" font-family="-apple-system, 'Apple SD Gothic Neo', 'Hiragino Sans', 'PingFang SC', sans-serif" font-size="13" font-weight="650" text-anchor="start" fill="#4d5c4b">테마색</text>
 <rect x="24" y="440" width="56" height="28" rx="6" fill="#c9e265" stroke="#28381e" stroke-opacity="0.14"/>
 <text x="92" y="452" font-family="ui-monospace, Menlo, monospace" font-size="12" font-weight="650" text-anchor="start" fill="#18241a">--brand</text>
-<text x="92" y="467" font-family="-apple-system, 'Apple SD Gothic Neo', 'Hiragino Sans', 'PingFang SC', sans-serif" font-size="11" font-weight="500" text-anchor="start" fill="#4d5c4b">으뜸 단추, 고른 것, 지금, 키보드 테두리</text>
+<text x="92" y="467" font-family="-apple-system, 'Apple SD Gothic Neo', 'Hiragino Sans', 'PingFang SC', sans-serif" font-size="11" font-weight="500" text-anchor="start" fill="#4d5c4b">으뜸 단추, 지금, 키보드 테두리, 하나를 고르는 칸의 테두리</text>
 <text x="456" y="452" font-family="ui-monospace, Menlo, monospace" font-size="11" font-weight="500" text-anchor="end" fill="#18241a">#c9e265</text>
 <text x="456" y="467" font-family="-apple-system, 'Apple SD Gothic Neo', 'Hiragino Sans', 'PingFang SC', sans-serif" font-size="11" font-weight="500" text-anchor="end" fill="#4d5c4b">바탕 위 1.2</text>
 <rect x="24" y="480" width="56" height="28" rx="6" fill="#1b2608" stroke="#28381e" stroke-opacity="0.14"/>
@@ -199,7 +199,55 @@
 <text x="136" y="1786" font-family="ui-monospace, Menlo, monospace" font-size="10" font-weight="500" text-anchor="start" fill="#4d5c4b">--far-day</text>
 <rect x="248" y="1748" width="100" height="24" rx="4" fill="#7d97a8" stroke="#28381e" stroke-opacity="0.14"/>
 <text x="248" y="1786" font-family="ui-monospace, Menlo, monospace" font-size="10" font-weight="500" text-anchor="start" fill="#4d5c4b">--far-night</text>
-<rect x="480" y="0" width="480" height="1812" rx="0" fill="#0e1712"/>
+<rect x="360" y="1748" width="100" height="24" rx="4" fill="#dbe7ea" stroke="#28381e" stroke-opacity="0.14"/>
+<text x="360" y="1786" font-family="ui-monospace, Menlo, monospace" font-size="10" font-weight="500" text-anchor="start" fill="#4d5c4b">--air-1</text>
+<rect x="24" y="1796" width="100" height="24" rx="4" fill="#f5efd8" stroke="#28381e" stroke-opacity="0.14"/>
+<text x="24" y="1834" font-family="ui-monospace, Menlo, monospace" font-size="10" font-weight="500" text-anchor="start" fill="#4d5c4b">--air-2</text>
+<rect x="136" y="1796" width="100" height="24" rx="4" fill="#fdf8e2" stroke="#28381e" stroke-opacity="0.14"/>
+<text x="136" y="1834" font-family="ui-monospace, Menlo, monospace" font-size="10" font-weight="500" text-anchor="start" fill="#4d5c4b">--disc</text>
+<rect x="248" y="1796" width="100" height="24" rx="4" fill="#b3ab87" stroke="#28381e" stroke-opacity="0.14"/>
+<text x="248" y="1834" font-family="ui-monospace, Menlo, monospace" font-size="10" font-weight="500" text-anchor="start" fill="#4d5c4b">--soil-low</text>
+<rect x="360" y="1796" width="100" height="24" rx="4" fill="#8aa06b" stroke="#28381e" stroke-opacity="0.14"/>
+<text x="360" y="1834" font-family="ui-monospace, Menlo, monospace" font-size="10" font-weight="500" text-anchor="start" fill="#4d5c4b">--grass</text>
+<rect x="24" y="1844" width="100" height="24" rx="4" fill="#96795f" stroke="#28381e" stroke-opacity="0.14"/>
+<text x="24" y="1882" font-family="ui-monospace, Menlo, monospace" font-size="10" font-weight="500" text-anchor="start" fill="#4d5c4b">--bark-lit</text>
+<rect x="136" y="1844" width="100" height="24" rx="4" fill="#dcc9a8" stroke="#28381e" stroke-opacity="0.14"/>
+<text x="136" y="1882" font-family="ui-monospace, Menlo, monospace" font-size="10" font-weight="500" text-anchor="start" fill="#4d5c4b">--tree-ring</text>
+<rect x="248" y="1844" width="100" height="24" rx="4" fill="#2f6f3f" stroke="#28381e" stroke-opacity="0.14"/>
+<text x="248" y="1882" font-family="ui-monospace, Menlo, monospace" font-size="10" font-weight="500" text-anchor="start" fill="#4d5c4b">--leaf-1</text>
+<rect x="360" y="1844" width="100" height="24" rx="4" fill="#4f9650" stroke="#28381e" stroke-opacity="0.14"/>
+<text x="360" y="1882" font-family="ui-monospace, Menlo, monospace" font-size="10" font-weight="500" text-anchor="start" fill="#4d5c4b">--leaf-2</text>
+<rect x="24" y="1892" width="100" height="24" rx="4" fill="#8bb85a" stroke="#28381e" stroke-opacity="0.14"/>
+<text x="24" y="1930" font-family="ui-monospace, Menlo, monospace" font-size="10" font-weight="500" text-anchor="start" fill="#4d5c4b">--leaf-3</text>
+<rect x="136" y="1892" width="100" height="24" rx="4" fill="#a98d70" stroke="#28381e" stroke-opacity="0.14"/>
+<text x="136" y="1930" font-family="ui-monospace, Menlo, monospace" font-size="10" font-weight="500" text-anchor="start" fill="#4d5c4b">--dry</text>
+<rect x="248" y="1892" width="100" height="24" rx="4" fill="#96517a" stroke="#28381e" stroke-opacity="0.14"/>
+<text x="248" y="1930" font-family="ui-monospace, Menlo, monospace" font-size="10" font-weight="500" text-anchor="start" fill="#4d5c4b">--tangle</text>
+<rect x="360" y="1892" width="100" height="24" rx="4" fill="#7c6a58" stroke="#28381e" stroke-opacity="0.14"/>
+<text x="360" y="1930" font-family="ui-monospace, Menlo, monospace" font-size="10" font-weight="500" text-anchor="start" fill="#4d5c4b">--load</text>
+<rect x="24" y="1940" width="100" height="24" rx="4" fill="#ffc12e" stroke="#28381e" stroke-opacity="0.14"/>
+<text x="24" y="1978" font-family="ui-monospace, Menlo, monospace" font-size="10" font-weight="500" text-anchor="start" fill="#4d5c4b">--sprout</text>
+<rect x="136" y="1940" width="100" height="24" rx="4" fill="#9a6a00" stroke="#28381e" stroke-opacity="0.14"/>
+<text x="136" y="1978" font-family="ui-monospace, Menlo, monospace" font-size="10" font-weight="500" text-anchor="start" fill="#4d5c4b">--sprout-line</text>
+<rect x="248" y="1940" width="100" height="24" rx="4" fill="#ffe48a" stroke="#28381e" stroke-opacity="0.14"/>
+<text x="248" y="1978" font-family="ui-monospace, Menlo, monospace" font-size="10" font-weight="500" text-anchor="start" fill="#4d5c4b">--tree-glow</text>
+<rect x="360" y="1940" width="100" height="24" rx="4" fill="#fff0b8" stroke="#28381e" stroke-opacity="0.14"/>
+<text x="360" y="1978" font-family="ui-monospace, Menlo, monospace" font-size="10" font-weight="500" text-anchor="start" fill="#4d5c4b">--bloom-eye</text>
+<rect x="24" y="1988" width="100" height="24" rx="4" fill="#f0dfc4" stroke="#28381e" stroke-opacity="0.14"/>
+<text x="24" y="2026" font-family="ui-monospace, Menlo, monospace" font-size="10" font-weight="500" text-anchor="start" fill="#4d5c4b">--cut</text>
+<rect x="136" y="1988" width="100" height="24" rx="4" fill="#0d1a20" stroke="#28381e" stroke-opacity="0.14"/>
+<text x="136" y="2026" font-family="ui-monospace, Menlo, monospace" font-size="10" font-weight="500" text-anchor="start" fill="#4d5c4b">--view-high</text>
+<rect x="248" y="1988" width="100" height="24" rx="4" fill="#283b2e" stroke="#28381e" stroke-opacity="0.14"/>
+<text x="248" y="2026" font-family="ui-monospace, Menlo, monospace" font-size="10" font-weight="500" text-anchor="start" fill="#4d5c4b">--view-low</text>
+<rect x="360" y="1988" width="100" height="24" rx="4" fill="#63ae68" stroke="#28381e" stroke-opacity="0.14"/>
+<text x="360" y="2026" font-family="ui-monospace, Menlo, monospace" font-size="10" font-weight="500" text-anchor="start" fill="#4d5c4b">--view-far</text>
+<rect x="24" y="2036" width="100" height="24" rx="4" fill="#1b2218" stroke="#28381e" stroke-opacity="0.14"/>
+<text x="24" y="2074" font-family="ui-monospace, Menlo, monospace" font-size="10" font-weight="500" text-anchor="start" fill="#4d5c4b">--view-land</text>
+<text x="186" y="2052" font-family="ui-monospace, Menlo, monospace" font-size="11" font-weight="500" text-anchor="middle" fill="#18241a">path(&quot;M150 62C163.6 78 162 96 150 96C138 96 136.4 78 150 62ZM148.5 95H151.5V106H148.5ZM172 46C191 68.4 188.8 92.8 172 92.8C155.2 92.8 153 68.4 172 46ZM170.5 91.8H173.5V106H170.5ZM226 54C242.3 73.2 240.4 94.4 226 94.4C211.6 94.4 209.7 73.2 226 54ZM224.5 93.4H227.5V106H224.5ZM246 68C257.6 81.6 256.2 97.2 246 97.2C235.8 97.2 234.4 81.6 246 68ZM244.5 96.2H247.5V106H244.5Z&quot;)</text>
+<text x="136" y="2074" font-family="ui-monospace, Menlo, monospace" font-size="10" font-weight="500" text-anchor="start" fill="#4d5c4b">--view-far-shape</text>
+<text x="298" y="2052" font-family="ui-monospace, Menlo, monospace" font-size="11" font-weight="500" text-anchor="middle" fill="#18241a">path(&quot;M0 104Q66 92 132 102T264 100V114H0Z&quot;)</text>
+<text x="248" y="2074" font-family="ui-monospace, Menlo, monospace" font-size="10" font-weight="500" text-anchor="start" fill="#4d5c4b">--view-land-shape</text>
+<rect x="480" y="0" width="480" height="2100" rx="0" fill="#0e1712"/>
 <filter id="drop-dark" x="-50%" y="-50%" width="200%" height="200%"><feDropShadow dx="0" dy="6" stdDeviation="6.25" flood-color="#000000" flood-opacity="0.45"/></filter>
 <text x="504" y="40" font-family="-apple-system, 'Apple SD Gothic Neo', 'Hiragino Sans', 'PingFang SC', sans-serif" font-size="18" font-weight="750" text-anchor="start" fill="#f1f5ea">나무 · 어두움</text>
 <text x="504" y="76" font-family="-apple-system, 'Apple SD Gothic Neo', 'Hiragino Sans', 'PingFang SC', sans-serif" font-size="13" font-weight="650" text-anchor="start" fill="#b2bfad">바탕과 면</text>
@@ -214,7 +262,7 @@
 <text x="936" y="155" font-family="-apple-system, 'Apple SD Gothic Neo', 'Hiragino Sans', 'PingFang SC', sans-serif" font-size="11" font-weight="500" text-anchor="end" fill="#b2bfad">바탕 위 1.1</text>
 <rect x="504" y="168" width="56" height="28" rx="6" fill="#1f2c24" stroke="#c8e1be" stroke-opacity="0.12"/>
 <text x="572" y="180" font-family="ui-monospace, Menlo, monospace" font-size="12" font-weight="650" text-anchor="start" fill="#f1f5ea">--lift</text>
-<text x="572" y="195" font-family="-apple-system, 'Apple SD Gothic Neo', 'Hiragino Sans', 'PingFang SC', sans-serif" font-size="11" font-weight="500" text-anchor="start" fill="#b2bfad">떠 있는 것, 고른 칸</text>
+<text x="572" y="195" font-family="-apple-system, 'Apple SD Gothic Neo', 'Hiragino Sans', 'PingFang SC', sans-serif" font-size="11" font-weight="500" text-anchor="start" fill="#b2bfad">떠 있는 것, 이어진 고르기의 고른 칸, 대화 목록의 고른 줄</text>
 <text x="936" y="180" font-family="ui-monospace, Menlo, monospace" font-size="11" font-weight="500" text-anchor="end" fill="#f1f5ea">#1f2c24</text>
 <text x="936" y="195" font-family="-apple-system, 'Apple SD Gothic Neo', 'Hiragino Sans', 'PingFang SC', sans-serif" font-size="11" font-weight="500" text-anchor="end" fill="#b2bfad">바탕 위 1.3</text>
 <rect x="504" y="208" width="56" height="28" rx="6" fill="#c8e1be" fill-opacity="0.12" stroke="#c8e1be" stroke-opacity="0.12"/>
@@ -240,7 +288,7 @@
 <text x="504" y="428" font-family="-apple-system, 'Apple SD Gothic Neo', 'Hiragino Sans', 'PingFang SC', sans-serif" font-size="13" font-weight="650" text-anchor="start" fill="#b2bfad">테마색</text>
 <rect x="504" y="440" width="56" height="28" rx="6" fill="#cbe56a" stroke="#c8e1be" stroke-opacity="0.12"/>
 <text x="572" y="452" font-family="ui-monospace, Menlo, monospace" font-size="12" font-weight="650" text-anchor="start" fill="#f1f5ea">--brand</text>
-<text x="572" y="467" font-family="-apple-system, 'Apple SD Gothic Neo', 'Hiragino Sans', 'PingFang SC', sans-serif" font-size="11" font-weight="500" text-anchor="start" fill="#b2bfad">으뜸 단추, 고른 것, 지금, 키보드 테두리</text>
+<text x="572" y="467" font-family="-apple-system, 'Apple SD Gothic Neo', 'Hiragino Sans', 'PingFang SC', sans-serif" font-size="11" font-weight="500" text-anchor="start" fill="#b2bfad">으뜸 단추, 지금, 키보드 테두리, 하나를 고르는 칸의 테두리</text>
 <text x="936" y="452" font-family="ui-monospace, Menlo, monospace" font-size="11" font-weight="500" text-anchor="end" fill="#f1f5ea">#cbe56a</text>
 <text x="936" y="467" font-family="-apple-system, 'Apple SD Gothic Neo', 'Hiragino Sans', 'PingFang SC', sans-serif" font-size="11" font-weight="500" text-anchor="end" fill="#b2bfad">바탕 위 13.0</text>
 <rect x="504" y="480" width="56" height="28" rx="6" fill="#1b2608" stroke="#c8e1be" stroke-opacity="0.12"/>
@@ -397,4 +445,52 @@
 <text x="616" y="1786" font-family="ui-monospace, Menlo, monospace" font-size="10" font-weight="500" text-anchor="start" fill="#b2bfad">--far-day</text>
 <rect x="728" y="1748" width="100" height="24" rx="4" fill="#557084" stroke="#c8e1be" stroke-opacity="0.12"/>
 <text x="728" y="1786" font-family="ui-monospace, Menlo, monospace" font-size="10" font-weight="500" text-anchor="start" fill="#b2bfad">--far-night</text>
+<rect x="840" y="1748" width="100" height="24" rx="4" fill="#0d1a20" stroke="#c8e1be" stroke-opacity="0.12"/>
+<text x="840" y="1786" font-family="ui-monospace, Menlo, monospace" font-size="10" font-weight="500" text-anchor="start" fill="#b2bfad">--air-1</text>
+<rect x="504" y="1796" width="100" height="24" rx="4" fill="#283b2e" stroke="#c8e1be" stroke-opacity="0.12"/>
+<text x="504" y="1834" font-family="ui-monospace, Menlo, monospace" font-size="10" font-weight="500" text-anchor="start" fill="#b2bfad">--air-2</text>
+<rect x="616" y="1796" width="100" height="24" rx="4" fill="#2c4636" stroke="#c8e1be" stroke-opacity="0.12"/>
+<text x="616" y="1834" font-family="ui-monospace, Menlo, monospace" font-size="10" font-weight="500" text-anchor="start" fill="#b2bfad">--disc</text>
+<rect x="728" y="1796" width="100" height="24" rx="4" fill="#0d130c" stroke="#c8e1be" stroke-opacity="0.12"/>
+<text x="728" y="1834" font-family="ui-monospace, Menlo, monospace" font-size="10" font-weight="500" text-anchor="start" fill="#b2bfad">--soil-low</text>
+<rect x="840" y="1796" width="100" height="24" rx="4" fill="#47603d" stroke="#c8e1be" stroke-opacity="0.12"/>
+<text x="840" y="1834" font-family="ui-monospace, Menlo, monospace" font-size="10" font-weight="500" text-anchor="start" fill="#b2bfad">--grass</text>
+<rect x="504" y="1844" width="100" height="24" rx="4" fill="#b8987b" stroke="#c8e1be" stroke-opacity="0.12"/>
+<text x="504" y="1882" font-family="ui-monospace, Menlo, monospace" font-size="10" font-weight="500" text-anchor="start" fill="#b2bfad">--bark-lit</text>
+<rect x="616" y="1844" width="100" height="24" rx="4" fill="#e2cfae" stroke="#c8e1be" stroke-opacity="0.12"/>
+<text x="616" y="1882" font-family="ui-monospace, Menlo, monospace" font-size="10" font-weight="500" text-anchor="start" fill="#b2bfad">--tree-ring</text>
+<rect x="728" y="1844" width="100" height="24" rx="4" fill="#3f8a50" stroke="#c8e1be" stroke-opacity="0.12"/>
+<text x="728" y="1882" font-family="ui-monospace, Menlo, monospace" font-size="10" font-weight="500" text-anchor="start" fill="#b2bfad">--leaf-1</text>
+<rect x="840" y="1844" width="100" height="24" rx="4" fill="#63ae68" stroke="#c8e1be" stroke-opacity="0.12"/>
+<text x="840" y="1882" font-family="ui-monospace, Menlo, monospace" font-size="10" font-weight="500" text-anchor="start" fill="#b2bfad">--leaf-2</text>
+<rect x="504" y="1892" width="100" height="24" rx="4" fill="#a3cf72" stroke="#c8e1be" stroke-opacity="0.12"/>
+<text x="504" y="1930" font-family="ui-monospace, Menlo, monospace" font-size="10" font-weight="500" text-anchor="start" fill="#b2bfad">--leaf-3</text>
+<rect x="616" y="1892" width="100" height="24" rx="4" fill="#d5c2a4" stroke="#c8e1be" stroke-opacity="0.12"/>
+<text x="616" y="1930" font-family="ui-monospace, Menlo, monospace" font-size="10" font-weight="500" text-anchor="start" fill="#b2bfad">--dry</text>
+<rect x="728" y="1892" width="100" height="24" rx="4" fill="#cf8db4" stroke="#c8e1be" stroke-opacity="0.12"/>
+<text x="728" y="1930" font-family="ui-monospace, Menlo, monospace" font-size="10" font-weight="500" text-anchor="start" fill="#b2bfad">--tangle</text>
+<rect x="840" y="1892" width="100" height="24" rx="4" fill="#ab9780" stroke="#c8e1be" stroke-opacity="0.12"/>
+<text x="840" y="1930" font-family="ui-monospace, Menlo, monospace" font-size="10" font-weight="500" text-anchor="start" fill="#b2bfad">--load</text>
+<rect x="504" y="1940" width="100" height="24" rx="4" fill="#ffd766" stroke="#c8e1be" stroke-opacity="0.12"/>
+<text x="504" y="1978" font-family="ui-monospace, Menlo, monospace" font-size="10" font-weight="500" text-anchor="start" fill="#b2bfad">--sprout</text>
+<rect x="616" y="1940" width="100" height="24" rx="4" fill="#d09a2a" stroke="#c8e1be" stroke-opacity="0.12"/>
+<text x="616" y="1978" font-family="ui-monospace, Menlo, monospace" font-size="10" font-weight="500" text-anchor="start" fill="#b2bfad">--sprout-line</text>
+<rect x="728" y="1940" width="100" height="24" rx="4" fill="#ffcf5c" stroke="#c8e1be" stroke-opacity="0.12"/>
+<text x="728" y="1978" font-family="ui-monospace, Menlo, monospace" font-size="10" font-weight="500" text-anchor="start" fill="#b2bfad">--tree-glow</text>
+<rect x="840" y="1940" width="100" height="24" rx="4" fill="#ffe9a0" stroke="#c8e1be" stroke-opacity="0.12"/>
+<text x="840" y="1978" font-family="ui-monospace, Menlo, monospace" font-size="10" font-weight="500" text-anchor="start" fill="#b2bfad">--bloom-eye</text>
+<rect x="504" y="1988" width="100" height="24" rx="4" fill="#ecd9ba" stroke="#c8e1be" stroke-opacity="0.12"/>
+<text x="504" y="2026" font-family="ui-monospace, Menlo, monospace" font-size="10" font-weight="500" text-anchor="start" fill="#b2bfad">--cut</text>
+<rect x="616" y="1988" width="100" height="24" rx="4" fill="#0d1a20" stroke="#c8e1be" stroke-opacity="0.12"/>
+<text x="616" y="2026" font-family="ui-monospace, Menlo, monospace" font-size="10" font-weight="500" text-anchor="start" fill="#b2bfad">--view-high</text>
+<rect x="728" y="1988" width="100" height="24" rx="4" fill="#283b2e" stroke="#c8e1be" stroke-opacity="0.12"/>
+<text x="728" y="2026" font-family="ui-monospace, Menlo, monospace" font-size="10" font-weight="500" text-anchor="start" fill="#b2bfad">--view-low</text>
+<rect x="840" y="1988" width="100" height="24" rx="4" fill="#63ae68" stroke="#c8e1be" stroke-opacity="0.12"/>
+<text x="840" y="2026" font-family="ui-monospace, Menlo, monospace" font-size="10" font-weight="500" text-anchor="start" fill="#b2bfad">--view-far</text>
+<rect x="504" y="2036" width="100" height="24" rx="4" fill="#1b2218" stroke="#c8e1be" stroke-opacity="0.12"/>
+<text x="504" y="2074" font-family="ui-monospace, Menlo, monospace" font-size="10" font-weight="500" text-anchor="start" fill="#b2bfad">--view-land</text>
+<text x="666" y="2052" font-family="ui-monospace, Menlo, monospace" font-size="11" font-weight="500" text-anchor="middle" fill="#f1f5ea">path(&quot;M150 62C163.6 78 162 96 150 96C138 96 136.4 78 150 62ZM148.5 95H151.5V106H148.5ZM172 46C191 68.4 188.8 92.8 172 92.8C155.2 92.8 153 68.4 172 46ZM170.5 91.8H173.5V106H170.5ZM226 54C242.3 73.2 240.4 94.4 226 94.4C211.6 94.4 209.7 73.2 226 54ZM224.5 93.4H227.5V106H224.5ZM246 68C257.6 81.6 256.2 97.2 246 97.2C235.8 97.2 234.4 81.6 246 68ZM244.5 96.2H247.5V106H244.5Z&quot;)</text>
+<text x="616" y="2074" font-family="ui-monospace, Menlo, monospace" font-size="10" font-weight="500" text-anchor="start" fill="#b2bfad">--view-far-shape</text>
+<text x="778" y="2052" font-family="ui-monospace, Menlo, monospace" font-size="11" font-weight="500" text-anchor="middle" fill="#f1f5ea">path(&quot;M0 104Q66 92 132 102T264 100V114H0Z&quot;)</text>
+<text x="728" y="2074" font-family="ui-monospace, Menlo, monospace" font-size="10" font-weight="500" text-anchor="start" fill="#b2bfad">--view-land-shape</text>
 </svg>
