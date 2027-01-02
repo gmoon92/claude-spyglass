@@ -60,6 +60,13 @@ it('확인하지 못한 모델만 추정이라고 적고, 모르는 시간과 �
   expect(notes[2]).toBe('');
 });
 
+it('모델을 부른 기록이 없는 일은 쓴 양을 0 으로 적지 않고 비운다', async () => {
+  answer = { used: 3, of: 9, runs: [run('가', 3), run('나', 0, { guessed: true })] };
+  await show();
+  expect([...host.querySelectorAll('.tool-rows .panel-pair')].map((p) => p.children.length)).toEqual([2, 1]);
+  expect(host.querySelectorAll('.tool-rows .meter')).toHaveLength(1);
+});
+
 it('이름을 모르면 에이전트의 이름으로 적는다. 「정보 숨기기」면 둘 다 가린다', async () => {
   answer = { used: 2, of: 9, runs: [run('가', 3), run('나', 2, { name: null }), run('다', 1, { name: null, type: null })] };
   await show();

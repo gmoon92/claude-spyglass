@@ -44,20 +44,22 @@ function Runs({ value: { used, of, runs }, place }: { value: TalkSubagents; plac
   const known = runs.filter((r) => r.turnId !== null);
   const loose = runs.filter((r) => r.turnId === null);
   const most = Math.max(1, ...runs.map((r) => r.weight));
+  const sum = t('ui:panels.sub-used', { n: usedName(used) });
   const shown = all ? known : known.slice(0, ROWS);
 
   const nameOf = ({ name, type }: TalkSubagentRun): string => (name ? hide.content(name) : type ? hide.path(type) : t('ui:panels.tool-agent'));
   const body = (r: TalkSubagentRun): ReactElement => (
     <>
-      <span className="panel-pair"><b>{nameOf(r)}</b><span>{usedName(r.weight)}</span></span>
-      <span className="meter"><b style={{ width: `${(r.weight / most) * 100}%` }} /></span>
+      <span className="panel-pair"><b>{nameOf(r)}</b>{r.weight > 0 && <span>{usedName(r.weight)}</span>}</span>
+      {/* 모델을 부른 기록이 없으면 0 이 아니라 모르는 것이다. */}
+      {r.weight > 0 && <span className="meter"><b style={{ width: `${(r.weight / most) * 100}%` }} /></span>}
       <small>{[r.ms && tookName(r.ms), r.model && (r.guessed ? t('ui:panels.sub-guessed', { model: modelName(r.model) }) : modelName(r.model))].filter(Boolean).join(' · ')}</small>
     </>
   );
   return (
     <>
       <p className="tool-say">{t('ui:panels.sub-what')}</p>
-      <p className="sub-sum"><b>{t('ui:panels.sub-used', { n: usedName(used) })}</b> {t('ui:panels.sub-share', { of: usedName(of), pct: of > 0 ? Math.round((used / of) * 100) : 0 })}</p>
+      <p className="sub-sum"><b>{sum}</b>{/[、，]$/.test(sum) ? '' : ' '}{t('ui:panels.sub-share', { of: usedName(of), pct: of > 0 ? Math.round((used / of) * 100) : 0 })}</p>
       <ul className="tool-rows">
         {shown.map((r) => (
           <li key={r.id}>

@@ -149,6 +149,7 @@
 
 /* 에이전트 문서의 최근 30일 실행 */
 .docs-runs { margin-bottom: var(--space-6); }
+.docs-sum + .docs-runs { margin-top: var(--space-5); }
 .docs-runs[data-waiting], .docs-runs[data-waiting] ~ .docs-cols { visibility: hidden; }
 .docs-runs h2 { margin-bottom: var(--space-2); font-size: var(--text-body); }
 .docs-runs dl { display: flex; flex-wrap: wrap; gap: var(--space-2) var(--space-5); margin: 0; }
@@ -158,3 +159,5 @@
 .docs-runs li > span:first-child { display: flex; justify-content: space-between; gap: var(--space-3); font-size: var(--text-small); }
 .docs-runs li > span > b { font-weight: var(--w-mid); overflow-wrap: anywhere; }
 .docs-runs .meter { display: block; }
+.docs-runs li { margin-top: var(--space-2); }
+.docs-runs li + li { margin-top: var(--space-3); }
