@@ -60,7 +60,7 @@ export function gainOf(t: T, item: TrimItem): { value: string; what: string } | 
   const { saves } = item;
   if (saves === null) return null;
   if ('memory_bytes' in saves) return { value: t('ui:mac.memory', { size: sizeName(saves.memory_bytes) }), what: t('ui:trim.per-memory') };
-  if ('wait_ms' in saves) return { value: lastedText(saves.wait_ms), what: t('ui:trim.per-wait') };
+  if ('wait_ms' in saves) return { value: t('ui:trim.waited', { time: lastedText(saves.wait_ms) }), what: t('ui:trim.per-wait') };
   return { value: tokensName(t, saves.tokens), what: t(saves.per === 'start' ? 'ui:trim.per-start' : 'ui:trim.per-request') };
 }
 
@@ -128,6 +128,7 @@ export function leadOf(t: T, { items, done, saved, waiting, unused_from, since }
   const young = unused_from !== null;
   if (items.length > 0) return { title: t('ui:trim.count', { n: items.length }), sub: waiting ? t('ui:docs-home.filling') : young ? t('ui:trim.young-sub') : t('ui:trim.since', { date: dateOf(since) }) };
   if (waiting) return { title: t('ui:docs-home.filling'), sub: null };
-  if (done.length > 0) return saved !== null && saved > 0 ? { title: t('ui:trim.saved', { n: saved.toLocaleString() }), sub: t('ui:trim.saved-sub') } : { title: t('ui:trim.done-count', { n: done.length }), sub: null };
+  const sized = done.filter((d) => d.before !== null && d.after !== null).length;
+  if (done.length > 0) return saved !== null && saved > 0 ? { title: t('ui:trim.saved', { n: saved.toLocaleString() }), sub: t('ui:trim.saved-sub', { n: sized, count: sized }) } : { title: t('ui:trim.done-count', { n: done.length }), sub: null };
   return young ? { title: t('ui:trim.young'), sub: t('ui:trim.young-sub') } : { title: t('ui:trim.none'), sub: t('ui:trim.since', { date: dateOf(since) }) };
 }

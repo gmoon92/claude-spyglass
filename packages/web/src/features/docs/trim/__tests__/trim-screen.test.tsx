@@ -173,15 +173,6 @@ describe('다듬은 것', () => {
     expect(cut.textContent).toContain('−60');
     expect(rows.filter((r) => r.textContent!.includes('ui:trim.restore'))).toHaveLength(2);
   });
-  it('전의 값을 모르면 견주는 단추가 없다', async () => {
-    answer = trimAfter;
-    await render(<DonePanel />);
-    expect(button('ui:trim.pair')).toBeDefined();
-    answer = { ...trimAfter, start: { ...trimAfter.start, before_tokens: null } };
-    await act(async () => { root.render(null); });
-    await render(<DonePanel />);
-    expect(button('ui:trim.pair')).toBeUndefined();
-  });
 });
 
 /** jsdom 은 크기를 모른다. 그림 칸은 1400x800, 이름표는 90x26 이고 풀이는 그 바닥에 있다. */
@@ -233,10 +224,23 @@ describe('장면', () => {
     expect(host.textContent).toContain('ui:trim.num-start');
     expect(host.textContent).not.toContain('ui:trim.num-docs');
   });
-  it('읽지 못하면 없다고 하지 않고 다시 읽게 한다', async () => {
+  it.each([['쟀다', trimAfter.start.before_tokens, 2], ['전의 값을 모른다', null, 0]] as const)('견주면 나무가 둘 선다. 한쪽이라도 모르면 수를 적지 않는다: %s', async (_, before_tokens, said) => {
+    giveSizes();
+    useThemeStore.setState({ chosen: 'landscape', shown: { name: 'landscape', pictures: {} as never } });
+    answer = { ...trimAfter, start: { ...trimAfter.start, before_tokens } };
+    await render(<><DocsScreen /><DonePanel /></>);
+    await press(button('ui:trim.pair'));
+    expect(all('.trim-half > span').map((el) => el.textContent)).toEqual(['ui:trim.before', 'ui:trim.after']);
+    expect(all('.trim-half > b')).toHaveLength(said);
+  });
+  it('읽지 못하면 없다고 하지 않고 다시 읽게 한다. 나무 없이 하늘과 땅은 남는다', async () => {
+    giveSizes();
+    useThemeStore.setState({ chosen: 'landscape', shown: { name: 'landscape', pictures: {} as never } });
     answer = null;
     await render(<DocsScreen />);
     expect(host.textContent).toContain('ui:unread.head');
+    expect(HTMLCanvasElement.prototype.getContext).toHaveBeenCalled();
+    expect(host.querySelector('.trim canvas')!.getAttribute('aria-label')).toBeNull();
     answer = trimNone;
     await press(button('ui:now.down.button'));
     expect(host.querySelector('.trim h1')!.textContent).toBe('ui:trim.none');

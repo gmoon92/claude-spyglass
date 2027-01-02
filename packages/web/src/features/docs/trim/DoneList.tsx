@@ -19,13 +19,10 @@ export function DoneList({ trim }: { trim: Trim }): ReactElement {
   return (
     <div className="kit trim-list kit-num">
       {[...trim.done].sort((a, b) => wanted(a) - wanted(b)).map((done) => <Row key={`${done.key} ${done.on}`} done={done} />)}
-      {canPair(trim) ? <button type="button" className="kit-btn plain" aria-pressed={pair} onClick={() => useTrimStore.setState({ pair: !pair })}>{t(pair ? 'ui:trim.pair-off' : 'ui:trim.pair')}</button> : null}
+      <button type="button" className="kit-btn plain" aria-pressed={pair} onClick={() => useTrimStore.setState({ pair: !pair })}>{t(pair ? 'ui:trim.pair-off' : 'ui:trim.pair')}</button>
     </div>
   );
 }
-
-/** 전의 값을 모르면 견주지 않는다. */
-export const canPair = ({ done, start }: Trim): boolean => done.length > 0 && start.before_tokens !== null && start.tokens !== null;
 
 function Row({ done }: { done: TrimDone }): ReactElement {
   const { t } = useTranslation();

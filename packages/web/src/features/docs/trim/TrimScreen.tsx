@@ -4,7 +4,7 @@
  * 넓은 창에서는 다듬을 것이 패널에 있고, 좁은 창에서는 그림 아래에 선다.
  * 호출 흐름: DocsScreen → <TrimScreen/> → useTrim → /api/trim. 그림은 TrimTree, 패널은 TrimPanel.
  */
-import { useMemo, useState, type CSSProperties, type ReactElement } from 'react';
+import { useMemo, useState, type CSSProperties, type ReactElement, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { Trim } from '@spyglass/types';
 import { useFrame } from '../../../components/frame/use-frame';
@@ -14,7 +14,7 @@ import { usePrivacyAlias } from '../../../lib/privacy-alias';
 import { useLate } from '../../../lib/use-late';
 import { useLocalDay } from '../../../lib/use-local-day';
 import { useTheme } from '../../../themes/theme-store';
-import { canPair, DoneList } from './DoneList';
+import { DoneList } from './DoneList';
 import { branchName, SHOWN, TodoList, type Go } from './TodoList';
 import { TRIM_PANELS } from './panel-ids';
 import { keysOf, specOf, type KeyName, type TreeLimb, type TreeShoot, type TreeTwig } from './tree-spec';
@@ -33,6 +33,8 @@ const KEYS: Record<KeyName, { name: string; color: string; shape?: 'line' | 'dot
   talk: { name: 'ui:trim.key-talk', color: 'live' },
   done: { name: 'ui:trim.key-done', color: 'sprout' },
   calm: { name: 'ui:trim.key-calm', color: 'bloom', shape: 'dot' },
+  'calm-done': { name: 'ui:trim.key-calm-done', color: 'bloom', shape: 'dot' },
+  'calm-both': { name: 'ui:trim.key-calm-both', color: 'bloom', shape: 'dot' },
 };
 
 interface Drawn { pick: string | null; branch: TreeLimb['kind'] | null; twig: TreeTwig['twig']; rest: number; talk: TreeShoot | null }
@@ -41,7 +43,9 @@ export function TrimScreen({ go }: { go: Go }): ReactElement {
   const { t } = useTranslation();
   const { attributes } = useTheme();
   const { inset } = useFrame('trim', true);
-  const { value, waiting, again } = useTrim();
+  const { value, waiting, failed, again } = useTrim();
+  // 다시 읽는 동안에도 하늘과 땅은 남는다.
+  const [asked, setAsked] = useState(false);
   const late = useLate(waiting ? 'trim' : null);
   const day = useLocalDay();
   const season = seasonHere(day);
@@ -49,10 +53,27 @@ export function TrimScreen({ go }: { go: Go }): ReactElement {
   return (
     <div className="trim kit kit-num" data-season={season} style={sides} {...attributes}>
       {value ? <Scene trim={value} now={day} season={season} go={go} /> : (
-        <header className="trim-lead">
-          {waiting ? <p role="status">{late ? t('ui:panels.reading') : null}</p> : <><h1 className="kit-big">{t('ui:unread.head')}</h1><button type="button" className="kit-btn main" onClick={again}>{t('ui:now.down.button')}</button></>}
-        </header>
+        <Bare season={season} drawn={failed || asked}>
+          {waiting ? <p role="status">{late ? t('ui:panels.reading') : null}</p> : <><h1 className="kit-big">{t('ui:unread.head')}</h1><button type="button" className="kit-btn main" onClick={() => { setAsked(true); again(); }}>{t('ui:now.down.button')}</button></>}
+        </Bare>
       )}
+    </div>
+  );
+}
+
+const NONE: readonly TreeName[] = [];
+
+/** 값이 없을 때. 읽지 못했으면 나무 없이 하늘과 땅만 선다. */
+function Bare({ season, drawn, children }: { season: string; drawn: boolean; children: ReactNode }): ReactElement {
+  const { name: theme, dark } = useTheme();
+  const { inset } = useFrame('trim', true);
+  const [lead, setLead] = useState<HTMLElement | null>(null);
+  const [foot, setFoot] = useState<HTMLElement | null>(null);
+  return (
+    <div className="trim-stage">
+      {drawn ? <TrimTree spec={null} pair={null} names={NONE} inset={inset} lead={lead} foot={foot} look={theme && `${theme} ${season}`} dark={dark} tipOf={() => null} onPick={() => undefined} /> : null}
+      <header ref={setLead} className="trim-lead">{children}</header>
+      <div ref={setFoot} className="trim-keys" />
     </div>
   );
 }
@@ -63,8 +84,8 @@ function Scene({ trim, now, season, go }: { trim: Trim; now: number; season: str
   const { name: theme, dark } = useTheme();
   const { inset } = useFrame('trim', true);
   const narrow = useNarrow();
-  const { pick, all, pair: wantsPair } = useTrimStore();
-  const paired = wantsPair && canPair(trim);
+  const { pick, all, pair } = useTrimStore();
+  const paired = pair && trim.done.length > 0;
   const [lead, setLead] = useState<HTMLElement | null>(null);
   const [foot, setFoot] = useState<HTMLElement | null>(null);
 
@@ -74,10 +95,13 @@ function Scene({ trim, now, season, go }: { trim: Trim; now: number; season: str
   }, [trim, all, pick]);
   const shown = useMemo(() => new Set(items.map((i) => i.key)), [items]);
   const spec = useMemo(() => specOf(trim, shown, now), [trim, shown, now]);
-  const pair = useMemo<TrimTreeProps['pair']>(() => (paired ? {
-    before: { spec: specOf(trim, shown, now, true), title: t('ui:trim.before'), value: tokensName(t, trim.start.before_tokens!) },
-    after: { spec, title: t('ui:trim.after'), value: tokensName(t, trim.start.tokens!) },
-  } : null), [paired, trim, shown, now, spec, t]);
+  const sides = useMemo<TrimTreeProps['pair']>(() => {
+    if (!paired) return null;
+    const { before_tokens: was, tokens } = trim.start;
+    // 하나라도 재지 못했으면 수 없이 나무만 둘 세운다.
+    const said = (n: number | null): string | null => (n === null || was === null || tokens === null ? null : tokensName(t, n));
+    return { before: { spec: specOf(trim, shown, now, true), title: t('ui:trim.before'), value: said(was) }, after: { spec, title: t('ui:trim.after'), value: said(tokens) } };
+  }, [paired, trim, shown, now, spec, t]);
 
   // 가지와 작은 순이 무엇인지. 고를 것이 있으면 그 key 로 잇는다.
   const drawn = useMemo(() => new Map<string, Drawn>([
@@ -116,12 +140,12 @@ function Scene({ trim, now, season, go }: { trim: Trim; now: number; season: str
   };
 
   const { title, sub } = leadOf(t, trim);
-  const keys = new Set([...keysOf(spec, trim), ...(pair ? keysOf(pair.before.spec, trim) : [])]);
+  const keys = new Set([...keysOf(spec, trim), ...(sides ? keysOf(sides.before.spec, trim) : [])]);
   const { tokens, docs } = trim.start;
   return (
     <>
       <div className="trim-stage">
-        <TrimTree spec={spec} pair={pair} names={names} inset={inset} lead={lead} foot={foot} look={theme && `${theme} ${season} ${i18n.language}`} dark={dark} tipOf={tipOf} onPick={onPick} />
+        <TrimTree spec={spec} pair={sides} names={names} inset={inset} lead={lead} foot={foot} look={theme && `${theme} ${season} ${i18n.language}`} dark={dark} tipOf={tipOf} onPick={onPick} />
         <header ref={setLead} className="trim-lead">
           <h1 className="kit-big">{title}</h1>
           {sub === null ? null : <p>{sub}</p>}

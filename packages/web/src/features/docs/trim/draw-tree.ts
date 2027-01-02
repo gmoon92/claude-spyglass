@@ -17,6 +17,8 @@ export interface TreeMarks {
   busy: Array<readonly [x: number, y: number, id: string | null]>;
 }
 
+/** 처진 가지 끝에 하나 달리는 열매의 반지름. 크기로 양을 말하지 않는다. */
+const NUT = 15;
 const UP = -Math.PI / 2;
 const TAU = Math.PI * 2;
 
@@ -227,29 +229,26 @@ export function drawTree(c: CanvasRenderingContext2D, color: (name: string) => s
       const o = l.q[3][0] < bx ? -1 : 1;
       const end: Point = [x + o * len * 1.25, y + len * 0.5];
       const d: Curve = [[x, y], [x + o * len * 0.5, y - len * 0.22], [x + o * len * 1.1, y - len * 0.2], end];
-      marks.at.set(w.id, [end[0], end[1] + 20 * k]);
+      marks.at.set(w.id, [end[0], end[1] + (9 + NUT) * k]);
       later(front, () => {
         limb(d, thick * 1.2, 1.8 * k, color('bark'));
-        for (const [p, s] of [[0.62, 9], [0.82, 11], [1, 12.5]] as const) {
-          const m = at(d, p);
-          note([m[0], m[1] + s * k], [m[0], m[1] + (s * 2 + 6) * k]);
-          c.strokeStyle = color('bark');
-          c.lineWidth = 1.4 * k;
-          c.beginPath();
-          c.moveTo(...m);
-          c.lineTo(m[0], m[1] + 9 * k);
-          c.stroke();
-          c.fillStyle = color('load');
-          c.beginPath();
-          c.ellipse(m[0], m[1] + (9 + s) * k, s * 0.74 * k, s * k, 0, 0, TAU);
-          c.fill();
-          c.fillStyle = color('bark-lit');
-          c.globalAlpha = 0.5;
-          c.beginPath();
-          c.ellipse(m[0] - s * 0.25 * k, m[1] + (7 + s) * k, s * 0.18 * k, s * 0.5 * k, 0.2, 0, TAU);
-          c.fill();
-          c.globalAlpha = 1;
-        }
+        note([end[0], end[1] + NUT * k], [end[0], end[1] + (NUT * 2 + 6) * k]);
+        c.strokeStyle = color('bark');
+        c.lineWidth = 1.4 * k;
+        c.beginPath();
+        c.moveTo(...end);
+        c.lineTo(end[0], end[1] + 9 * k);
+        c.stroke();
+        c.fillStyle = color('load');
+        c.beginPath();
+        c.ellipse(end[0], end[1] + (9 + NUT) * k, NUT * 0.74 * k, NUT * k, 0, 0, TAU);
+        c.fill();
+        c.fillStyle = color('bark-lit');
+        c.globalAlpha = 0.5;
+        c.beginPath();
+        c.ellipse(end[0] - NUT * 0.25 * k, end[1] + (7 + NUT) * k, NUT * 0.18 * k, NUT * 0.5 * k, 0.2, 0, TAU);
+        c.fill();
+        c.globalAlpha = 1;
       });
       return;
     }
