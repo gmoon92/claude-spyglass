@@ -180,6 +180,32 @@ export interface TalkToolTurn {
 /** GET /api/talks/tool-turns?id=&tool=&from=&to= — from 번째부터 to 번째까지의 차례 가운데 그 도구를 쓴 것. tool 은 TalkTool.key 이고 여럿이면 하나라도 쓴 것이다. */
 export interface TalkToolTurns { rows: TalkToolTurn[] }
 
+/** 서브에이전트에게 맡긴 일 하나. 이어서 시킨 것은 한 일이다. */
+export interface TalkSubagentRun {
+  id: string;
+  /** 맡길 때 Claude 가 적은 이름. 맡긴 호출을 모르면 null. */
+  name: string | null;
+  /** 에이전트의 이름. 모르면 null. */
+  type: string | null;
+  /** 맡긴 요청. 기록에서 확인하지 못했으면 null. */
+  turnId: string | null;
+  weight: number;
+  /** 걸린 시간. 모르면 null. */
+  ms: number | null;
+  model: string | null;
+  /** 모델을 실제 호출 기록에서 확인하지 못했으면 true. */
+  guessed: boolean;
+}
+
+/** GET /api/talks/subagents?id= — 서브에이전트에게 맡긴 일. 많이 쓴 것부터. */
+export interface TalkSubagents {
+  /** runs 의 쓴 양을 더한 것. */
+  used: number;
+  /** 대화 전체가 쓴 양. 한살이의 칸을 더한 것과 같다. */
+  of: number;
+  runs: TalkSubagentRun[];
+}
+
 /** GET /api/talks/reads?id= — 이 대화에 실린 규칙 파일과 불린 스킬. 놓친 것은 /api/sessions/:id/misses 다. */
 export interface TalkReads {
   /** 규칙 파일의 경로. 저절로 실린 것만이다. */

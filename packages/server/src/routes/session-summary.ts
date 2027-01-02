@@ -29,6 +29,7 @@ import {
   getSessionSummaryCore,
   getSessionUsageWeights,
   getUsualTalkWeight,
+  hasSubagents,
   listSessionIdsForSummary,
 } from '@spyglass/storage';
 import { summarizeSessionAnomalies } from '../domain/anomaly-enricher';
@@ -97,7 +98,7 @@ export const sessionSummaryRouter: RouteHandler = (_req, db, url, path, method) 
       const cleaned = getCleanedSessionTotals(db, id);
       return jsonResponse({ success: false, error: 'Session not found', ...(cleaned ? { cleaned } : {}) }, 404);
     }
-    return jsonResponse({ success: true, data: { ...data, usual_weight: getUsualTalkWeight(db, id, Date.now()), edited_files: countEditedFiles(db, id) } });
+    return jsonResponse({ success: true, data: { ...data, usual_weight: getUsualTalkWeight(db, id, Date.now()), edited_files: countEditedFiles(db, id), has_subagents: hasSubagents(db, id) } });
   }
 
   return null;

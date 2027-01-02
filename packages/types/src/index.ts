@@ -147,7 +147,7 @@ export { weekLimitOf } from './picture';
 export { FOG_FROM, LOW_FROM, lowOf, RAIN_FROM, seasonOf, skyAt, STUCK_GROUP_MS } from './weather';
 export type { Season, Sky, StuckRun } from './weather';
 export type {
-  AskSum, AsksWhole, AskWhy, DayAlive, DayAsk, DayAsks, DayDay, DayDays, DayHour, DayHours, DayPicture, DayRewind, DayRewindAnswer, DayTalks, DayUsed, DocAsk, DocAsks, DocCalledAsk, DocDay,
+  AskSum, AsksWhole, AskWhy, DayAlive, DayAsk, DayAsks, DayDay, DayDays, DayHour, DayHours, DayPicture, DayRewind, DayRewindAnswer, DayTalks, DayUsed, DocAsk, DocAsks, DocCalledAsk, DocRuns, DocDay,
   DocDays, DocRow, LoadedFile, PictureFrame, PictureMark, PictureScale, ClearMark, TalkMark, RewindAsk, RewindStep, TalkCell, TalkCompaction, TalkMini, TalkMiniCell, TalkMinis, TalkOneTurn, TalkShape, ToolTurn,
   WeekLimit, WeekLimitSource,
 } from './picture';
@@ -162,7 +162,7 @@ export type { Talk, TalkFolds, TalkGroup, TalkSort, TalksResponse } from './talk
 export type { TalkFile, TalkFileSavedResponse, TalkFilesResponse } from './talk-files';
 export type { CacheBreak, SavingCause, SavingCell, SavingItem, SavingPart, TalkSavings } from './talk-savings';
 export type { FirstCall, SentGroup, SentKind, SentPart, SentResponse, SentText } from './talk-sent';
-export type { AskDid, TalkAsk, TalkAsksResponse, TalkDidResponse, TalkLengthResponse, TalkRawResponse, TalkReads, TalkStep, TalkStepBody, TalkStepPart, TalkStepsResponse, TalkTool, TalkToolTurn, TalkToolTurns, TalkTools, TalkTurn, TalkTurnStep, TurnAsk, TurnEnd } from './talk-asks';
+export type { AskDid, TalkAsk, TalkAsksResponse, TalkDidResponse, TalkLengthResponse, TalkRawResponse, TalkReads, TalkStep, TalkStepBody, TalkStepPart, TalkStepsResponse, TalkSubagentRun, TalkSubagents, TalkTool, TalkToolTurn, TalkToolTurns, TalkTools, TalkTurn, TalkTurnStep, TurnAsk, TurnEnd } from './talk-asks';
 export type { ComputerProgram, ComputerTalk, ComputerTalkState, ThisComputer } from './this-computer';
 export type { NowAwayKind, NowFinished, NowLeft, NowLeftResponse, NowResponse, NowRunning, NowWaiting, TalkState } from './now';
 // SSE 핑 간격(server)과 조용해진 연결을 버리는 규칙(web·tui) 공용(단일 출처)
