@@ -4,15 +4,16 @@
  * 다 읽기 전에는 「없음」이라고 하지 않는다. 못 읽은 것과 없는 것을 가른다.
  * 호출 흐름: DocsScreen → <DocsHome/> → AgainRows · DocsWeave.
  */
-import { useState, type ReactElement, type ReactNode } from 'react';
+import type { ReactElement, ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { AgainRow } from '@spyglass/types';
 import { Icon } from '../../components/kit/Icon';
+import type { DocUseState } from '../../lib/docs-health-api';
 import { AgainRows, type AgainRowsProps } from './again/AgainRows';
 import type { AgainActs, AgainFeed } from './again/use-again';
 import { cutAt } from './cut-at';
 import { DocsFold } from './DocsFold';
-import { DocsWeave } from './DocsWeave';
+import { DocsWeave, useWeave } from './DocsWeave';
 
 /** 접기 전에 보이는 「또」. */
 const TOP = 5;
@@ -27,7 +28,8 @@ export interface DocsHomeProps {
 export function DocsHome({ feed, acts, onAgain, onDoc }: DocsHomeProps): ReactElement {
   const { t } = useTranslation();
   const { value, live, stopped, failed, again } = feed;
-  const [tries, setTries] = useState(0);
+  const weave = useWeave(value?.recorded_from ?? null);
+  const docs = (state: DocUseState): number => weave.rows?.filter((r) => r.state === state).length ?? 0;
   const said = live.filter((r) => r.kind === 'said').length;
   const stuck = live.length - said;
   const top = cutAt(live.length, TOP);
@@ -51,9 +53,10 @@ export function DocsHome({ feed, acts, onAgain, onDoc }: DocsHomeProps): ReactEl
         ) : failed ? (
           <>
             <h1 className="kit-big">{t('ui:unread.head')}</h1>
-            <button type="button" className="kit-btn main" onClick={() => { again(); setTries((n) => n + 1); }}>{t('ui:now.down.button')}</button>
+            <button type="button" className="kit-btn main" onClick={() => { again(); weave.again(); }}>{t('ui:now.down.button')}</button>
           </>
         ) : null}
+        {weave.rows && weave.rows.length > 0 ? <p className="docs-count kit-sub kit-small">{t('ui:docs-home.called', { n: docs('used') })}{docs('unused') > 0 ? ` · ${t('ui:docs-home.never', { n: docs('unused') })}` : ''}</p> : null}
       </header>
       {rows(live.slice(0, top))}
       {live.length > top ? <DocsFold name={t('ui:again.rest', { n: live.length - top })}>{rows(live.slice(top))}</DocsFold> : null}
@@ -64,7 +67,7 @@ export function DocsHome({ feed, acts, onAgain, onDoc }: DocsHomeProps): ReactEl
         </DocsFold>
       ) : null}
       {/* 둘 다 못 읽었으면 말과 단추는 머리의 하나뿐이고, 그 단추가 둘을 다시 읽는다. */}
-      <DocsWeave key={tries} told={failed && !value} ahead={live[0]?.ahead ?? 0} recorded={value?.recorded_from ?? null} onDoc={onDoc} />
+      <DocsWeave weave={weave} told={failed && !value} ahead={live[0]?.ahead ?? 0} onDoc={onDoc} />
     </>
   );
 }

@@ -17,6 +17,7 @@ import { useOldDocName } from '../../lib/docs-health-cases-api';
 import { PLAIN_FIELD } from '../../lib/plain-field';
 import { usePrivacyAlias } from '../../lib/privacy-alias';
 import { useLiveRead } from '../../lib/use-live-read';
+import { useLocalDay } from '../../lib/use-local-day';
 import { clockWords, dayOfCell, dayWords, firstCell } from './again/again-words';
 import { cutAt } from './cut-at';
 import { docRequest } from './doc-request';
@@ -45,20 +46,19 @@ export function DocDetail({ id, day, recorded, notify, onDay, onMoved, onClose }
   const { t } = useTranslation();
   const hide = usePrivacyAlias();
   const { data: health, status } = useDocsHealth({}, 'docs');
-  const days = useLiveRead<DocDays>('/api/picture/docs', true).value;
+  const days = useLiveRead<DocDays>('/api/picture/docs', true, useLocalDay()).value;
   const docs = health?.overview?.docs;
   const doc = docs && docRowsById(docs).get(id);
   const old = useOldDocName(docs && !doc ? id : null);
   const moved = old ? docs?.find((d) => keyOf(d) === keyOf(old))?.id : undefined;
   useEffect(() => { if (moved !== undefined) onMoved(moved); }, [moved]);
-  const asks = useLiveRead<DocAsks>(doc ? `/api/docs-health/docs/${doc.id}/asks` : null, true);
+  const asks = useLiveRead<DocAsks>(doc ? `/api/docs-health/docs/${doc.id}/asks` : null, true, useLocalDay());
   const [word, setWord] = useState('');
 
   const first = days ? firstCell(days.from, recorded) : 0;
   const row = useMemo(() => {
     if (!days || !doc) return null;
-    const { fix, rest, once } = weaveOf(days, health, first);
-    return [...fix, ...rest, ...once].find((r) => r.key === keyOf(doc)) ?? null;
+    return weaveOf(days, health, first).find((r) => r.key === keyOf(doc) && r.days > 0) ?? null;
   }, [days, health, doc, first]);
 
   const shut = <button type="button" className="kit-btn text" onClick={onClose}>{t('ui:again.close')}</button>;

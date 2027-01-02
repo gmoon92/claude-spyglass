@@ -27,6 +27,7 @@ import { latestRead } from './latest-read';
 import { sharedRead } from './shared-read';
 import { useCallback, useState } from 'react';
 import { useScreenEffect } from './screen-visible';
+import { useLocalDay } from './use-local-day';
 
 // ── 상수 ──────────────────────────────────────────────────────────────────────
 /**
@@ -239,6 +240,20 @@ export interface DocsOverview {
   cleanup: CleanupCandidate[];
   /** 작업 복사본에만 있는 문서(이름순) — docs 에 없다. 옛 서버면 빈 목록. */
   copy_only_docs: CopyOnlyDoc[];
+  /** 문서마다 최근 30일에 어느 쪽인가. 기간이나 프로젝트를 골랐으면 null. 화면에서 다시 세지 않는다. */
+  uses: DocUse[] | null;
+}
+
+export type DocUseState = 'used' | 'unused' | 'unsure' | 'gone';
+
+export interface DocUse {
+  kind: string;
+  name: string;
+  state: DocUseState;
+  /** 마지막으로 사용된 날(YYYY-MM-DD). 기록이 없으면 null. */
+  last_used: string | null;
+  /** 이름만 바꾼 문서의 새 이름. */
+  renamed_to: string | null;
 }
 
 export interface DocsHealth {
@@ -390,6 +405,14 @@ function parseCopyOnly(o: Obj): CopyOnlyDoc | null {
   return typeof o.kind === 'string' && typeof o.name === 'string' ? { kind: o.kind, name: o.name } : null;
 }
 
+const USE_STATES: readonly string[] = ['used', 'unused', 'unsure', 'gone'] satisfies DocUseState[];
+
+function parseUse(o: Obj): DocUse | null {
+  if (typeof o.kind !== 'string' || typeof o.name !== 'string' || !USE_STATES.includes(o.state as string)) return null;
+  const word = (v: unknown): string | null => (typeof v === 'string' ? v : null);
+  return { kind: o.kind, name: o.name, state: o.state as DocUseState, last_used: word(o.last_used), renamed_to: word(o.renamed_to) };
+}
+
 function parseSummary(o: Obj): DocsHealthSummary {
   return {
     docs: num(o.docs),
@@ -418,6 +441,7 @@ function parseOverview(r: Obj): DocsOverview | 'absent' | 'invalid' {
     ghost: rows(r.ghost, parseGhost),
     cleanup: rows(r.cleanup, parseCleanup),
     copy_only_docs: rows(r.copy_only_docs, parseCopyOnly),
+    uses: Array.isArray(r.uses) ? rows(r.uses, parseUse) : null,
   };
 }
 
@@ -641,6 +665,9 @@ export function useDocsHealth(query: DocsHealthQuery, rangeName?: string): DocsH
   };
   const [state, setState] = useState(() => initial(key));
   const [nonce, setNonce] = useState(0);
+  // 시작을 고르지 않은 기간은 날짜로 30일이라, 자정이 지나면 같은 요청의 답이 달라진다.
+  const today = useLocalDay();
+  const day = from === undefined ? today : 0;
 
   useScreenEffect(() => {
     // 같은 쿼리로 다시 읽기(refresh)면 보던 값을 두고 refreshing, 쿼리가 바뀌었거나 값이 없으면 계산 중.
@@ -683,7 +710,7 @@ export function useDocsHealth(query: DocsHealthQuery, rangeName?: string): DocsH
     read();
     return () => { here = false; if (timer !== undefined) clearTimeout(timer); };
     // key 는 from·to·project 에서 나온다 — 셋이 같으면 다시 읽지 않는다.
-  }, [key, nonce]);
+  }, [key, nonce, day]);
 
   const refresh = useCallback(() => setNonce((n) => n + 1), []);
   // 쿼리가 막 바뀐 렌더(effect 전)에도 이전 기간·프로젝트 값을 보이지 않는다. 숨은 동안 온 첫 값은 다시 보이는 첫 그림부터 보인다.

@@ -15,9 +15,23 @@
  * 호출 흐름: server docs-health/overview.ts → GET /api/docs-health(docs·summary·cleanup).
  */
 import type { Database } from 'bun:sqlite';
-import { forkedCallsSql, listForkedCalls } from './forked-skills';
+import { forkedCallsSql, listForkedCalls, listForkedProjects } from './forked-skills';
 import { projectNameIn } from './project-alias';
+import { localDayStart } from './request/token-usage';
 import { rawKeptFrom } from './usage/usage-rows';
+
+/** 「문서」의 최근 30일. 오늘을 넣어 센다. */
+export const USE_WINDOW_DAYS = 30;
+
+/**
+ * 「문서」의 최근 30일이 시작하는 때: 29일 전 0시(이 Mac 의 시간대). 날짜 칸의 첫 칸과 같다.
+ * 첫 화면, 상세, 칸, 프로젝트별 비교, 그때의 요청, 앞뒤로 사용된 문서, 거르기, 다듬기가 모두 여기서 얻는다.
+ */
+export function useWindowStart(now: number): number {
+  const first = new Date(localDayStart(now));
+  first.setDate(first.getDate() - (USE_WINDOW_DAYS - 1));
+  return first.getTime();
+}
 
 export interface DocTurnStats {
   turns: number;
@@ -33,7 +47,8 @@ export interface DocLastCall {
 export interface DocTurnStatsFilter {
   fromTs: number;
   toTs: number;
-  project?: string;
+  /** null 은 프로젝트를 모르는 대화만. */
+  project?: string | null;
 }
 
 const HOUR_MS = 3_600_000;
@@ -47,7 +62,7 @@ export function getMetaDocTurnStats(db: Database, f: DocTurnStatsFilter): Map<st
     const m = projectNameIn(db, 'project_name', f.project);
     projectClause = `AND session_id IN (SELECT id FROM sessions WHERE ${m.sql})`;
     params.push(...m.params);
-  }
+  } else if (f.project === null) projectClause = "AND session_id NOT IN (SELECT id FROM sessions WHERE project_name <> '')";
   // tool_name IN (...) + tool_detail IS NOT NULL 로 부분 인덱스(idx_requests_meta_doc)를 탄다.
   // 중단은 대기 중(pre_tool) 행도 센다 — 멈춘 호출은 PostToolUse 가 없어 pre_tool 로 남는다(5.1 K12, interrupt-source.ts).
   //   불린 턴은 지금처럼 완료된 호출만.
@@ -75,6 +90,19 @@ export function getMetaDocTurnStats(db: Database, f: DocTurnStatsFilter): Map<st
   return out;
 }
 
+/** 기간 안에 이 문서를 부른 대화의 프로젝트. 이름을 모르는 대화는 뺀다. getMetaDocTurnStats 의 turns 에 드는 호출만 본다. */
+export function listCallingProjects(db: Database, doc: { kind: string; name: string }, f: Pick<DocTurnStatsFilter, 'fromTs' | 'toTs'>): string[] {
+  const rows = db.query(`
+    SELECT DISTINCT s.project_name AS project
+      FROM requests r JOIN sessions s ON s.id = r.session_id
+     WHERE r.tool_name = ? AND r.tool_detail = ? AND r.tool_name IN ('Agent', 'Skill') AND r.tool_detail IS NOT NULL
+       AND (r.event_type IS NULL OR r.event_type != 'pre_tool')
+       AND r.timestamp >= ? AND r.timestamp <= ? AND s.project_name <> ''
+  `).all(doc.kind === 'agent' ? 'Agent' : 'Skill', doc.name, f.fromTs, f.toTs) as Array<{ project: string }>;
+  const forked = doc.kind === 'agent' ? [] : listForkedProjects(db, { ...f, fromTs: Math.max(f.fromTs, rawKeptFrom(db)), name: doc.name });
+  return [...new Set([...rows.map((r) => r.project), ...forked])].filter((name) => name !== '');
+}
+
 export function getMetaDocLastCalls(db: Database): Map<string, DocLastCall> {
   const rows = db.query(`
     SELECT kind, name, MAX(hour_ts) AS last_hour, SUM(calls) AS calls
@@ -91,4 +119,12 @@ export function getMetaDocLastCalls(db: Database): Map<string, DocLastCall> {
     out.set(key, { last_called_at: Math.max(last_called_at, Math.floor(called_at / HOUR_MS) * HOUR_MS), calls: calls + 1 });
   }
   return out;
+}
+
+/** 지운 이름(docKey) → 같은 파일에 지금 있는 이름. 이름만 바꾼 문서다. */
+export function listRenamedDocs(db: Database): Map<string, string> {
+  const rows = db.query(`SELECT o.type AS kind, o.name, MIN(n.name) AS now FROM meta_documents o
+    JOIN meta_documents n ON n.type = o.type AND n.file_path = o.file_path AND n.source_root IS o.source_root AND n.deleted_at IS NULL AND n.name <> o.name
+    WHERE o.deleted_at IS NOT NULL GROUP BY o.type, o.name`).all() as Array<{ kind: string; name: string; now: string }>;
+  return new Map(rows.map((r) => [docKey(r.kind, r.name), r.now]));
 }

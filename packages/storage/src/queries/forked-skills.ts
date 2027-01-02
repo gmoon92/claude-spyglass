@@ -20,10 +20,14 @@ export interface ForkedCall {
 export interface ForkedCallFilter {
   fromTs?: number;
   toTs?: number;
-  project?: string;
+  /** null 은 프로젝트를 모르는 대화만. */
+  project?: string | null;
   sessionId?: string;
   name?: string;
 }
+
+/** 대화가 정리됐으면 부를 때 적어 둔 것. */
+const PROJECT = 'COALESCE(s.project_name, f.project_name)';
 
 /** requests 에서 세지 않는 것만 고르는 FROM 과 WHERE. 별칭은 f(부른 것)와 s(대화)다. */
 export function forkedCallsSql(db: Database, { fromTs, toTs, project, sessionId, name }: ForkedCallFilter = {}): { sql: string; params: Array<string | number> } {
@@ -35,10 +39,16 @@ export function forkedCallsSql(db: Database, { fromTs, toTs, project, sessionId,
   if (sessionId) add('f.session_id = ?', sessionId);
   if (name) add('f.name = ?', name);
   if (project) {
-    const m = projectNameIn(db, 'COALESCE(s.project_name, f.project_name)', project);
+    const m = projectNameIn(db, PROJECT, project);
     add(m.sql, ...m.params);
-  }
+  } else if (project === null) add(`COALESCE(${PROJECT}, '') = ''`);
   return { sql: `FROM forked_skill_calls f LEFT JOIN sessions s ON s.id = f.session_id WHERE ${where.join(' AND ')}`, params };
+}
+
+/** 부른 대화의 프로젝트. 모르면 ''. */
+export function listForkedProjects(db: Database, filter: ForkedCallFilter): string[] {
+  const { sql, params } = forkedCallsSql(db, filter);
+  return (db.query(`SELECT DISTINCT COALESCE(${PROJECT}, '') AS project ${sql}`).all(...params) as Array<{ project: string }>).map((r) => r.project);
 }
 
 export function listForkedCalls(db: Database, filter: ForkedCallFilter = {}): ForkedCall[] {

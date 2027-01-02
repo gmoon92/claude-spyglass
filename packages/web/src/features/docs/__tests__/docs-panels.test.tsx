@@ -174,7 +174,7 @@ describe('반복되는 문제 모두와 도구', () => {
 
 describe('프로젝트별 비교', () => {
   const row = (project: string, called: number, rule_miss: number, has_rule = true) => ({ project, called, rule_miss, recall_miss: 0, judged_miss: 0, human_turns: 10, has_rule });
-  const ask = (turnId: string, project: string) => ({ sessionId: 's1', turnId, at: 1000, text: `글 ${turnId}`, project });
+  const ask = (turnId: string, project: string | null) => ({ sessionId: 's1', turnId, at: 1000, text: `글 ${turnId}`, project });
 
   it('안 사용된 때가 많은 프로젝트부터. 펴면 그 프로젝트의 것만 나오고, 규칙이 없으면 알린다', async () => {
     answers['/api/docs-health/docs/1/projects'] = { rows: [row('블로그', 5, 0), row('쇼핑몰', 2, 3, false), row('안 씀', 0, 0)] };
@@ -191,6 +191,16 @@ describe('프로젝트별 비교', () => {
     await render(<ProjectsPanel />, '/docs/1');
     expect(host.textContent!.split('ui:docs-panels.projects-no-rule')).toHaveLength(2);
     expect(host.querySelector('.panel-fold:last-of-type ~ .panel-say')?.textContent).toBe('ui:docs-panels.projects-no-rules');
+  });
+
+  it('프로젝트를 모르는 대화의 것도 한 줄로 내고, 펴면 그 요청이 나온다. 규칙이 없다고는 하지 않는다', async () => {
+    answers['/api/docs-health/docs/1/projects'] = { rows: [row('블로그', 5, 1), row('', 2, 3, false)] };
+    answers['/api/docs-health/docs/1/asks'] = { description: null, missed: [ask('t1', '블로그'), ask('t2', null), ask('t3', '')], called: [], words: [] };
+    await render(<ProjectsPanel />, '/docs/1');
+    expect(rows().map((r) => r.textContent)).toEqual([expect.stringContaining('ui:docs-panels.projects-unknown'), expect.stringContaining('블로그')]);
+    await click(rows()[0]);
+    expect([...host.querySelectorAll('.panel-turns li')].map((li) => li.textContent)).toEqual([expect.stringContaining('글 t2'), expect.stringContaining('글 t3')]);
+    expect(host.textContent).not.toContain('ui:docs-panels.projects-no-rule');
   });
 
   it('문서를 안 열었으면 읽지 않고, 프로젝트가 하나면 비교할 것이 없다고 한다', async () => {

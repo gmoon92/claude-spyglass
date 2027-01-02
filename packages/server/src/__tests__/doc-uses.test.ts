@@ -7,7 +7,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'bun:test';
 import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
-import { SpyglassDatabase, createEvent, createRequest, createSession, setMetadata } from '@spyglass/storage';
+import { SpyglassDatabase, createEvent, createRequest, createSession, deleteOldData, setMetadata, useWindowStart } from '@spyglass/storage';
 import { docUses, type DocUse } from '../docs-health/doc-uses';
 import { buildDocsOverview, type DocsOverview } from '../docs-health/overview';
 import { SLASH_BACKFILL_DONE_KEY, backfillSlashCommands } from '../hook/slash-command-backfill';
@@ -66,7 +66,7 @@ const world = (name: string) => {
   };
 };
 type World = ReturnType<typeof world>;
-const listOf = (w: World): DocsOverview => buildDocsOverview(w.db, { from: NOW - 30 * DAY, to: NOW }, NOW);
+const listOf = (w: World): DocsOverview => buildDocsOverview(w.db, { from: useWindowStart(NOW), to: NOW }, NOW);
 const usesOf = (w: World): Record<string, DocUse> => Object.fromEntries(docUses(w.db, listOf(w), NOW).docs.map((d) => [d.name, d]));
 const judge = async (w: World, now: number): Promise<void> => {
   setDocsHealthRunner({ compute: async (range, t) => computeDocsHealth(w.db, range, t), computeTurnHits: async (range, t) => computeTurnHits(w.db, range, t) });
@@ -109,7 +109,7 @@ describe('문서마다 사용된 날', () => {
   afterAll(() => w.close());
 
   it('부른 날과 실려 있어 따른 날을 합친다. 아직 적히지 않은 오늘도 있고, 같은 날은 한 번이다', () => {
-    expect(usesOf(w).commit).toEqual({ kind: 'skill', name: 'commit', state: 'used', days: [day(9), day(8), day(7), day(0)] });
+    expect(usesOf(w).commit).toEqual({ kind: 'skill', name: 'commit', state: 'used', days: [day(9), day(8), day(7), day(0)], renamed_to: null });
     expect(usesOf(w)['today-only']!.days).toEqual([day(0)]);
   });
 
@@ -128,9 +128,10 @@ describe('문서마다 사용된 날', () => {
     expect(uses).not.toHaveProperty('copied');
   });
 
-  it('30일의 경계: 29일과 30일 전은 사용됨, 31일 전은 사용되지 않음이고 그날이 남는다', () => {
+  it('오늘을 넣은 30일의 경계: 29일 전은 사용됨, 30일 전부터는 사용되지 않음이고 그날이 남는다', () => {
     const uses = usesOf(w);
-    expect([uses.d29!.state, uses.d30!.state, uses.d31!.state, uses.never!.state]).toEqual(['used', 'used', 'unused', 'unused']);
+    expect([uses.d29!.state, uses.d30!.state, uses.d31!.state, uses.never!.state]).toEqual(['used', 'unused', 'unused', 'unused']);
+    expect(uses.d30!.days).toEqual([day(30)]);
     expect(uses.d31!.days).toEqual([day(31)]);
   });
 
@@ -183,6 +184,76 @@ describe('모르는 것은 사용되지 않음이 아니다', () => {
       setMetadata(w.db, SLASH_BACKFILL_DONE_KEY, String(NOW - 2 * DAY));
       expect(states()).toEqual([['plain', 'unused'], ['pretty-name', 'used'], ['quiet-name', 'unused']]);
       expect(usesOf(w)['pretty-name']!.days).toEqual([day(6)]);
+    } finally {
+      w.close();
+    }
+  });
+});
+
+describe('「문서」의 거르기가 읽는 값', () => {
+  const health = (w: World) => computeDocsHealth(w.db, { from: useWindowStart(NOW), to: NOW }, NOW);
+
+  it('지운 문서는 원본을 정리한 뒤에도 지금 없는 것이다', () => {
+    const w = world('purged');
+    try {
+      w.doc('skill', 'dropped', { gone: true });
+      w.prompt('s', 'T1', at(12)); w.call('s', 'T1', at(12) + SEC, 'dropped'); w.call('s', 'T1', at(12) + SEC, 'Explore', 'Agent');
+      const states = (): string[][] => docUses(w.db, listOf(w), NOW).docs.map((d) => [d.name, d.state]).sort();
+      const before = states();
+      expect(before).toEqual([['Explore', 'used'], ['dropped', 'gone']]);
+      deleteOldData(w.db, at(7));
+      expect(states()).toEqual(before);
+    } finally {
+      w.close();
+    }
+  });
+
+  it('네 곳을 더하면 모두와 같고, 이름만 바꾼 것은 새 이름을 안다. 기본 에이전트는 지운 것이 아니다', async () => {
+    const w = world('sift');
+    try {
+      w.file('CLAUDE.md', RULE);
+      for (const name of ['commit', 'quiet', 'before', 'now-name']) w.doc('skill', name);
+      w.doc('skill', 'was-name', { dir: 'now-name', gone: true });
+      w.doc('skill', 'dropped', { gone: true });
+      w.prompt('s', 'T1', at(33)); w.call('s', 'T1', at(33) + SEC, 'before');
+      w.prompt('s', 'T2', at(9)); w.call('s', 'T2', at(9) + SEC, 'commit');
+      w.prompt('s', 'T3', at(8)); w.bash('s', 'T3', at(8) + SEC, 'git commit -m a');
+      w.prompt('s', 'T4', at(7)); for (const name of ['was-name', 'dropped']) w.call('s', 'T4', at(7) + SEC, name);
+      w.call('s', 'T4', at(7) + SEC, 'Explore', 'Agent');
+      const rows = (health(w).uses ?? []).map((u) => [u.name, u.state, u.last_used, u.renamed_to]).sort();
+      expect(rows).toEqual([
+        ['Explore', 'used', day(7), null], ['before', 'unused', day(33), null], ['commit', 'used', day(8), null],
+        ['dropped', 'gone', day(7), null], ['now-name', 'unused', null, null], ['quiet', 'unused', null, null], ['was-name', 'gone', day(7), 'now-name'],
+      ]);
+      await judge(w, at(1));
+      expect((health(w).uses ?? []).map((u) => [u.name, u.state, u.last_used, u.renamed_to]).sort()).toEqual(rows);
+    } finally {
+      w.close();
+    }
+  });
+
+  it('이미 한 판정을 넘겨받아도 스스로 판정한 것과 같다. 첫머리가 잘린 판정은 적혀 있는 것을 덮지 않는다', async () => {
+    const w = world('handed');
+    try {
+      w.file('CLAUDE.md', RULE);
+      w.doc('skill', 'commit');
+      w.prompt('s', 'T1', at(6)); w.call('s', 'T1', at(6) + SEC, 'commit');
+      w.prompt('s', 'T2', at(5)); w.bash('s', 'T2', at(5) + SEC, 'git commit -m a');
+      const own = docUses(w.db, listOf(w), NOW);
+      expect(docUses(w.db, listOf(w), NOW, { from: NOW - 30 * DAY, hits: computeTurnHits(w.db, { from: NOW - 30 * DAY, to: NOW }, NOW) })).toEqual(own);
+      await judge(w, at(1));
+      const cut = { from: at(5) - MIN, hits: computeTurnHits(w.db, { from: at(5) - MIN, to: NOW }, NOW) };
+      expect(docUses(w.db, listOf(w), NOW, cut)).toEqual(own);
+    } finally {
+      w.close();
+    }
+  });
+
+  it('기간이나 프로젝트를 고른 계산에는 없다', () => {
+    const w = world('ranged');
+    try {
+      expect(computeDocsHealth(w.db, { from: NOW - 7 * DAY, to: NOW }, NOW).uses).toBeNull();
+      expect(computeDocsHealth(w.db, { from: useWindowStart(NOW), to: NOW, project: 'hub' }, NOW).uses).toBeNull();
     } finally {
       w.close();
     }

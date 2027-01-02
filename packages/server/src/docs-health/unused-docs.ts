@@ -2,18 +2,18 @@
  * docs-health/unused-docs.ts — 다듬을 것 가운데 사용되지 않은 스킬, 에이전트, 명령(마른 가지)
  *
  * 기록으로 확실히 말할 수 있을 때만 후보다. 아래를 차례로 보고, 처음 걸린 까닭으로 뺀다.
- *  1. 최근 30일에 사용되지 않았다(doc-uses.ts). 사용했는지 모르는 것은 여기서 빠진다
- *  2. 생긴 지 30일이 넘었다
+ *  1. 최근 30일(오늘을 넣어 날짜로 30일, storage useWindowStart)에 사용되지 않았다(doc-uses.ts). 사용했는지 모르는 것은 여기서 빠진다
+ *  2. 그 30일이 시작되기 전에 생겼다
  *  3. 대화를 시작할 때 실린다. 「/이름」으로만 부르는 문서는 실리지 않아 옮겨도 주는 것이 없다
  *  4. 그동안 이 문서가 걸리는 곳에서 대화한 날이 10일을 넘는다
  *  5. 다른 문서의 글에 이름이 나오지 않는다. 부르는 꼴인지는 가리지 않고 넓게 본다. 잘못 옮기는 것보다 덜 보이는 것이 낫다
  * 파일은 고치지 않는다.
  */
 import type { Database } from 'bun:sqlite';
-import { humanDaysByProject, metaDocCallAlias } from '@spyglass/storage';
+import { humanDaysByProject, metaDocCallAlias, useWindowStart } from '@spyglass/storage';
 import { readDocTexts } from '../hit-rate/service';
 import { canonicalProject } from './doc-effect';
-import { useWindowStart, type DocUse, type DocUses } from './doc-uses';
+import type { DocUse, DocUses } from './doc-uses';
 import type { DocHealthRow, DocsOverview } from './overview';
 
 /** 대화한 날이 이보다 많아야 한다. */
@@ -21,7 +21,7 @@ const MIN_TALK_DAYS = 10;
 
 export interface UnusedDoc {
   doc: DocHealthRow;
-  /** 30일보다 앞에서 마지막으로 사용된 날. 1년 안에 없으면 null. */
+  /** 그 30일보다 앞에서 마지막으로 사용된 날. 1년 안에 없으면 null. */
   last_used: string | null;
   /** 30일 동안 이 문서가 걸리는 곳에서 대화한 날 수. */
   talk_days: number;

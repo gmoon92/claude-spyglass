@@ -13,6 +13,7 @@ import { PanelRead } from '../../../components/panels/PanelRead';
 import { useDocsHealth } from '../../../lib/docs-health-api';
 import { usePrivacyAlias } from '../../../lib/privacy-alias';
 import { useLiveRead } from '../../../lib/use-live-read';
+import { useLocalDay } from '../../../lib/use-local-day';
 import { cutAt } from '../cut-at';
 import { docsPath } from '../../../lib/docs-path';
 import { keyOf } from '../docs-weave';
@@ -25,6 +26,7 @@ const SHOWN = 6;
 export function PairsPanel(): ReactElement {
   const { t } = useTranslation();
   const { pathname } = useLocation();
+  const day = useLocalDay();
   const { data: health, status, refresh } = useDocsHealth({}, 'docs');
   const docs = health?.overview?.docs;
   const ids = useMemo(() => new Map(docs?.map((d) => [keyOf(d), d.id])), [docs]);
@@ -33,7 +35,7 @@ export function PairsPanel(): ReactElement {
   // 연 문서가 무엇인지 알기 전에는 모든 짝을 보이지 않는다.
   if (openId !== null && !open) return status === 'loading' ? <p className="panel-say" role="status" /> : <div className="panel-say">{docs ? t('ui:docs-panels.pairs-none-doc') : <LoadFailed onRetry={refresh} />}</div>;
   return (
-    <PanelRead<Flow> path="/api/docs-health/flow" empty={t(open ? 'ui:docs-panels.pairs-none-doc' : 'ui:panels.with-none')}>
+    <PanelRead<Flow> path="/api/docs-health/flow" moves={day} empty={t(open ? 'ui:docs-panels.pairs-none-doc' : 'ui:panels.with-none')}>
       {(flow) => {
         const pairs = pairsOf(flow, open && keyOf(open));
         return pairs.length > 0 ? <Pairs key={openId} pairs={pairs} idOf={(d) => ids.get(keyOf(d)) ?? null} /> : null;
@@ -63,7 +65,7 @@ function Pairs({ pairs, idOf }: { pairs: DocPair[]; idOf: (d: FlowDoc) => number
 interface Evidence { total: number; turns: { session_id: string; turn_id: string; at: number; excerpt: string | null }[] }
 
 function Turns({ of }: { of: string }): ReactElement | null {
-  const { value, failed, again } = useLiveRead<Evidence>(`/api/docs-health/flow/evidence?${new URLSearchParams({ key: of, limit: '100' })}`);
+  const { value, failed, again } = useLiveRead<Evidence>(`/api/docs-health/flow/evidence?${new URLSearchParams({ key: of, limit: '100' })}`, undefined, useLocalDay());
   if (failed) return <LoadFailed onRetry={again} />;
   return value && <TurnLinks turns={value.turns.map((r) => ({ sessionId: r.session_id, turnId: r.turn_id, at: r.at, text: r.excerpt }))} cut={value.total > value.turns.length} />;
 }
