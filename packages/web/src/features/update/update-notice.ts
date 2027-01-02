@@ -7,7 +7,7 @@
 import type { UpdateFailReason } from '@spyglass/types';
 import { releaseNotesUrl } from '@spyglass/types/release-notes';
 import type { Notice } from '../../components/notice';
-import { normalizeTag, progressSteps, sameVersion, showTag } from './update-model';
+import { normalizeTag, progressSteps, sameVersion } from './update-model';
 import type { UpdateFlow } from './use-update-flow';
 
 type Say = (key: string, vars?: Record<string, unknown>) => string;
@@ -66,7 +66,7 @@ function going({ info, primary, slowFirstOpen }: UpdateFlow, t: Say): Notice {
   const phase = info.phase ?? progressSteps(info)[0];
   return {
     id: 'update',
-    title: t('ui:update.progress.title', { tag: showTag(info.version) }),
+    title: t('ui:update.progress.title', { tag: numberOf(info.version) }),
     picture: { sky: 'sun', tube: phase === 'download' ? 1 : phase === 'install' ? 2 : 3 },
     line: t(STEP[phase]),
     note: t(slowFirstOpen ? 'ui:update.card.slow' : primary === 'app' ? 'ui:update.card.reopens' : 'ui:update.card.reconnects'),
@@ -83,7 +83,7 @@ function failed(flow: UpdateFlow, t: Say): Notice {
   return {
     id: 'update',
     title: t('ui:update.failed.title'),
-    line: t('ui:update.card.still', { current: showTag(info.current) }),
+    line: t('ui:update.card.still', { current: numberOf(info.current) }),
     note: t(WHY[reason] ?? WHY.other),
     wrong: true,
     act: retry ?? (info.command ? copy : undefined),
@@ -99,11 +99,11 @@ function done(flow: UpdateFlow, t: Say, lang: string): Notice {
   const to = flow.done?.to ?? null;
   return {
     id: 'update-done',
-    title: t('ui:update.card.done', { tag: showTag(to) }),
+    title: t('ui:update.card.done', { tag: numberOf(to) }),
     link: news(to, t, lang, flow.onCloseDone),
     rest: [{ label: t('ui:update.dialog.close'), onClick: flow.onCloseDone }],
     onEsc: flow.onCloseDone,
-    chip: { wide: t('ui:update.card.done', { tag: showTag(to) }), slim: numberOf(to) },
+    chip: { wide: t('ui:update.card.done', { tag: numberOf(to) }), slim: numberOf(to) },
   };
 }
 

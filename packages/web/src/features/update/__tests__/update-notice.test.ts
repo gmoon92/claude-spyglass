@@ -66,7 +66,7 @@ describe('업데이트 안내', () => {
 
   it('실패하면 다시 시도하고, 온전한 까닭과 기록은 「자세히」에 있다. 명령으로 설치했으면 명령을 복사한다', () => {
     const shown = show(STATES['실패: local-changes'], 'ko');
-    expect(shown).toMatchObject({ act: { label: '다시 시도' }, line: 'v5.9.0 그대로 쓸 수 있음' });
+    expect(shown).toMatchObject({ act: { label: '다시 시도' }, line: '5.9.0 그대로 쓸 수 있음' });
     expect(shown.more!.text).toContain('로컬 변경이 있어 업데이트할 수 없습니다');
     expect(shown.more!.text).toContain('error: x');
     const onCopyCommand = vi.fn();
