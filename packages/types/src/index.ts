@@ -147,7 +147,7 @@ export { weekLimitOf } from './picture';
 export { FOG_FROM, LOW_FROM, lowOf, RAIN_FROM, seasonOf, skyAt, STUCK_GROUP_MS } from './weather';
 export type { Season, Sky, StuckRun } from './weather';
 export type {
-  AskSum, AsksWhole, AskWhy, DayAlive, DayAsk, DayAsks, DayDay, DayDays, DayHour, DayHours, DayPicture, DayRewind, DayRewindAnswer, DayTalks, DayUsed, DocAsk, DocAsks, DocDay,
+  AskSum, AsksWhole, AskWhy, DayAlive, DayAsk, DayAsks, DayDay, DayDays, DayHour, DayHours, DayPicture, DayRewind, DayRewindAnswer, DayTalks, DayUsed, DocAsk, DocAsks, DocCalledAsk, DocDay,
   DocDays, DocRow, LoadedFile, PictureFrame, PictureMark, PictureScale, ClearMark, TalkMark, RewindAsk, RewindStep, TalkCell, TalkCompaction, TalkMini, TalkMiniCell, TalkMinis, TalkOneTurn, TalkShape, ToolTurn,
   WeekLimit, WeekLimitSource,
 } from './picture';

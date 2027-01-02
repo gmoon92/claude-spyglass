@@ -42,7 +42,7 @@ const HEALTH = { range: { from: 0, to: 1 }, rule_summary: {}, summary: {}, rules
 ] };
 
 const ask = (turnId: string, day: string, said: string | null) => ({ sessionId: 's', turnId, at: at(day), project: null, text: said });
-const ASKS = { description: '보고서를 쓴다', missed: [ask('m1', '2027-03-05', '분기 매출 정리해 줘'), ask('m2', '2027-03-06', null)], called: [ask('c1', '2027-03-05', '보고서 써 줘')], words: ['매출'] };
+const ASKS = { description: '보고서를 쓴다', missed: [ask('m1', '2027-03-05', '분기 매출 정리해 줘'), ask('m2', '2027-03-06', null)], called: [{ ...ask('c1', '2027-03-05', '보고서 써 줘'), times: [at('2027-03-05'), at('2027-03-09')] }], words: ['매출'] };
 const HIT = { doc: 'report', kind: 'skill', called_turns: 6, manual_turns: 4, missed_days: [{ date: '2027-03-05', n: 3 }, { date: '2027-03-06', n: 1 }] };
 
 let container: HTMLDivElement;
@@ -533,6 +533,11 @@ it('안 불린 때의 내 말이 나오고, 날을 고르면 그날의 불린 �
   expect(text('.again-hit .again-text')).toBe('분기 매출 정리해 줘|보고서 써 줘');
   await click('.docs-day button');
   expect(here).toBe('/docs/7');
+});
+
+it('한 요청이 날을 넘겨 다시 불렀으면 그 날을 골라도 나온다', async () => {
+  await openDoc('/docs/7?day=2027-03-09');
+  expect(text('.again-hit .again-text')).toBe('보고서 써 줘');
 });
 
 it.each([

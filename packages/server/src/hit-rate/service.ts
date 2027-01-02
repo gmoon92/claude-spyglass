@@ -18,11 +18,11 @@ import { homedir } from 'node:os';
 import { basename, dirname, join } from 'node:path';
 import { Glob } from 'bun';
 import type { Database } from 'bun:sqlite';
-import { logVerbose, listCompactionTimes, listEarlierCalls, listFlowCalls, listForkedSpans, listHitRateEvents, listManualOnlyDocNames, listMatchDocs, listMetaDocNames, listReloadedSkills, listRuleRoots, loadBashCommands, type MeasureQuery, namerOf, rawKeptFrom, TOOL_COMMAND_MAX, type TurnHitSummaryRow, useWindowStart } from '@spyglass/storage';
+import { logVerbose, listCallBatches, listCompactionTimes, listEarlierCalls, listFlowCalls, listForkedSpans, listHitRateEvents, listManualOnlyDocNames, listMatchDocs, listMetaDocNames, listReloadedSkills, listRuleRoots, loadBashCommands, type BatchedCall, type MeasureQuery, namerOf, rawKeptFrom, TOOL_COMMAND_MAX, type TurnHitSummaryRow, useWindowStart } from '@spyglass/storage';
 import { extractRules, isBroadRule, makeSignatureMatcher, type HitRule } from './rules';
 import { reloadedInTranscript } from './transcript-reloads';
 import { buildGroups, judgeRuleMisses, type JudgeCommand, type JudgeDeps, type JudgePrompt, type JudgeResult, type RuleHit, type TurnVerdict } from './judge';
-import { buildPairs, type DocPairsResult, type PairUse } from '../docs-health/doc-pairs';
+import { buildPairs, firstUses, type DocPairsResult, type PairUse } from '../docs-health/doc-pairs';
 import { buildFlow, type DocsFlowResult, type FlowCall, type FlowDocKind } from '../docs-health/flow';
 import { promptInputOf } from '../hook/prompt-origin';
 import { directDocOfPrompt } from './direct-call';
@@ -128,7 +128,8 @@ function computeDocsFlow(
   const usesOf = new Map<object, PairUse[]>(groups.map((g) => [g, []]));
   const nameOf = namerOf(db);
   const saidAt = new Map<string, number>();
-  const use = (group: object, kind: FlowDocKind, name: string, from: number, to = from): void => void usesOf.get(group)!.push({ ...nameOf(kind, name), from, to });
+  const use = (group: object, kind: FlowDocKind, name: string, from: number, to = from, tool_use_id: string | null = null): void => void usesOf.get(group)!.push({ ...nameOf(kind, name), from, to, tool_use_id });
+  const callOf = new Map<string, BatchedCall>();
   for (const p of judged.prompts) {
     const turn = `${p.session_id}\u0000${p.turn_id}`;
     saidAt.set(turn, Math.min(p.timestamp, saidAt.get(turn) ?? p.timestamp));
@@ -143,15 +144,21 @@ function computeDocsFlow(
     const g = byTurn.get(`${c.session_id}\u0000${c.turn_id}`);
     if (!g) continue;
     callsOf.get(g)!.push({ kind: c.kind, name: c.name, timestamp: c.timestamp, tool_use_id: c.tool_use_id, parent_tool_use_id: c.parent_tool_use_id });
-    if (c.done) use(g, c.kind, c.name, c.timestamp);
+    if (!c.done) continue;
+    use(g, c.kind, c.name, c.timestamp, c.timestamp, c.tool_use_id);
+    if (c.tool_use_id) callOf.set(c.tool_use_id, { ...c, tool_use_id: c.tool_use_id });
   }
   for (const c of listForkedSpans(db, { fromTs: range.from, toTs: range.to, project: range.project })) {
     const turn = `${c.session_id}\u0000${c.turn_id}`;
     const g = byTurn.get(turn);
-    if (g) use(g, 'skill', c.name, Math.max(c.after ?? 0, saidAt.get(turn)!), c.called_at);
+    if (!g) continue;
+    use(g, 'skill', c.name, Math.max(c.after ?? 0, saidAt.get(turn)!), c.called_at, c.tool_use_id);
+    callOf.set(c.tool_use_id, { ...c, timestamp: c.called_at });
   }
   const of = (g: (typeof groups)[number]) => ({ session_id: g.session_id, turn_id: g.turn_id, at: g.at, origin: g.origin });
-  const pairs = buildPairs(groups.map((g) => ({ ...of(g), uses: usesOf.get(g)! })));
+  // 묶음은 본문을 풀어야 안다. 두 문서를 함께 쓴 요청에서, 차례를 정하는 부름만 찾는다.
+  const deciding = [...usesOf.values()].map(firstUses).filter((first) => first.size > 1).flatMap((first) => [...first.values()].flatMap((u) => callOf.get(u.tool_use_id ?? '') ?? []));
+  const pairs = buildPairs(groups.map((g) => ({ ...of(g), uses: usesOf.get(g)! })), listCallBatches(db, deciding));
   const flow = buildFlow({
     groups: groups.map((g) => ({ ...of(g), calls: callsOf.get(g)! })),
     verdicts: judged.turns.filter((t) => t.doc !== '' && !(t.verdict === 'manual' && judged.uncounted.has(t.doc))),
