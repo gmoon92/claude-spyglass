@@ -79,7 +79,7 @@ export function specOf(trim: Trim, shown: ReadonlySet<string>, now: number, { be
   return { months, young: months < 2, limbs, shoots };
 }
 
-export type KeyName = 'leaf' | 'unused' | 'same' | 'tool' | 'hook' | 'both' | 'talk' | 'done' | 'calm' | 'calm-done' | 'calm-both';
+export type KeyName = 'leaf' | 'leaf-calm' | 'leaf-both' | 'unused' | 'same' | 'tool' | 'hook' | 'both' | 'talk' | 'done' | 'calm' | 'calm-done' | 'calm-both';
 
 /** 그림에 있는 것만 풀어 적는다. */
 export function keysOf(spec: TreeSpec, trim: Trim): KeyName[] {
@@ -88,8 +88,12 @@ export function keysOf(spec: TreeSpec, trim: Trim): KeyName[] {
   const has = (kind: TrimItem['kind']): boolean => [...trim.items, ...trim.done].some((i) => i.kind === kind && weighs.has(i.key));
   const heavy: KeyName | false = looks.has('heavy') && (has('unused-tool') ? (has('slow-hook') ? 'both' : 'tool') : 'hook');
   const calm: KeyName | false = looks.has('bloom') ? (looks.has('grown') ? 'calm-both' : 'calm') : looks.has('grown') && 'calm-done';
+  const leafy = new Set(spec.limbs.filter((l) => l.twigs.some((w) => w.leaves > 0)).map((l) => l.kind));
+  // 규칙의 잎은 날이 아니라 늘 같은 수라 풀이가 없다.
+  const used = leafy.has('skill') || leafy.has('tool');
+  const leaf: KeyName | false = leafy.has('problem') ? (used ? 'leaf-both' : 'leaf-calm') : used && 'leaf';
   const names: Array<KeyName | false> = [
-    spec.limbs.some((l) => l.twigs.some((w) => w.leaves > 0)) && 'leaf', looks.has('bare') && 'unused', looks.has('twist') && 'same', heavy,
+    leaf, looks.has('bare') && 'unused', looks.has('twist') && 'same', heavy,
     spec.shoots.length > 0 && 'talk', (looks.has('cut') || looks.has('grown')) && 'done', calm,
   ];
   return names.filter((n): n is KeyName => n !== false);

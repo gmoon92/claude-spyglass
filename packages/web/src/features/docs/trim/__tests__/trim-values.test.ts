@@ -191,6 +191,13 @@ describe('가지와 잎', () => {
   });
 });
 
+describe('잎의 풀이', () => {
+  const only = (...kinds: string[]) => { const trim = { ...trimUsual, branches: trimUsual.branches.filter((b) => kinds.includes(b.kind)) }; return keysOf(specOf(trim, new Set(), NOW), trim).filter((k) => k.startsWith('leaf')); };
+  it('사용된 날과 재발하지 않은 날을 가려 적는다. 규칙의 잎은 날이 아니라 적지 않는다', () => {
+    expect([only('rule'), only('rule', 'skill'), only('tool'), only('rule', 'problem'), only('rule', 'skill', 'tool', 'problem')]).toEqual([[], ['leaf'], ['leaf'], ['leaf-calm'], ['leaf-both']]);
+  });
+});
+
 describe('이름표의 자리', () => {
   it('한 줄로 설 빈자리가 없을 때만 두 줄이 된다', () => {
     const at = new Map([['#skill', [300, 200] as const]]);

@@ -25,6 +25,8 @@ import './trim.css';
 
 const KEYS: Record<KeyName, { name: string; color: string; shape?: 'line' | 'dot' }> = {
   leaf: { name: 'ui:trim.key-leaf', color: 'leaf-2' },
+  'leaf-calm': { name: 'ui:trim.key-leaf-calm', color: 'leaf-2' },
+  'leaf-both': { name: 'ui:trim.key-leaf-both', color: 'leaf-2' },
   unused: { name: 'ui:trim.key-unused', color: 'dry', shape: 'line' },
   same: { name: 'ui:trim.key-same', color: 'tangle', shape: 'line' },
   tool: { name: 'ui:trim.key-tool', color: 'load', shape: 'dot' },
@@ -132,7 +134,7 @@ function Scene({ trim, now, season, go }: { trim: Trim; now: number; season: str
     if (done) return { name: nameOf(hide, done), words: howOf(t, done) };
     if (on.talk !== null) return on.talk.name === null ? { name: t('ui:trim.kind-talk'), words: null } : { name: hide.input(on.talk.name), words: t('ui:trim.kind-talk') };
     if (on.rest > 0) return { name: t('ui:trim.rest', { n: on.rest, count: on.rest }), words: t(branchName(on.branch!)) };
-    return on.twig && on.branch ? { name: hide.path(on.twig.name), words: twigWords(t, on.branch, on.twig) ?? t(branchName(on.branch)) } : null;
+    return on.twig && on.branch ? { name: hide.path(on.twig.name), words: twigWords(t, on.branch, on.twig) ?? t('ui:trim.no-days') } : null;
   };
   const onPick = (id: string): void => {
     const key = drawn.get(id)?.pick;
