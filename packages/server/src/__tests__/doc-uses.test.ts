@@ -7,9 +7,10 @@ import { afterAll, beforeAll, describe, expect, it } from 'bun:test';
 import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
-import { SpyglassDatabase, createEvent, createRequest, createSession } from '@spyglass/storage';
+import { SpyglassDatabase, createEvent, createRequest, createSession, setMetadata } from '@spyglass/storage';
 import { docUses, type DocUse } from '../docs-health/doc-uses';
 import { buildDocsOverview, type DocsOverview } from '../docs-health/overview';
+import { SLASH_BACKFILL_DONE_KEY, backfillSlashCommands } from '../hook/slash-command-backfill';
 import { snapshotTurnHits } from '../docs-health/turn-snapshot';
 import { unusedDocs } from '../docs-health/unused-docs';
 import { computeDocsHealth, computeTurnHits, setDocsHealthRunner } from '../hit-rate/service';
@@ -38,6 +39,7 @@ const world = (name: string) => {
     return full;
   };
   mkdirSync(join(root, '.git'), { recursive: true });
+  setMetadata(db.instance, SLASH_BACKFILL_DONE_KEY, String(NOW - 2 * DAY));
   const req = (session: string, ts: number, p: Record<string, unknown>): void => {
     createSession(db.instance, { id: session, project_name: 'hub', started_at: ts });
     createRequest(db.instance, { id: `r${++seq}`, session_id: session, timestamp: ts, tokens_input: 0, tokens_output: 0, tokens_total: 0, duration_ms: 0, ...p } as never);
@@ -54,8 +56,8 @@ const world = (name: string) => {
       req(session, ts, { turn_id: `${session}-${turn}`, type: 'prompt', preview: text, prompt_origin: 'human', payload: JSON.stringify({ prompt: text, cwd: root }), slash_command: slash }),
     call: (session: string, turn: string, ts: number, called: string, tool = 'Skill'): void =>
       req(session, ts, { turn_id: `${session}-${turn}`, type: 'tool_call', tool_name: tool, event_type: 'tool', tool_detail: called }),
-    bash: (session: string, turn: string, ts: number, command: string): void =>
-      req(session, ts, { turn_id: `${session}-${turn}`, type: 'tool_call', tool_name: 'Bash', event_type: 'tool', tool_detail: command, payload: JSON.stringify({ cwd: root, tool_name: 'Bash', tool_input: { command } }) }),
+    bash: (session: string, turn: string, ts: number, command: string, cwd = root): void =>
+      req(session, ts, { turn_id: `${session}-${turn}`, type: 'tool_call', tool_name: 'Bash', event_type: 'tool', tool_detail: command, payload: JSON.stringify({ cwd, tool_name: 'Bash', tool_input: { command } }) }),
     compact: (session: string, ts: number): void => {
       for (const [type, source] of [['PreCompact', undefined], ['SessionStart', 'compact'], ['PostCompact', undefined]] as const) {
         createEvent(db.instance, { event_id: `e${++seq}`, event_type: type, session_id: session, timestamp: ts + seq, source, payload: JSON.stringify(source ? { source } : {}) } as never);
@@ -147,6 +149,43 @@ describe('문서마다 사용된 날', () => {
     expect(changes()).toBe(before);
     w.db.query('DELETE FROM requests WHERE timestamp < ?').run(at(1, 0));
     expect(docUses(w.db, list, NOW).docs.map((d) => d.days.filter((x) => x < day(1)))).toEqual(whole.map((d) => d.days.filter((x) => x < day(1))));
+  });
+});
+
+describe('모르는 것은 사용되지 않음이 아니다', () => {
+  it('지워진 폴더에서 돌린 명령처럼 어디의 것인지 모르면 알 수 없음이고, 저장된 판정에서도 같다', async () => {
+    const w = world('where');
+    try {
+      w.file('CLAUDE.md', RULE);
+      w.doc('skill', 'commit');
+      w.prompt('s', 'T1', at(33)); w.call('s', 'T1', at(33) + SEC, 'commit');
+      w.prompt('s', 'T2', at(5)); w.bash('s', 'T2', at(5) + SEC, 'git commit -m a', join(TMP, 'where', 'removed'));
+      expect(usesOf(w).commit).toMatchObject({ state: 'unsure', days: [day(33)] });
+      await judge(w, at(1));
+      expect(usesOf(w).commit!.state).toBe('unsure');
+      // 글이 실려 있지 않았던 것은 사용이 아닌 줄 안다
+      w.db.query("UPDATE turn_hit_summary SET held_why = 'broad' WHERE verdict = 'held'").run();
+      expect(usesOf(w).commit!.state).toBe('unused');
+    } finally {
+      w.close();
+    }
+  });
+
+  it('폴더 이름으로 부른 지난 기록은 원본에서 찾아 채우고, 채우지 못한 때가 있으면 알 수 없음이다', () => {
+    const w = world('folder');
+    try {
+      for (const [name, dir] of [['pretty-name', 'folder-name'], ['quiet-name', 'quiet'], ['plain', 'plain']] as const) w.doc('skill', name, { dir });
+      w.prompt('s', 'T1', at(6), '/folder-name 정리');
+      w.db.query('DELETE FROM metadata WHERE key = ?').run(SLASH_BACKFILL_DONE_KEY);
+      const states = () => Object.values(usesOf(w)).map((d) => [d.name, d.state]).sort();
+      expect(states()).toEqual([['plain', 'unused'], ['pretty-name', 'unsure'], ['quiet-name', 'unsure']]);
+      backfillSlashCommands(w.db, { key: null });
+      setMetadata(w.db, SLASH_BACKFILL_DONE_KEY, String(NOW - 2 * DAY));
+      expect(states()).toEqual([['plain', 'unused'], ['pretty-name', 'used'], ['quiet-name', 'unused']]);
+      expect(usesOf(w)['pretty-name']!.days).toEqual([day(6)]);
+    } finally {
+      w.close();
+    }
   });
 });
 

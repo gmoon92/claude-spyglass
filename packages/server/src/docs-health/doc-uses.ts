@@ -10,15 +10,16 @@
  * 호출: unused-docs.ts(마른 가지의 후보).
  */
 import type { Database } from 'bun:sqlite';
-import { docKey, getMetaUsageDaily, getRetentionCutoffTs, listDocTurnUses, namerOf, tellsUse, type DocTurnUse, type MetaDocType } from '@spyglass/storage';
+import { docKey, getMetaUsageDaily, getRetentionCutoffTs, listDocTurnUses, namerOf, slashAliases, tellsUse, type DocTurnUse, type MetaDocType } from '@spyglass/storage';
 import { computeTurnHits } from '../hit-rate/service';
+import { slashNamesKnownFrom } from '../hook/slash-command-backfill';
 import type { DocsOverview } from './overview';
 import { judgedUntil } from './turn-snapshot';
 
 const DAY_MS = 86_400_000;
 export const USE_WINDOW_DAYS = 30;
 
-/** 위에서부터 처음 맞는 한 곳에만 든다: 지금 없음, 사용됨, 압축되어 모르는 때만 있음, 사용되지 않음. */
+/** 위에서부터 처음 맞는 한 곳에만 든다: 지금 없음, 사용됨, 사용했는지 모르는 때만 있음, 사용되지 않음. */
 export type DocUseState = 'gone' | 'used' | 'unsure' | 'unused';
 
 export interface DocUse {
@@ -73,6 +74,9 @@ export function docUses(db: Database, list: Pick<DocsOverview, 'docs' | 'ghost'>
     if (t.verdict !== 'held') add(key, dayOf(t.turn_at));
     else if (t.turn_at >= from) unsure.add(key);
   }
+
+  // 폴더 이름으로 부른 것이 적히지 않던 때가 30일 안에 있으면 그 문서는 모른다.
+  if (slashNamesKnownFrom(db) > from) for (const { kind, name } of slashAliases(db).values()) unsure.add(docKey(kind, name));
 
   const first = dayOf(from);
   const useOf = ({ kind, name }: { kind: string; name: string }, gone: boolean): DocUse => {

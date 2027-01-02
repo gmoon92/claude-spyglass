@@ -84,16 +84,17 @@ export function listTurnHitSummary(db: Database, range: { fromTs: number; toTs: 
 export type DocTurnUse = Pick<TurnHitSummaryRow, 'session_id' | 'turn_id' | 'turn_at' | 'doc' | 'kind' | 'verdict' | 'held_why'>;
 
 /**
- * 사용된 날을 가리는 데 쓰는 판정. 글이 실려 있어 그대로 따른 것, 「/이름」으로 부른 것, 압축되어 모르는 것이다.
+ * 사용된 날을 가리는 데 쓰는 판정. 글이 실려 있어 그대로 따른 것, 「/이름」으로 부른 것, 사용했는지 모르는 것(보류)이다.
+ * 보류 가운데 broad 는 글이 실려 있지 않았던 것이라 사용이 아닌 줄 안다.
  * 도구로 부른 것(called)은 부른 시각까지 적힌 stats_meta_usage_hourly 에서 읽는다. 여기에는 요청을 보낸 시각뿐이다.
  */
 export const tellsUse = (r: Pick<TurnHitSummaryRow, 'doc' | 'verdict' | 'held_why'>): boolean =>
-  r.doc !== '' && (r.verdict === 'guided' || r.verdict === 'direct' || (r.verdict === 'held' && r.held_why === 'compacted'));
+  r.doc !== '' && (r.verdict === 'guided' || r.verdict === 'direct' || (r.verdict === 'held' && r.held_why !== 'broad'));
 
 /** 저장된 판정 가운데 tellsUse 인 것 모두(365일). */
 export const listDocTurnUses = (db: Database): DocTurnUse[] =>
   db.query(`SELECT session_id, turn_id, turn_at, doc, kind, verdict, held_why FROM turn_hit_summary
-    WHERE doc <> '' AND (verdict IN ('guided', 'direct') OR (verdict = 'held' AND held_why = 'compacted'))`).all() as DocTurnUse[];
+    WHERE doc <> '' AND (verdict IN ('guided', 'direct') OR (verdict = 'held' AND held_why IS NOT 'broad'))`).all() as DocTurnUse[];
 
 /** 세션 하나의 규칙 기반 놓침 행 — 판정 'manual' 만(묶음 행 doc '' 은 보류 표시라 빠진다). */
 export interface SessionTurnMissRow {
