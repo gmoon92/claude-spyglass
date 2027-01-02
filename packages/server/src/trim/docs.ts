@@ -19,7 +19,7 @@ import {
 import type { TrimLeftOut } from '@spyglass/types';
 import { docCopyRules, latestContentHashes } from '../docs-health/doc-copies';
 import { canonicalProject } from '../docs-health/doc-effect';
-import { docUses } from '../docs-health/doc-uses';
+import { docUses, lastDocUses } from '../docs-health/doc-uses';
 import type { DocHealthRow, DocsOverview } from '../docs-health/overview';
 import { unusedDocs } from '../docs-health/unused-docs';
 import { printOf } from './print';
@@ -88,7 +88,7 @@ export function trimDocs(db: Database, input: TrimDocsInput, now: number): TrimD
   // 볼 수 없는 것은 있다고 본다. 모든 자리에서 없어진 것만 뺀다.
   const docs = input.docs.filter((d) => { const places = placesOf(d); return places.length === 0 || places.some((p) => isThere(p) !== false); });
   const list = { docs, ghost: input.ghost };
-  const uses = docUses(db, list, now);
+  const uses = lastDocUses(db, now) ?? docUses(db, list, now);
   const unused = unusedDocs(db, list, uses, now);
   const sizeOf = sizer(db, now);
 
@@ -248,8 +248,8 @@ function ruleFate(db: Database, r: TrimSeen, { pairs, printsIn }: Look, full: bo
   const since = new Date(`${r.seen_day}T00:00:00`).getTime();
   const before = new Set([a, b, ...pairs.filter((p) => sentences.every((s) => p.sentences.includes(s))).flatMap((p) => p.places)]);
   for (const path of new Set([...filesUnder(dirname(cut), 2), ...listLoadedRulePaths(db, useWindowStart(now))])) {
-    // 이름만 바꾸면 mtime 은 그대로다.
-    if (!before.has(path) && (statSync(path, { throwIfNoEntry: false })?.ctimeMs ?? 0) >= since && sentences.every((s) => printsIn(path)?.has(s))) return { now: 'moved_name' };
+    // 이름만 바꾸면 mtime 은 그대로다. 볼 수 없는 폴더에서는 statSync 가 던지므로 읽히는 파일만 잰다.
+    if (!before.has(path) && sentences.every((s) => printsIn(path)?.has(s)) && (statSync(path, { throwIfNoEntry: false })?.ctimeMs ?? 0) >= since) return { now: 'moved_name' };
   }
   return { now: 'gone', at: statSync(cut, { throwIfNoEntry: false })?.mtimeMs ?? now, place: cut, name: basename(cut), to: null, wanted: null };
 }
