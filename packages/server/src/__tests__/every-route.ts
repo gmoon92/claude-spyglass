@@ -149,6 +149,7 @@ export const ROUTES: Record<string, Make | Skip> = {
   '/api/talks/steps': ({ turns }) => turns.map(([talk, turn]) => `?id=${talk}&turn=${e(turn!)}`),
   '/api/talks/step': ({ steps }) => steps.map(([talk, step, at]) => `?id=${talk}&step=${e(step!)}&at=${at}`),
   '/api/talks/turn': ({ turns }) => turns.map(([talk, turn]) => `?id=${talk}&turn=${e(turn!)}`),
+  '/api/trim': plain, '/api/trim/records': plain, '/api/trim/excluded': WRITES,
   '/api/this-computer': OUTSIDE, '/api/this-computer/pid': OUTSIDE,
   '/api/this-computer/talks': ({ talks }) => [`?ids=${talks.join(',')}`],
   '/api/tool-stats': plain, '/api/tool-stats/turns': ({ talks: _ }) => ['?tool=Bash'],

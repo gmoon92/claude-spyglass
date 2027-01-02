@@ -140,7 +140,7 @@ function askBehind(db: Database, { worker, sessionId, at }: TopAskRow): TopAsk['
   return mine && { sessionId: by.sessionId, turnId: turnOfPrompt(db, mine.request_id), ask: mine.text };
 }
 
-function readLongTalks(db: Database, now: number): LongTalksResponse {
+export function readLongTalks(db: Database, now: number): LongTalksResponse {
   const open = listSessionStates(db, { now, activeSince: now - LONG_TALK_WINDOW_MS }).filter((s) => s.state !== 'ended' && s.hubRole !== 'worker');
   return {
     rows: open.flatMap(({ id }) => {

@@ -34,6 +34,7 @@ import { attachMissCandidates, computeMissCandidates } from './miss-service';
 import type { MissCandidatesResult } from './miss-candidates';
 import type { SessionMissesData } from './session-misses';
 import type { DocProjectsData, ProjectMisses } from '../docs-health/doc-projects';
+import type { TrimDocs, TrimDocsInput } from '../trim/docs';
 import type { MeasureOp, MeasureResults } from '../hub-measure/service';
 
 export const DOCS_HEALTH_CACHE_TTL_MS = 5 * 60 * 1000;
@@ -219,6 +220,8 @@ export interface DocsHealthRunner {
   sessionMisses?(sessionId: string, now: number): Promise<SessionMissesData>;
   /** 문서 하나의 프로젝트 비교(docs-health/doc-projects) — 위와 같은 이유. */
   docProjects?(docId: number, range: DocsHealthRange, misses: ProjectMisses, now: number): Promise<DocProjectsData>;
+  /** 「다듬기」의 문서 쪽(trim/docs) — 위와 같은 이유. */
+  trimDocs?(input: TrimDocsInput, now: number): Promise<TrimDocs>;
 }
 
 /** 지금 계산을 맡길 수 있는 실행기. 없거나 다시 띄우기 전이면 null. */
