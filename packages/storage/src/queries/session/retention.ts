@@ -77,8 +77,8 @@ function deleteRowsBefore(db: Database, beforeTimestamp: number): void {
   //    찾기용 표(Migration 098)는 트리거가 함께 지운다. 보관 파일로 옮긴 행의 글만 남아 있어 여기서 지운다.
   run('DELETE FROM find_texts WHERE at < ?', beforeTimestamp);
   run('DELETE FROM code_edits WHERE at < ?', beforeTimestamp);
-  //    치운 표시(Migration 099)는 그때까지의 기록에만 듣는다 — 그 기록이 없어지면 쓸 데가 없다. 「이건 아님」은 앞으로 할 말에도 듣는다.
-  run("DELETE FROM put_away WHERE at < ? AND kind NOT IN ('repeat', 'wall')", beforeTimestamp);
+  //    치운 표시(Migration 099)는 그때까지의 기록에만 듣는다 — 그 기록이 없어지면 쓸 데가 없다. 「이건 아님」과 「다듬기」에서 제외한 것은 앞으로에도 듣는다.
+  run("DELETE FROM put_away WHERE at < ? AND kind NOT IN ('repeat', 'wall', 'trim')", beforeTimestamp);
 
   //    「또」(Migration 101)는 수와 날만 남긴다. 원본이 모두 지워진 묶음의 글을 비운다.
   run('UPDATE again_groups SET text = NULL, text_algo = NULL, sample = NULL, sample_algo = NULL WHERE last_at < ? AND (text IS NOT NULL OR sample IS NOT NULL)', beforeTimestamp);
@@ -234,6 +234,7 @@ export function pruneSummaryTables(db: Database, nowMs: number, days = getSummar
     out[t] = Number(db.run(`DELETE FROM ${t} WHERE hour < ?`, [cutoffHourTs * 1000]).changes ?? 0);
   }
   out.forked_skill_calls = Number(db.run('DELETE FROM forked_skill_calls WHERE called_at < ?', [cutoffHourTs * 1000]).changes ?? 0);
+  out.trim_seen = Number(db.run("DELETE FROM trim_seen WHERE seen_day < date(?, 'unixepoch', 'localtime') AND COALESCE(gone_at, 0) < ?", [cutoffHourTs, cutoffHourTs * 1000]).changes ?? 0);
   return out;
 }
 
