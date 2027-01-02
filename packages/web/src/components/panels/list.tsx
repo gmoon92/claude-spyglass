@@ -12,6 +12,7 @@ import { ReadsPanel } from './ReadsPanel';
 import { ToolsPanel } from './ToolsPanel';
 import { SavingsPanel } from './savings/SavingsPanel';
 import { SentPanel } from './SentPanel';
+import { SubagentsPanel, subagentsBlocked } from './SubagentsPanel';
 import { savingsPath } from './savings/savings-words';
 import { ComputerPanel } from './this-computer/ComputerPanel';
 import type { Panel } from './types';
@@ -30,6 +31,7 @@ export const panels: Panel[] = [
   { id: 'last-week', titleKey: 'ui:panels.week-title', whatKey: 'ui:panels.week-what', scenes: ['today'], render: () => <LastWeekPanel /> },
   { id: 'made', titleKey: 'ui:made.title', whatKey: 'ui:made.what', scenes: ['talk'], first: true, render: ({ talkId }) => <MadePanel talkId={talkId} /> },
   { id: 'tools', titleKey: 'ui:panels.tool-title', whatKey: 'ui:panels.tool-what', scenes: ['talk'], first: true, render: (place) => <ToolsPanel place={place} /> },
+  { id: 'subagents', titleKey: 'ui:panels.sub-title', whatKey: 'ui:panels.sub-what', scenes: ['talk'], blocked: subagentsBlocked, render: (place) => <SubagentsPanel place={place} /> },
   { id: 'rules', titleKey: 'ui:panels.read-title', whatKey: 'ui:panels.read-what', scenes: ['talk'], render: (place, go) => <ReadsPanel place={place} go={go} /> },
   { id: 'sent', titleKey: 'ui:sent.title', whatKey: 'ui:sent.what', scenes: ['talk'], render: (place, go) => <SentPanel place={place} go={go} /> },
   { id: 'savings', titleKey: 'ui:save.title', whatKey: 'ui:save.what', scenes: ['talk'], open: ({ talkId }, go) => { if (talkId) go(savingsPath(talkId)); }, render: (place) => <SavingsPanel place={place} /> },

@@ -180,3 +180,6 @@ export function rowTrustClass(r: { type?: string | null; model?: string | null; 
   if ((t as string) === 'external') return '';
   return ` row-trust-${t}`;
 }
+
+/** 글 안에 적는 모델의 이름. */
+export const modelName = (model: string): string => modelChipLabel(model, modelClassOf(model));
