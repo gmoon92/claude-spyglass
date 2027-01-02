@@ -563,6 +563,23 @@ export function buildAliasMap(rows: ReadonlyArray<Pick<MetaDocUsageRow, 'id' | '
   return map;
 }
 
+/**
+ * 부른 이름 → 문서. 「/이름」으로 부른 것은 그 이름의 명령이 없고 스킬이 있으면 스킬이고, 폴더 이름으로 부른 것은 그 문서의 것이다.
+ * listMetaDocsWithUsage 와 같은 규칙이다.
+ */
+export function docNamer(docs: Parameters<typeof buildAliasMap>[0]): (kind: MetaDocType, called: string) => { kind: MetaDocType; name: string } {
+  const aliases = buildAliasMap(docs);
+  const live = new Set(docs.filter((d) => d.deleted_at == null).map((d) => aliasKey(d.type, d.name)));
+  return (as, called) => {
+    const kind = as === 'command' && !live.has(aliasKey(as, called)) && live.has(aliasKey('skill', called)) ? 'skill' : as;
+    return { kind, name: aliases.get(aliasKey(kind, called)) ?? called };
+  };
+}
+
+/** 지운 것까지 모든 등록 행으로 만든 docNamer. */
+export const namerOf = (db: Database): ReturnType<typeof docNamer> =>
+  docNamer(db.query('SELECT id, type, name, file_path, deleted_at FROM meta_documents').all() as MetaDocUsageRow[]);
+
 /** 별칭 이름으로 잡힌 미등록 행을 정의 행(같은 이름의 모든 경로 행)에 더하고 미등록 행은 지운다. */
 function mergeAliasOrphans(rows: MetaDocUsageRow[], aliases: Map<string, string>): MetaDocUsageRow[] {
   if (aliases.size === 0) return rows;

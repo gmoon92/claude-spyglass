@@ -421,6 +421,9 @@ export {
 export {
   upsertTurnHitSummary,
   settleOldMisses,
+  listDocTurnUses,
+  tellsUse,
+  type DocTurnUse,
   hasTurnHits,
   listTurnHitSummary,
   listSessionTurnMisses,
@@ -432,6 +435,7 @@ export {
 // 고친 뒤 효과(HR6)·프로젝트 비교(HR5) 읽기 — 내용 이력(079)·사람 턴(078)·턴 요약(080)
 export {
   countHumanTurnsByProject,
+  humanDaysByProject,
   countDocTurnVerdicts,
   listDocVersionChanges,
   listDocCopies,
@@ -572,6 +576,8 @@ export {
   listMetaDocumentVersions,
   type MetaDocumentVersionRow,
   listMetaDocsWithUsage,
+  metaDocCallAlias,
+  namerOf,
   getMetaDocByFilePath,
   countMetaDocs,
   getMetaFlowAggregate,
