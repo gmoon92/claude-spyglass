@@ -72,7 +72,7 @@ beforeEach(() => {
     const data = answers[url.split('?')[0]];
     return Promise.resolve(new Response(JSON.stringify({ success: data !== undefined, data }), { status: data === undefined ? 404 : 200 }));
   }));
-  useFrameStore.setState({ ...FRAME_START, day: { value: day, waiting: false, failed: false, again: () => undefined } });
+  useFrameStore.setState({ ...FRAME_START, day: { value: day, project: null, waiting: false, failed: false, again: () => undefined } });
   useNowStore.setState({ data: answer([]), blank: null, stopped: null, away: {}, refresh: () => undefined });
   box = document.createElement('div');
   document.body.append(box);
@@ -94,6 +94,31 @@ it('기간을 바꾸면 사용량도 그림과 함께 다시 읽는다', async (
   act(() => useFrameStore.setState({ range: 'week' }));
   await settle();
   expect(reads()).toBe(before + 1);
+});
+
+it('고른 기간의 값이 올 때까지 그림은 앞 기간의 것이고, 읽어 주는 문장도 그 그림의 것이다', async () => {
+  const named = (key: string): boolean => box.innerHTML.includes(say(key));
+  await show();
+  const lead = text('.today-lead');
+  act(() => useFrameStore.setState((s) => ({ range: 'week', day: { ...s.day, waiting: true } })));
+  await settle();
+  expect([named('ui:today.picture'), named('ui:today.picture-days'), text('.today-lead')]).toEqual([true, false, lead]);
+  const week = { ...day, range: 'week', hours: undefined, days: [{ day_start: NOW - DAY, weight: 40, rest: 40, sessions: 1 }] } as unknown as DayHours;
+  act(() => useFrameStore.setState((s) => ({ day: { ...s.day, value: week, waiting: false } })));
+  await settle();
+  expect(named('ui:today.picture-days')).toBe(true);
+});
+
+it('프로젝트를 고르면 새 그림이 올 때까지 수도 앞 프로젝트의 것이고, 둘이 함께 바뀐다', async () => {
+  const nums = (): (string | null)[] => [...box.querySelectorAll('.today-nums dd')].map((d) => d.textContent);
+  await show();
+  answers['/api/usage/today'] = { ...usage, weight: 70 };
+  act(() => useFrameStore.setState((s) => ({ project: '쇼핑몰', day: { ...s.day, waiting: true } })));
+  expect(nums()).toEqual(['400', '250', '52회']);
+  await settle();
+  expect(nums(), '수의 답만 왔다').toEqual(['400', '250', '52회']);
+  act(() => useFrameStore.setState((s) => ({ day: { ...s.day, value: { ...day, used: { ...day.used, asks: 8 } }, project: '쇼핑몰', waiting: false } })));
+  expect(nums()).toEqual(['70', '250', '8회']);
 });
 
 describe('처음 읽는 동안', () => {
@@ -398,7 +423,7 @@ describe('볼 기록이 없을 때', () => {
   it('못 읽은 것은 없는 것과 다르게 말하고 다시 읽을 수 있다', async () => {
     const again = vi.fn();
     answers = {};
-    useFrameStore.setState({ day: { value: null, waiting: false, failed: true, again } });
+    useFrameStore.setState({ day: { value: null, project: null, waiting: false, failed: true, again } });
     await show();
     expect(text('.today-blank h1')).toBe(say('ui:unread.head'));
     click(q('.today-blank button'));
@@ -407,20 +432,21 @@ describe('볼 기록이 없을 때', () => {
 });
 
 describe('한도 한 줄', () => {
+  const place = { current: null };
   it('왼쪽 위의 이름이 비킬 만큼 제 너비를 그림의 칸에 적고, 줄이 사라지면 지운다', async () => {
     const wide = vi.spyOn(HTMLElement.prototype, 'offsetWidth', 'get').mockReturnValue(298);
     const limits = { week: { pct: 62, resetsAt: NOW + 3 * 86_400_000 }, five: null, observedAt: NOW } as never;
-    await act(async () => { root.render(<MemoryRouter><LimitLine limits={limits} now={NOW} /></MemoryRouter>); });
+    await act(async () => { root.render(<MemoryRouter><LimitLine place={place} limits={limits} now={NOW} /></MemoryRouter>); });
     const written = (): string => box.style.getPropertyValue('--limits-w');
     if (!box.querySelector('.today-limits')) act(() => togglePanel('today', TODAY_PANELS.limit));
     expect(written()).toBe('298px');
-    await act(async () => { root.render(<MemoryRouter><LimitLine limits={null} now={NOW} /></MemoryRouter>); });
+    await act(async () => { root.render(<MemoryRouter><LimitLine place={place} limits={null} now={NOW} /></MemoryRouter>); });
     expect(written()).toBe('');
     wide.mockRestore();
   });
   it('한도 패널을 켜고 끄는 동안 화면이 그대로 산다', async () => {
     const limits = { week: { pct: 62, resetsAt: NOW + 3 * 86_400_000 }, five: null, observedAt: NOW } as never;
-    await act(async () => { root.render(<MemoryRouter><LimitLine limits={limits} now={NOW} /></MemoryRouter>); });
+    await act(async () => { root.render(<MemoryRouter><LimitLine place={place} limits={limits} now={NOW} /></MemoryRouter>); });
     const shown = () => box.querySelectorAll('.today-limits').length;
     const seen = [shown()];
     for (let i = 0; i < 2; i++) { act(() => togglePanel('today', TODAY_PANELS.limit)); seen.push(shown()); }
@@ -429,7 +455,7 @@ describe('한도 한 줄', () => {
   it('오래된 값이면 올렸을 때 언제 본 값인지와 다시 차는 때가 나온다', async () => {
     const limits = (observedAt: number) => ({ week: { pct: 62, resetsAt: NOW + 3 * 86_400_000 }, five: null, observedAt }) as never;
     const tip = async (observedAt: number) => {
-      await act(async () => { root.render(<MemoryRouter><LimitLine limits={limits(observedAt)} now={NOW} /></MemoryRouter>); });
+      await act(async () => { root.render(<MemoryRouter><LimitLine place={place} limits={limits(observedAt)} now={NOW} /></MemoryRouter>); });
       if (!box.querySelector('.today-limits')) act(() => togglePanel('today', TODAY_PANELS.limit));
       return box.querySelector<HTMLElement>('.today-limits')!.dataset.tip!;
     };

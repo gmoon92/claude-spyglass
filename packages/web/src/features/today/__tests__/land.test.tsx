@@ -80,7 +80,7 @@ beforeEach(async () => {
   const pictures = { day: (_: HTMLElement, __: unknown, o: PictureOptions) => { note(o); return { update: () => undefined, set: note, hit: () => null, destroy: gone }; } } as unknown as ThemePictures;
   useThemeStore.setState({ chosen: 'landscape', shown: { name: 'landscape', pictures } });
   useStandStore.setState(STAND_START);
-  useFrameStore.setState({ ...FRAME_START, day: { value: null, waiting: true, failed: false, again: () => undefined } });
+  useFrameStore.setState({ ...FRAME_START, day: { value: null, project: null, waiting: true, failed: false, again: () => undefined } });
   useNowStore.setState({ data: null, blank: undefined, stopped: null, away: {}, refresh: () => undefined });
   host = document.body.appendChild(document.createElement('div'));
   root = createRoot(host);

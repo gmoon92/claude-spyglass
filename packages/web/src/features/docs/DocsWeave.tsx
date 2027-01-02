@@ -10,6 +10,7 @@ import { useTranslation } from 'react-i18next';
 import type { DocDays } from '@spyglass/types';
 import { Icon } from '../../components/kit/Icon';
 import { PanelMenu } from '../../components/panels/PanelMenu';
+import { useRowsSlide } from '../../hooks/use-settling';
 import { copyTarget, type CopyTargetProps } from '../../lib/copy-target';
 import { useDocsHealth } from '../../lib/docs-health-api';
 import { PLAIN_FIELD } from '../../lib/plain-field';
@@ -67,6 +68,8 @@ export function DocsWeave({ weave, ahead, told, onDoc }: { weave: WeaveRead; ahe
   const [kept, setKept] = useState(keptSift);
   const [all, setAll] = useState(false);
   const menu = useRef<HTMLButtonElement>(null);
+  const place = useRef<HTMLElement>(null);
+  useRowsSlide(place, `${kept.kind} ${kept.show}`);
   const [base, setBase] = useState<{ of: string; rows: readonly WeaveRow[] } | null>(null);
   // 지난 목록도 없이 세는 중이면 불린 문서만 안다. 어느 쪽인지로 걸러 두었거나 불린 것이 없으면 보일 줄이 아직 없다.
   const blind = counting && !judged;
@@ -121,7 +124,7 @@ export function DocsWeave({ weave, ahead, told, onDoc }: { weave: WeaveRead; ahe
   };
   const why = [wanted && t('ui:docs-home.why-word', { word: wanted }), sift.kind !== 'all' && t(KIND_KEYS[sift.kind]), sift.show !== 'all' && t(SHOW_KEYS[sift.show])].filter(Boolean).join(' · ');
   return (
-    <section className="docs-weave kit-num" style={{ '--today': `${DAYS / (DAYS + ahead) * 100}%` } as React.CSSProperties}>
+    <section className="docs-weave kit-num" ref={place} style={{ '--today': `${DAYS / (DAYS + ahead) * 100}%` } as React.CSSProperties}>
       <div className="docs-find">
         <h2>{t('ui:docs-home.title')}</h2>
         {rows.length === 0 ? null : (
@@ -209,7 +212,7 @@ function Row({ row, tall, from, first, most, name, renamed, copy, onDoc }: { row
   const { t } = useTranslation();
   const { id, missed } = row;
   return (
-    <div className="docs-row" data-fix={tall || undefined} {...copy}>
+    <div className="docs-row" data-slides={row.key} data-fix={tall || undefined} {...copy}>
       {id === null
         ? <span className={row.state === 'gone' ? 'docs-gone' : undefined} data-tip={row.state === 'gone' ? t('ui:docs-home.gone') : undefined}>{name}</span>
         : <button type="button" className="docs-open" onClick={() => onDoc(id)}>{name}</button>}

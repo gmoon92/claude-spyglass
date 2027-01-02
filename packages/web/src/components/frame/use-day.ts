@@ -14,8 +14,8 @@ export function useDay(on: boolean, place = ''): void {
   const path = `/api/picture/day?${new URLSearchParams({ range, ...(project !== null && { project }) })}`;
   const { value, waiting, failed, again } = useLiveRead<DayPicture>(on ? path : null, true, place);
   useEffect(() => {
-    if (on) useFrameStore.setState((s) => ({ day: { value: waiting ? s.day.value : value, waiting, failed, again } }));
-  }, [on, value, waiting, failed, again]);
+    if (on) useFrameStore.setState((s) => ({ day: { ...(waiting ? { value: s.day.value, project: s.day.project } : { value, project }), waiting, failed, again } }));
+  }, [on, value, project, waiting, failed, again]);
 }
 
 /**

@@ -6,11 +6,12 @@
  * 글과 파일 이름은 늦게 와도 줄의 높이가 그대로다.
  * 호출 흐름: TalkBody → <SiftedTurns/> · <SiftedCell/>.
  */
-import type { ReactElement } from 'react';
+import { useRef, type ReactElement } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { TalkAsk, TalkCell, TalkToolTurn } from '@spyglass/types';
 import type { Sift } from '../../components/panels/talk-sift';
 import { clockName, dayName, usedName } from '../../components/picture/words';
+import { useRowsSlide } from '../../hooks/use-settling';
 import { usePrivacyAlias } from '../../lib/privacy-alias';
 import { viewKey } from '../../stores/view-store';
 import { readAsks, readToolTurns } from './talks-api';
@@ -46,9 +47,9 @@ function useAskText(id: string, again: string): { asks: readonly TalkAsk[] | und
   return { asks, textOf: (turnId) => (asks === undefined ? BLANK : byTurn.has(turnId) ? privacy.input(byTurn.get(turnId)!) : t('ui:talks.turn.auto')) };
 }
 
-function Row({ when, name, below, end, onPick }: { when: string; name: string; below: string; end?: string; onPick: () => void }): ReactElement {
+function Row({ turnId, when, name, below, end, onPick }: { turnId: string; when: string; name: string; below: string; end?: string; onPick: () => void }): ReactElement {
   return (
-    <button type="button" onClick={onPick}>
+    <button type="button" data-slides={turnId} onClick={onPick}>
       <small className="kit-sub kit-num">{when}</small>
       <span><span>{name}</span><small className="kit-sub">{below || BLANK}</small></span>
       {end !== undefined && <small className="kit-sub kit-num">{end}</small>}
@@ -61,6 +62,8 @@ export function SiftedTurns({ id, sift, cells, starts, again, openCell, onAll }:
 }): ReactElement {
   const { t } = useTranslation();
   const privacy = usePrivacyAlias();
+  const list = useRef<HTMLDivElement>(null);
+  useRowsSlide(list, sift.tools.map((tool) => tool.key).join('\n'));
   const grouped = cells.some((c) => c.turns > 1);
   const { asks, textOf } = useAskText(id, again);
   const rows = new Map(useToolTurns(id, grouped ? null : sift, 1, sift.of, again)?.map((r) => [r.place, r]));
@@ -79,13 +82,13 @@ export function SiftedTurns({ id, sift, cells, starts, again, openCell, onAll }:
         <span><button type="button" className="kit-btn text" onClick={onAll}>{t('ui:talks.sift.all')}</button></span>
       </div>
       {grouped && <p className="talks-why kit-sub kit-small kit-num">{t('ui:talks.sift.groups', { of: cells.length, n: left.length })}</p>}
-      <div className="talks-asks talks-sifted" data-days={acrossDays || undefined}>
+      <div className="talks-asks talks-sifted" ref={list} data-days={acrossDays || undefined}>
         {left.map((i) => {
           const { at, turnId, turns, weight } = cells[i];
           const nth = t('ui:talks.nth', { n: starts[i] });
           const [name, below] = turns > 1 ? [t('ui:talks.sift.title', { tool: sift.name, of: turns, n: count[i] }), firstAsk(i)]
             : [textOf(turnId), grouped ? nth : rows.get(starts[i])?.did.map((d) => stepName(privacy, d)).join(', ') ?? ''];
-          return <Row key={turnId} when={acrossDays ? `${dayName(at)} ${clockName(at)}` : grouped ? clockName(at) : nth} name={name} below={below} end={usedName(weight)} onPick={() => openCell(i)} />;
+          return <Row key={turnId} turnId={turnId} when={acrossDays ? `${dayName(at)} ${clockName(at)}` : grouped ? clockName(at) : nth} name={name} below={below} end={usedName(weight)} onPick={() => openCell(i)} />;
         })}
       </div>
     </>
@@ -99,7 +102,7 @@ export function SiftedCell({ id, rows, again, onPick }: { id: string; rows: read
   const { textOf } = useAskText(id, again);
   return (
     <div className="talks-asks talks-sifted">
-      {rows?.map((r) => <Row key={r.turnId} when={t('ui:talks.nth', { n: r.place })} name={textOf(r.turnId)} below={r.did.map((d) => stepName(privacy, d)).join(', ')} end={clockName(r.at)} onPick={() => onPick(r.turnId)} />)}
+      {rows?.map((r) => <Row key={r.turnId} turnId={r.turnId} when={t('ui:talks.nth', { n: r.place })} name={textOf(r.turnId)} below={r.did.map((d) => stepName(privacy, d)).join(', ')} end={clockName(r.at)} onPick={() => onPick(r.turnId)} />)}
     </div>
   );
 }

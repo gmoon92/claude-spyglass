@@ -98,9 +98,9 @@ export function Picture<K extends PictureKind>({ kind, data, label, onOpen, pick
   const alias = usePrivacyAlias();
   const stage = useRef<HTMLDivElement>(null);
   const size = useSize(stage, theme === 'clock' && kind === 'day' ? 'round' : 'wide', kind === 'day' ? DAY_LEAST : undefined);
-  const { top = 0, right = 0, bottom = 0, left = 0, text: textEnd, say: sayEnd, over } = given ?? NO_INSET;
+  const { top = 0, right = 0, bottom = 0, left = 0, text: textEnd, say: sayEnd, over, corner } = given ?? NO_INSET;
   const laid = given !== undefined;
-  const inset = useMemo(() => ({ top, right, bottom, left, text: textEnd, say: sayEnd, over }), [top, right, bottom, left, textEnd, sayEnd, over]);
+  const inset = useMemo(() => ({ top, right, bottom, left, text: textEnd, say: sayEnd, over, corner }), [top, right, bottom, left, textEnd, sayEnd, over, corner]);
   const insetGiven = laid ? inset : undefined;
   const isToday = kind === 'day' && (data as PictureData['day'] | null)?.range === 'day';
   // 서버가 멈추면 「오늘」의 그림은 값을 읽은 때에 선다.

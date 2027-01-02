@@ -97,6 +97,9 @@ export interface Hit extends Picked { x: number; y: number; at?: number; made?: 
 /** 그림의 왼쪽 위에서 잰 네모(px). */
 export interface Box { left: number; top: number; right: number; bottom: number }
 
+/** 오른쪽 위 모서리에서 잰 너비와 밑(px). 창의 너비가 바뀌어도 그대로다. */
+export interface Corner { reach: number; bottom: number }
+
 /** 그림 위에 얹힌 메뉴, 패널, 목록이 덮는 너비(px). 바탕은 끝까지 그리고, 값과 누를 곳은 안쪽에만 둔다. */
 export interface Inset {
   top: number;
@@ -109,6 +112,8 @@ export interface Inset {
   say?: number;
   /** 그림 위에 놓인 글과 단추가 실제로 차지한 네모. 기록이 없을 때는 가운데에 선 글이다. 달과 해는 이것을 피한다. 여백은 들지 않는다. */
   over?: Box;
+  /** 오른쪽 위의 한도 줄. 그림의 오른쪽 끝에서 잰 글자의 너비와, 위에서 잰 글자의 밑(px). 해와 달은 이 너비 안에서 줄보다 아래에 선다. */
+  corner?: Corner;
 }
 
 /** 그림 안에 적는 글. 고른 언어로 온다. */

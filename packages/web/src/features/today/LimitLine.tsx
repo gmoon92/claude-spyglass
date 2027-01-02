@@ -1,5 +1,5 @@
 /** features/today/LimitLine.tsx — 한도 패널을 꺼 두었을 때 그림 오른쪽 위에 남는 한 줄. 올리면 다시 차는 때와 언제 본 값인지가 나오고, 누르면 패널이 켜진다 */
-import { useRef, type ReactElement, type RefObject } from 'react';
+import { type ReactElement, type RefObject } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useNavigate } from 'react-router-dom';
 import { TODAY_PANELS, todayPanelPath } from '../../app/today-route';
@@ -25,7 +25,7 @@ function useWidthBeside(line: RefObject<HTMLElement>, drawn: boolean): void {
   }, [line, drawn]);
 }
 
-export function LimitLine({ limits, now }: { limits: QuotaInput | null; now: number }): ReactElement | null {
+export function LimitLine({ place: line, limits, now }: { place: RefObject<HTMLButtonElement>; limits: QuotaInput | null; now: number }): ReactElement | null {
   const { t } = useTranslation();
   const navigate = useNavigate();
   const open = usePanelsStore((s) => onPanels(s, 'today').some((p) => p.id === TODAY_PANELS.limit));
@@ -34,7 +34,6 @@ export function LimitLine({ limits, now }: { limits: QuotaInput | null; now: num
   // 다시 찬 뒤에는 지난 값을 보이지 않는다.
   const week = limits?.week && limits.week.resetsAt > now ? limits.week : null;
   const five = limits?.five && limits.five.resetsAt > now ? limits.five : null;
-  const line = useRef<HTMLButtonElement>(null);
   const drawn = !beside && !!(week || five);
   useWidthBeside(line, drawn);
   if (!drawn || !limits) return null;

@@ -26,7 +26,7 @@ const APPENDING: Record<string, string> = {
 
 function sources(dir: string): string[] {
   return readdirSync(dir, { withFileTypes: true }).flatMap((e) => {
-    if (e.isDirectory()) return e.name === '__tests__' ? [] : sources(join(dir, e.name));
+    if (e.isDirectory()) return /^(__tests__|test-support)$/.test(e.name) ? [] : sources(join(dir, e.name));
     return /\.tsx?$/.test(e.name) ? [join(dir, e.name)] : [];
   });
 }
