@@ -362,6 +362,64 @@ describe('사용되지 않아 다듬을 문서', () => {
     }
   });
 
+  /** 저마다 스킬 하나를 두고 그 명령을 한 번 적는다. 명령의 X 는 그 스킬의 폴더다. */
+  const leftAfter = (name: string, commands: string[]): { kept: string[]; ran: number } => {
+    const w = talked(name);
+    try {
+      commands.forEach((c, i) => {
+        w.doc('skill', `tool-${i}`);
+        w.bash('t1', 'T1', at(1) + i, c.replaceAll('X', `/여기/.claude/skills/tool-${i}`).replaceAll('NAME', `tool-${i}`));
+      });
+      const { names, left_out } = found(w);
+      return { kept: names.map(([n]) => commands[Number(String(n).slice('tool-'.length))]!), ran: left_out.script_ran };
+    } finally {
+      w.close();
+    }
+  };
+
+  it('폴더를 어떻게 적어 돌렸든 돌린 것이다', () => {
+    const ran = [
+      'S=X && bash $S/run.sh',
+      'S="X"; python3 "$S/a.py"',
+      '"X"/run.sh',
+      'env -C X ./run.sh',
+      'pushd X && ./run.sh',
+      'bun run --cwd X build',
+      `python3 - <<'E'\nimport sys\nsys.path.insert(0, 'X/scripts')\nimport helper\nE`,
+      'cd .claude/skills && bash NAME/run.sh',
+      'D=/여기/.claude/skills; bash "$D/NAME/run.sh"',
+      'D=/여기/.claude/skills/\n${D}/NAME/run.sh',
+      'cat X/run.sh | bash',
+      'cat "$(X/run.sh)"',
+      'cat <(X/run.sh)',
+      `cat 글.txt; echo '가; 나'; X/run.sh`,
+      'cat `X/run.sh`',
+      `ls 글 # don't\nX/run.sh 'a'`,
+      'ls X & X/run.sh 2>&1',
+      "find X -name '*.sh' -exec bash {} +",
+      'cat X/run.sh > /tmp/run.sh; bash /tmp/run.sh',
+      'cat X/SKILL.md; X/run.sh',
+      'X/run.sh SKILL.md',
+      'X/make.md.sh',
+    ];
+    expect(leftAfter('ran-forms', ran)).toEqual({ kept: [], ran: ran.length });
+  });
+
+  it('글만 가리키거나 보기만 한 명령은 돌린 것이 아니다', () => {
+    const seen = [
+      'python3 줄-수.py X/SKILL.md "X/recipes/a.md"',
+      'ls -la X 2>/dev/null',
+      'cd /여기 && ls X/ | head -5; grep -rn "가|나" X 2>&1 | sort | head',
+      "find X -name '*.sh'; cat 'X/run.sh'; grep 'a;b' X/run.sh",
+      'git -C /여기 log --oneline -- X; git add X/run.sh && git commit -m "NAME 을 고친다"',
+      '# X/run.sh 를 본다\nwc -l X/run.sh',
+      'bash X-more/run.sh; bash X.bak/run.sh; bash /여기/other-skills/NAME/run.sh',
+      'ls .claude/skills; bash NAME-more/run.sh',
+      'bash NAME/run.sh; bash /여기/NAME/run.sh; ls /여기/skills/other',
+    ];
+    expect(leftAfter('seen-forms', seen)).toEqual({ kept: seen, ran: 0 });
+  });
+
   it('하위 폴더의 CLAUDE.md 와, 규칙이 @ 로 불러온 글에 이름이 나와도 뺀다', () => {
     const w = talked('texts');
     try {

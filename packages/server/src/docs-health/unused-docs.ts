@@ -18,6 +18,7 @@ import { readDocTexts } from '../hit-rate/service';
 import { canonicalProject } from './doc-effect';
 import type { DocUse, DocUses } from './doc-uses';
 import { isToFix, type DocHealthRow, type DocsOverview } from './overview';
+import { ranIn } from './ran-folder';
 
 /** 대화한 날이 이보다 많아야 한다. */
 const MIN_TALK_DAYS = 10;
@@ -45,21 +46,17 @@ const escaped = (text: string): string => text.replace(/[.*+?^${}()|[\]\\]/g, '\
 const wordOf = (name: string): RegExp => new RegExp(`(?<![A-Za-z0-9_-])${escaped(name)}(?![A-Za-z0-9_-])`);
 
 const isSkillFile = (path: string): boolean => path.endsWith('/SKILL.md');
-/** 스킬 폴더를 상대 경로로 적으면 어느 프로젝트의 것인지 모른다. 그래서 `skills/이름` 만 견주고, 이름이 같으면 모두 돌린 것으로 본다. */
 const folderOf = (path: string): string => `${basename(dirname(dirname(path)))}/${basename(dirname(path))}`;
-const ARG = '[^\\s"\'`;|&()<>]';
-/** 그 폴더의 글(.md)이 아닌 파일이 적혔거나, 그 폴더로 들어가서 한 명령. 글을 읽거나 폴더를 본 것은 돌린 것이 아니다. */
-const ranIn = (folder: string): RegExp => new RegExp(`(?<![A-Za-z0-9_-])${escaped(folder)}/(?!${ARG}*\\.md(?![\\w.]))${ARG}*[^\\s"'\`;|&()<>/]|\\bcd\\s[^;&|\\n]*(?<![A-Za-z0-9_-])${escaped(folder)}/?["']?\\s*(?:$|[;&|\\n])`);
 
 /** 기간 안에 명령이나 훅이 파일을 돌린 스킬 폴더. */
 function foldersRan(db: Database, folders: ReadonlySet<string>, range: { from: number; to: number }): Set<string> {
   const ran = new Set<string>();
   if (folders.size === 0) return ran;
   const left = new Map([...folders].map((f) => [f, ranIn(f)]));
-  const any = new RegExp([...folders].map(escaped).join('|'));
+  const any = new RegExp([...folders].map((f) => escaped(basename(f))).join('|'));
   for (const command of ranCommands(db, range)) {
     if (!any.test(command)) continue;
-    for (const [folder, isRan] of left) if (command.includes(folder) && isRan.test(command)) { ran.add(folder); left.delete(folder); }
+    for (const [folder, isRan] of left) if (isRan(command)) { ran.add(folder); left.delete(folder); }
     if (left.size === 0) break;
   }
   return ran;

@@ -7,25 +7,25 @@
 import type { Database } from 'bun:sqlite';
 import { decodeText } from '../payload-codec';
 import { getActiveKey } from '../runtime/encryption';
+import { iterateRows } from '../runtime/iterate-rows';
 import { localDay } from './find';
 import { BASH_DETAIL_MAX, loadBashCommands } from './hit-rate/events';
 import { TOOL_COMMAND_MAX } from './request/write';
 
-/** 잘려서 적힌 명령은 원문까지 낸다. 풀 수 없는 것은 건너뛴다. */
+/** 잘려서 적힌 명령은 원문으로 낸다. 풀 수 없는 것은 건너뛴다. */
 export function* ranCommands(db: Database, { from, to }: { from: number; to: number }): Generator<string> {
   const key = getActiveKey();
   const plain = (text: string | null, algo: string | null): string | null => {
     try { return decodeText(text, algo, key); } catch { return null; }
   };
-  const ran = db.query(`SELECT id, tool_detail AS detail, tool_command AS command, tool_command_algo AS algo FROM requests
-    WHERE tool_name = 'Bash' AND timestamp >= ? AND timestamp <= ?`);
-  for (const r of ran.iterate(from, to) as Iterable<{ id: string; detail: string | null; command: string | null; algo: string | null }>) {
+  const ran = iterateRows<{ id: string; detail: string | null; command: string | null; algo: string | null }>(db, `SELECT id, tool_detail AS detail, tool_command AS command, tool_command_algo AS algo FROM requests
+    WHERE tool_name = 'Bash' AND timestamp >= ? AND timestamp <= ?`, from, to);
+  for (const r of ran) {
     const known = (r.command ? plain(r.command, r.algo) : null) ?? r.detail ?? '';
-    yield known;
     const isCut = r.command ? known.length >= TOOL_COMMAND_MAX : known.length >= BASH_DETAIL_MAX;
     const whole = isCut ? loadBashCommands(db, [r.id]).get(r.id)?.command : null;
-    if (whole) yield whole;
+    yield whole ?? known;
   }
-  const hooks = db.query('SELECT command, command_algo AS algo FROM hook_names WHERE id IN (SELECT hook_id FROM hook_runs WHERE day >= ? AND day <= ?)');
-  for (const h of hooks.iterate(localDay(from), localDay(to)) as Iterable<{ command: string; algo: string | null }>) yield plain(h.command, h.algo) ?? '';
+  const hooks = iterateRows<{ command: string; algo: string | null }>(db, 'SELECT command, command_algo AS algo FROM hook_names WHERE id IN (SELECT hook_id FROM hook_runs WHERE day >= ? AND day <= ?)', localDay(from), localDay(to));
+  for (const h of hooks) yield plain(h.command, h.algo) ?? '';
 }
