@@ -73,6 +73,39 @@ describe('가린다', () => {
   });
 });
 
+describe('가운데에서 잘리고 뒤에 글이 이어진 키', () => {
+  const AFTER = ['"}', '\\"}"', '\n다음 줄', ' 다음', '을 본다', '</out>'];
+  const MARKS = ['… 다음', '…\n다음 줄', '\n\n... [1234 characters truncated] ...\n\n다음', '\\n\\n... [12 characters truncated] ...', ' [truncated] 다음', '\n[Output truncated]\n다음'];
+
+  it.each(['AKIA', 'ASIA', 'glpat-', 'GOCSPX-', 'ya29.', 'AIza', 'sk_live_', 'sk_test_', 'rk_live_', 'xapp-1-'])('머리글자 뒤가 다섯 자면 가린다: %s', (head) => {
+    for (const piece of ['QWMZB', 'QW3ZB7T']) for (const after of [...AFTER, ...MARKS]) expect(hideSecrets(`앞 ${head}${piece}${after}`)).toBe(`앞 ${H}${after}`);
+  });
+
+  it.each(['sk-', 'npm_', 'hf_', 'SG.'])('이름에도 쓰는 머리글자는 이름처럼 읽히지 않을 때 가린다: %s', (head) => {
+    for (const piece of ['qW3zB', 'kQzRt', 'b7Kx2mPq']) for (const after of [...AFTER, ...MARKS]) expect(hideSecrets(`앞 ${head}${piece}${after}`)).toBe(`앞 ${H}${after}`);
+  });
+
+  it.each(['Bearer ', 'Authorization: Basic ', 'password: ', 'x-api-key: ', 'aws_secret_access_key = '])('잘렸다는 표시가 있으면 낱말처럼 읽혀도 가린다: %s', (head) => {
+    // 값에 바로 붙은 「…」는 함께 가려질 때가 있다.
+    for (const after of MARKS) expect(hideSecrets(`앞\n${head}mAdeUpqZ${after}`).replace(`${H}…`, H)).toBe(`앞\n${head}${H}${after.replace(/^…/, '')}`);
+  });
+
+  it('표시가 있으면 한 낱말이나 숫자뿐이어도 가린다', () => {
+    for (const after of MARKS) for (const [head, value] of [['Bearer ', 'qomadefup'], ['Authorization: Basic ', 'Qomadeup'], ['ACCESS_TOKEN=', '10203040']]) expect(hideSecrets(`앞\n${head}${value}${after}`)).not.toContain(value!);
+  });
+
+  it.each(['Bearer ', 'Authorization: Basic ', 'password: ', 'x-api-key: ', 'aws_secret_access_key = '])('표시가 없어도 낱말로 읽히지 않으면 가린다: %s', (head) => {
+    for (const after of ['"}', '\\"}"', '\\n다음', ' 다음']) expect(hideSecrets(`앞\n${head}gLMzAlOgAsMIsmqK${after}`)).toBe(`앞\n${head}${H}${after}`);
+  });
+
+  it.each([
+    'sk-learn 을 쓴다', 'sk-circle12 { top: 0 }', '.sk-fading-circle .sk-circle3 {', 'lang="sk-SK"', '.sk-line--sm .sk-block--inline {', "['sk-or-v1-', 'sk-proj-', 'sk-admin-']", '`sk-sample-not-real-…` 처럼 적는다', 'npm_config_registry=x', 'value: "npm_xxxxxxxxxxxxxxxxxxxx" 로 적는다', 'npm_package_version 과 npm_token 을 본다', 'hf_hub_download(repo)', 'hf_gpt2 와 hf_model3 을 쓴다', 'SG.value, SG.getItem(x)', 'ASIAPACIFIC 지역', 'ASIAN 과 ASIA2024 를 본다', 'AKIA 로 시작한다',
+    'exports.adjustTokenSVGAttrs = adjustTokenSVGAttrs;', 'Bearer authentication… 을 본다', 'token: 12345 까지', 'token: parseJSONToken, secret: readXMLSecret }', 'password: getURLParams }', 'Bearer userAccessToken 을', 'const token = innerHTMLToken;', 'token: refreshing the page [see below]', 'login({ token: authStore.currentUserID })', 'const token = [...list];', 'secret: string, ...rest',
+  ])('이름과 코드는 그대로 둔다: %s', (text) => {
+    for (const whole of [text, `앞\n${text}\n뒤`, JSON.stringify({ out: text })]) expect(hideSecrets(whole)).toBe(whole);
+  });
+});
+
 describe('글로 담긴 JSON 에서 칸의 이름을 보고 가린다', () => {
   const SHAPES: Array<[string, (v: string) => object]> = [
     ['쌍', (v) => [{ name: 'password', value: v }]], ['사이에 칸이 낀 쌍', (v) => [{ key: 'api_key', type: 'textbox', ref: 3, value: v }]], ['차례가 바뀐 쌍', (v) => [{ value: v, type: 'a', name: 'password' }]],
