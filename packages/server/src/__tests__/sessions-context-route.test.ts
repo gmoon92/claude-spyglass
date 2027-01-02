@@ -61,6 +61,7 @@ describe('GET /api/sessions/context', () => {
     const data = body.data as Record<string, Record<string, unknown>>;
     expect(data[HOT]).toEqual({
       latest_pct: 0.9,
+      basis: { max: 1_000_000, why: 'unknown' },
       latest_context_tokens: 900_000,
       latest_at: NOW,
       stage: 'critical',
