@@ -232,6 +232,7 @@ describe('장면', () => {
     await press(button('ui:trim.pair'));
     expect(all('.trim-half > span').map((el) => el.textContent)).toEqual(['ui:trim.before', 'ui:trim.after']);
     expect(all('.trim-half > b')).toHaveLength(said);
+    expect(all('.trim-keys li').map((li) => li.textContent).filter((key) => key!.includes('calm'))).toEqual(['ui:trim.key-calm-both']);
   });
   it('읽지 못하면 없다고 하지 않고 다시 읽게 한다. 나무 없이 하늘과 땅은 남는다', async () => {
     giveSizes();

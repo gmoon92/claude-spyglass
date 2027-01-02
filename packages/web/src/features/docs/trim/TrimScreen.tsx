@@ -140,7 +140,8 @@ function Scene({ trim, now, season, go }: { trim: Trim; now: number; season: str
   };
 
   const { title, sub } = leadOf(t, trim);
-  const keys = new Set([...keysOf(spec, trim), ...(sides ? keysOf(sides.before.spec, trim) : [])]);
+  // 견줄 때는 두 나무를 함께 푼다. 따로 풀면 같은 꽃을 두 가지로 적는다.
+  const keys = new Set(keysOf(sides ? { ...spec, limbs: [...spec.limbs, ...sides.before.spec.limbs] } : spec, trim));
   const { tokens, docs } = trim.start;
   return (
     <>
