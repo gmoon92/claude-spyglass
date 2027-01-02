@@ -624,6 +624,7 @@ export {
   DEFAULT_MAX_TOKENS,
   EXTENDED_MAX_TOKENS,
 } from './domain/model-limits';
+export { projectRoot } from './runtime/project-root';
 
 // =============================================================================
 // Anomaly Thresholds (T02 선반출 — Migration 033 bloated-sys / agent-spike 임계 정책)
