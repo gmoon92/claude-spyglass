@@ -23,10 +23,14 @@
  */
 
 import type { Database } from 'bun:sqlite';
+import type { ContextBasis, ContextWhy } from '@spyglass/types';
 import {
   getLatestCompactionAt,
   getLatestContextProxyForSession,
   getMaxContextProxyForSession,
+  talkBasis,
+  type SessionContextProxyRow,
+  type TalkBasis,
   getModelMaxTokens,
   getAnomalyThresholds,
   type AnomalyInputRow,
@@ -595,10 +599,9 @@ export function toAgentSpikeField(r: AgentSpikeResult): AgentSpikeField {
  * context-saturation 임계값 — 코드 default.
  *
  * 근거:
- *  - claude-code autocompact 트리거가 약 75% 사용률 — 그 직전 70%를 warn으로 잡아 선제 경고.
+ *  - Claude Code 는 자동 압축 기준의 92%쯤에서 압축한다(기준 40만이면 36만 7천쯤) — 그보다 앞서 알린다.
  *  - 85% critical은 autocompact 임박 + Lost-in-middle 위험 구간.
- *  - 동적 windowMax를 분모로 사용하므로 모델별 임계 토큰 수는 자동으로 다름.
- *    (Opus 4.7 1M → 700K warn / 850K critical, Kimi K2.6 139K → 97K warn / 118K critical)
+ *  - 자동 압축 기준(모르면 모델의 한도)이 분모라 임계 토큰 수는 대화마다 다르다.
  *
  * 1차에선 코드 default 만 사용. 운영자 조정 필요 시 anomaly_thresholds 스키마 확장(2차)으로.
  */
@@ -628,8 +631,9 @@ export interface ContextSaturationResult {
   stage: ContextSaturationStage;
   /** 세션 최고점 — 관측된 가장 큰 prompt context 토큰(tokens_input + cache_read + cache_creation). 기록용. */
   context_tokens: number;
-  /** 최고점 요청이 사용한 model + beta 기준 동적 한도. */
+  /** 최고점을 나눈 값과 그 까닭(자동 압축 기준이나 모델의 한도). 기록이 없으면 0 과 null. */
   window_max: number;
+  window_why: ContextWhy | null;
   /** 세션 최고점 비율: context_tokens / window_max (0~1 fraction). window_max == 0이면 0. 단계 판정에는 쓰지 않는다. */
   pct: number;
   /** 임계값 (0~1 fraction). 클라이언트가 게이지 색·툴팁 표기에 사용. */
@@ -641,8 +645,11 @@ export interface ContextSaturationResult {
    * 요청이 없으면 0.
    */
   latest_context_tokens: number;
-  /** latest_context_tokens / (그 요청의 model + beta 기준 한도). 한도 0 이면 0. */
+  /** latest_context_tokens / latest_window_max. 요청이 없으면 0. */
   latest_pct: number;
+  /** 지금 값을 나눈 값과 그 까닭. 최고점의 것과 다를 수 있다. 요청이 없으면 0 과 null. */
+  latest_window_max: number;
+  latest_window_why: ContextWhy | null;
   /** 그 요청의 timestamp(ms). 오래됐으면 소비자가 무시할 수 있게 노출. 요청이 없으면 null. */
   latest_at: number | null;
   /** 그 요청의 model. 요청이 없으면 null. */
@@ -663,7 +670,7 @@ export type ContextSaturationField = ContextSaturationResult;
  * 알고리즘:
  *   1) getMaxContextProxyForSession — 세션 최고점 행. pct·context_tokens·window_max(기록용)를 채운다.
  *   2) getLatestContextProxyForSession — 가장 최근 대화 본체 요청 행. latest_* 를 채운다.
- *   3) 한도 = getModelMaxTokens(db, model, anthropic_beta) — 각 행의 모델 기준 동적 한도.
+ *   3) 나누는 값 = talkBasis — 각 행의 모델과 그때의 버전으로 정한 자동 압축 기준이나 모델의 한도.
  *   4) getLatestCompactionAt 이 latest 요청보다 늦으면 awaiting_post_compact — stage null.
  *   5) 아니면 latest_pct ≥ 0.85 → critical, ≥ 0.70 → warn, 그 외 → null.
  *      최고점이 아니라 현재 값으로 판정해야 압축·/clear 뒤에 경고가 풀린다.
@@ -683,34 +690,33 @@ export function detectContextSaturation(
   const row = getMaxContextProxyForSession(db, sessionId);
   if (!row) return emptyContextSaturation(warnFrac, criticalFrac);
 
-  const contextTokens =
-    (row.tokens_input ?? 0)
-    + (row.cache_read_tokens ?? 0)
-    + (row.cache_creation_tokens ?? 0);
-  const windowMax = getModelMaxTokens(db, row.model, row.anthropic_beta);
-  const pct = windowMax > 0 ? contextTokens / windowMax : 0;
-
-  const current = detectCurrentContext(db, sessionId);
+  const basis = talkBasis(db, sessionId);
+  const top = fullOf(row, basis);
   return {
-    stage: current.stage,
-    context_tokens: contextTokens,
-    window_max: windowMax,
-    pct,
+    context_tokens: top.tokens,
+    window_max: top.max,
+    window_why: top.why,
+    pct: top.tokens / top.max,
     threshold_warn: warnFrac,
     threshold_critical: criticalFrac,
-    latest_context_tokens: current.latest_context_tokens,
-    latest_pct: current.latest_pct,
-    latest_at: current.latest_at,
-    latest_model: current.latest_model,
-    awaiting_post_compact: current.awaiting_post_compact,
+    ...detectCurrentContext(db, sessionId, basis),
   };
+}
+
+/** 요청 하나에 든 토큰과 그것을 나눌 값. */
+function fullOf(row: SessionContextProxyRow, basis: TalkBasis): ContextBasis & { tokens: number } {
+  const tokens = (row.tokens_input ?? 0) + (row.cache_read_tokens ?? 0) + (row.cache_creation_tokens ?? 0);
+  return { tokens, ...basis.of({ at: row.timestamp, model: row.model, beta: row.anthropic_beta, version: row.client_user_agent, tokens }) };
 }
 
 /** 세션의 현재 컨텍스트 판정 — detectContextSaturation 에서 최고점(context_tokens·window_max·pct)을 뺀 것. */
 export type CurrentContextResult = Pick<
   ContextSaturationResult,
-  'stage' | 'latest_context_tokens' | 'latest_pct' | 'latest_at' | 'latest_model' | 'awaiting_post_compact'
+  'stage' | 'latest_context_tokens' | 'latest_pct' | 'latest_window_max' | 'latest_window_why' | 'latest_at' | 'latest_model' | 'awaiting_post_compact'
 >;
+
+/** 지금 값을 나눈 값. 요청이 없으면 null. */
+export const currentBasis = (c: CurrentContextResult): ContextBasis | null => c.latest_window_why && { max: c.latest_window_max, why: c.latest_window_why };
 
 /**
  * 세션 1건의 "현재" 컨텍스트 판정 — 단계·압축 대기·latest_*. detectContextSaturation 의 2)·4)·5) 단계다.
@@ -723,18 +729,17 @@ export type CurrentContextResult = Pick<
  * @param db DB 인스턴스
  * @param sessionId 검사할 session id
  */
-export function detectCurrentContext(db: Database, sessionId: string): CurrentContextResult {
+export function detectCurrentContext(db: Database, sessionId: string, basis = talkBasis(db, sessionId)): CurrentContextResult {
   const warnFrac = CTX_SAT_WARN_PCT / 100;
   const criticalFrac = CTX_SAT_CRITICAL_PCT / 100;
 
-  // latest_*: 최고점이 아니라 "지금" 값. 한도는 그 요청의 model 기준(최고점 요청과 모델이 다를 수 있다).
+  // latest_*: 최고점이 아니라 "지금" 값. 그 요청의 모델과 버전으로 나눈다(최고점 요청과 다를 수 있다).
   const latest = getLatestContextProxyForSession(db, sessionId);
   if (!latest) {
-    return { stage: null, latest_context_tokens: 0, latest_pct: 0, latest_at: null, latest_model: null, awaiting_post_compact: false };
+    return { stage: null, latest_context_tokens: 0, latest_pct: 0, latest_window_max: 0, latest_window_why: null, latest_at: null, latest_model: null, awaiting_post_compact: false };
   }
-  const latestTokens = (latest.tokens_input ?? 0) + (latest.cache_read_tokens ?? 0) + (latest.cache_creation_tokens ?? 0);
-  const latestWindowMax = getModelMaxTokens(db, latest.model, latest.anthropic_beta);
-  const latestPct = latestWindowMax > 0 ? latestTokens / latestWindowMax : 0;
+  const now = fullOf(latest, basis);
+  const latestPct = now.tokens / now.max;
 
   const compactedAt = getLatestCompactionAt(db, sessionId);
   const awaitingPostCompact = compactedAt != null && compactedAt > latest.timestamp;
@@ -747,8 +752,10 @@ export function detectCurrentContext(db: Database, sessionId: string): CurrentCo
 
   return {
     stage,
-    latest_context_tokens: latestTokens,
+    latest_context_tokens: now.tokens,
     latest_pct: latestPct,
+    latest_window_max: now.max,
+    latest_window_why: now.why,
     latest_at: latest.timestamp,
     latest_model: latest.model ?? null,
     awaiting_post_compact: awaitingPostCompact,
@@ -760,11 +767,14 @@ function emptyContextSaturation(warnFrac: number, criticalFrac: number): Context
     stage: null,
     context_tokens: 0,
     window_max: 0,
+    window_why: null,
     pct: 0,
     threshold_warn: warnFrac,
     threshold_critical: criticalFrac,
     latest_context_tokens: 0,
     latest_pct: 0,
+    latest_window_max: 0,
+    latest_window_why: null,
     latest_at: null,
     latest_model: null,
     awaiting_post_compact: false,
@@ -777,11 +787,14 @@ export function toContextSaturationField(r: ContextSaturationResult): ContextSat
     stage: r.stage,
     context_tokens: r.context_tokens,
     window_max: r.window_max,
+    window_why: r.window_why,
     pct: r.pct,
     threshold_warn: r.threshold_warn,
     threshold_critical: r.threshold_critical,
     latest_context_tokens: r.latest_context_tokens,
     latest_pct: r.latest_pct,
+    latest_window_max: r.latest_window_max,
+    latest_window_why: r.latest_window_why,
     latest_at: r.latest_at,
     latest_model: r.latest_model,
     awaiting_post_compact: r.awaiting_post_compact,

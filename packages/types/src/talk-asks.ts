@@ -6,6 +6,7 @@
  *
  * 의존성: 없음(웹 번들에도 들어간다).
  */
+import type { ContextBasis, ContextWhy } from './context';
 
 /** 내가 한 부탁 하나. 자동으로 이어 간 턴의 일은 그 앞의 부탁에 든다. */
 export interface TalkAsk {
@@ -132,9 +133,10 @@ export interface TalkTurn {
   weight: number;
   calls: number;
   model: string | null;
-  /** 가장 찼을 때의 토큰과 한도. 모르면 둘 다 null. */
+  /** 가장 찼을 때의 토큰과 그것을 나눈 값. 모르면 셋 다 null. */
   peak: number | null;
   window_max: number | null;
+  window_why: ContextWhy | null;
   /** 첫 말부터 마지막 일이 끝날 때까지. 끝난 일이 없으면 null. */
   ms: number | null;
 }
@@ -218,6 +220,8 @@ export interface TalkReads {
 export interface TalkLengthResponse {
   /** 담을 수 있는 길이 가운데 지금 쓴 몫(0~1). 잰 적이 없거나, 막 줄여서 다시 재기 전이면 null. */
   share: number | null;
+  /** share 를 나눈 값. */
+  basis: ContextBasis | null;
   /** 길다고 볼 만한가. */
   stage: 'warn' | 'critical' | null;
   /** 처음부터 지금까지의 길이(토큰), 여덟 칸까지. */

@@ -80,6 +80,7 @@ describe('나누는 값과 까닭', () => {
     ['2.2.0', {}, { version: '2.2.0' }, 400 * K, 'default'],
     ['2.1.335 에 200k 를 정함', { user: { autoCompactWindow: 200 * K } }, { version: '2.1.335' }, M, 'model'],
     ['버전을 모름', {}, { version: null }, M, 'unknown'],
+    ['버전을 모르고 1M 을 끔', env({ CLAUDE_CODE_DISABLE_1M_CONTEXT: '1' }), { version: null }, 200 * K, 'unknown'],
     ['버전을 몰라도 정한 기준은 씀', { user: { autoCompactWindow: 200 * K } }, { version: null }, 200 * K, 'set'],
     ['깨진 설정은 정한 것이 없는 것이 아니라 모름', { user: '{ "autoCompactWindow": ' }, {}, M, 'unknown'],
   ];

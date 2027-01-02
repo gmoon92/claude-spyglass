@@ -54,7 +54,7 @@ export function getTalkTurn(db: Database, talkId: string, turnId: string, findSt
     inputs: inputsOf(db, talkId, range), end: group.end, error,
     // Claude Code 는 오류 글도 답처럼 적는다. 같은 글을 두 번 보이지 않는다.
     answer, midway: answer !== null || said?.text === error ? null : said, steps: steps.slice(0, STEPS_MAX), more: Math.max(0, steps.length - STEPS_MAX),
-    ...spentBy(calls), calls: calls.length, ...fullestReader(db)(calls), ms: end === null ? null : end - at,
+    ...spentBy(calls), calls: calls.length, ...fullestReader(db, talkId)(calls), ms: end === null ? null : end - at,
   };
 }
 

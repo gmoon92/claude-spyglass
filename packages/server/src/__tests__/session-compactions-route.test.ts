@@ -71,6 +71,7 @@ describe('GET /api/sessions/:id/compactions', () => {
       post_tokens: 60_000,
       post_at: NOW + 3_000,
       window_max: 1_000_000,
+      window_why: 'unknown',
     });
   });
 

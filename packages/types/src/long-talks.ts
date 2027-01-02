@@ -3,8 +3,9 @@
  *
  * 가리기를 켜면 화면이 숨길 글: name.
  *
- * 의존성: 없음(웹 번들에도 들어간다).
+ * 의존성: 타입뿐(웹 번들에도 들어간다).
  */
+import type { ContextBasis } from './context';
 
 export interface LongTalk {
   sessionId: string;
@@ -12,6 +13,8 @@ export interface LongTalk {
   name: string;
   /** 담을 수 있는 길이 가운데 지금 쓴 몫(0~1). */
   share: number;
+  /** share 를 나눈 값. */
+  basis: ContextBasis;
   /** 길다고 볼 만한가. null 이면 아직 넉넉하다. */
   stage: 'warn' | 'critical' | null;
 }

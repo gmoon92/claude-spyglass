@@ -82,7 +82,7 @@ function inGroup(db: Database, now: number, { project, group }: Pick<TalksOption
 /** 같이 찼거나 모르는 대화끼리는 최근 순 그대로다. */
 function byFullest(db: Database, rows: Candidate[]): Candidate[] {
   const fullOf = talkFullReader(db);
-  const full = new Map(rows.map((c) => [c.id, fullOf(c.id) ?? -1]));
+  const full = new Map(rows.map((c) => [c.id, fullOf(c.id)?.full ?? -1]));
   return rows.sort((a, b) => full.get(b.id)! - full.get(a.id)!);
 }
 
@@ -149,10 +149,11 @@ function rowsOf(db: Database, now: number, ids: string[]): TalkRow[] {
     const { state, live, asks } = shown.get(id)!;
     const ask = asks[0] ?? null;
     const { first, rest } = answerParts(lastAnswerText(db, id, lastSaid(db, id), now) ?? '');
+    const full = fullOf(id);
     const { at, aliasNo } = session.get(now, id) as { at: number | null; aliasNo: number | null };
     return [{
       sessionId: id, at: at ?? s.startedAt, project: s.project, projectAliasNo: s.projectAliasNo, aliasNo, folder: ask ? ask.folder : folders.get(id) ?? null,
-      state, live, waiting: ask, left: left.get(id) ?? null, full: fullOf(id), answer: first, rest,
+      state, live, waiting: ask, left: left.get(id) ?? null, full: full?.full ?? null, basis: full?.basis ?? null, answer: first, rest,
     }];
   });
 }

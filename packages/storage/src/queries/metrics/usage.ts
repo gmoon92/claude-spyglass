@@ -71,8 +71,8 @@ export function getModelCacheMatrix(
  *
  * - 세션의 마지막 prompt 레코드의 (tokens_input + cache_read + cache_creation)
  *   = 그 시점에 모델이 받은 입력 컨텍스트 크기
- * - 모델별 max_tokens 매핑은 라우트 단계에서 적용 (model-limits.ts).
- *   1M opt-in 정확도를 위해 같은 turn의 proxy_requests.anthropic_beta도 함께 반환한다.
+ * - 무엇으로 나눌지는 라우트 단계에서 정한다(usage/context-basis.ts).
+ *   그것을 정하는 anthropic_beta 와 버전의 이름표를 같은 turn의 proxy_requests 에서 함께 반환한다.
  * - 버킷화도 라우트 단계 (서비스 로직)
  *
  * anthropic_beta: 그 턴의 첫 proxy_request 1건만 채택.
@@ -94,6 +94,7 @@ export function getSessionContextUsage(
         r.session_id,
         r.model,
         r.turn_id,
+        r.timestamp AS at,
         (COALESCE(r.tokens_input, 0) + COALESCE(r.cache_read_tokens, 0) + COALESCE(r.cache_creation_tokens, 0)) AS final_tokens,
         ROW_NUMBER() OVER (PARTITION BY r.session_id ORDER BY r.timestamp DESC) AS rn
       FROM requests r
@@ -102,6 +103,9 @@ export function getSessionContextUsage(
     SELECT session_id, model,
            (SELECT p.anthropic_beta FROM proxy_requests p
              WHERE p.turn_id = ranked.turn_id ORDER BY p.timestamp ASC LIMIT 1) AS anthropic_beta,
+           (SELECT p.client_user_agent FROM proxy_requests p
+             WHERE p.turn_id = ranked.turn_id ORDER BY p.timestamp ASC LIMIT 1) AS version,
+           at,
            final_tokens
     FROM ranked
     WHERE rn = 1 AND final_tokens > 0

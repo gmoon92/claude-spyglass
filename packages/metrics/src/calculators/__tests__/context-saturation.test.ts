@@ -44,6 +44,7 @@ function createTestDb(): Database {
       cache_creation_tokens INTEGER DEFAULT 0,
       cache_read_tokens INTEGER DEFAULT 0,
       anthropic_beta TEXT,
+      client_user_agent TEXT,
       tools_count INTEGER DEFAULT 0,
       messages_count INTEGER DEFAULT 0,
       system_preview TEXT,
@@ -59,7 +60,9 @@ function createTestDb(): Database {
       session_id TEXT NOT NULL,
       timestamp INTEGER NOT NULL,
       payload TEXT NOT NULL DEFAULT '{}',
-      source TEXT
+      source TEXT,
+      cwd TEXT,
+      transcript_path TEXT
     );
   `);
   return db;

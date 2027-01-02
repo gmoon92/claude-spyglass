@@ -18,7 +18,8 @@
  *   의존: @spyglass/metrics detectCurrentContext
  */
 
-import { detectCurrentContext } from '@spyglass/metrics';
+import { currentBasis, detectCurrentContext } from '@spyglass/metrics';
+import type { ContextBasis } from '@spyglass/types';
 import { jsonResponse, type RouteHandler } from './_shared';
 
 /** 한 번에 받을 세션 수 상한 — 사이드바 한 프로젝트 분량. 세션마다 쿼리 몇 개라 이 이상은 나눠 부른다. */
@@ -26,6 +27,8 @@ export const MAX_IDS = 100;
 
 export interface SessionContextItem {
   latest_pct: number;
+  /** latest_pct 를 나눈 값. */
+  basis: ContextBasis | null;
   latest_context_tokens: number;
   latest_at: number | null;
   stage: 'warn' | 'critical' | null;
@@ -45,6 +48,7 @@ export const sessionsContextRouter: RouteHandler = (_req, db, url, path, method)
     if (!(sat.latest_context_tokens > 0)) continue;
     data[id] = {
       latest_pct: sat.latest_pct,
+      basis: currentBasis(sat),
       latest_context_tokens: sat.latest_context_tokens,
       latest_at: sat.latest_at,
       stage: sat.stage,

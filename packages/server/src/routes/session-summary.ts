@@ -58,6 +58,9 @@ function buildSummary(db: Database, sessionId: string, frictionLimit?: number, w
         latest_at: sat.latest_at ?? null,
         awaiting_post_compact: sat.awaiting_post_compact ?? false,
         window_max: sat.window_max ?? null,
+        window_why: sat.window_why ?? null,
+        latest_window_max: sat.latest_window_max ?? null,
+        latest_window_why: sat.latest_window_why ?? null,
       }
       : null,
     failures: {

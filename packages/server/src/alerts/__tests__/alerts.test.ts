@@ -118,17 +118,34 @@ describe('같은 도구 연속 실패', () => {
   });
 });
 
-test('컨텍스트가 85% 이상인 진행 중 세션을 알린다', () => {
-  session('full');
-  session('half');
-  const used = (id: string, tokens: number) => createProxyRequest(db, {
+describe('컨텍스트', () => {
+  const used = (id: string, tokens: number, version: string | null = '2.1.358') => createProxyRequest(db, {
     id: `p${++seq}`, timestamp: NOW - MIN, method: 'POST', path: '/v1/messages', status_code: 200, session_id: id,
-    model: 'claude-haiku-4-5', tokens_input: tokens, tokens_output: 10,
+    model: 'claude-haiku-4-5', tokens_input: tokens, tokens_output: 10, client_user_agent: version && `claude-cli/${version} (external, cli)`,
   } as Parameters<typeof createProxyRequest>[1]);
-  used('full', 180_000);
-  used('half', 100_000);
-  check();
-  expect(listAlerts(db)).toMatchObject([{ kind: 'context', pct: 90, session: { id: 'full' } }]);
+
+  test('85% 이상인 진행 중 세션을 나눈 값과 함께 알린다. 무엇으로 나눌지 모르는 세션은 알리지 않는다', () => {
+    check();
+    for (const id of ['full', 'half', 'nameless']) session(id);
+    used('full', 180_000);
+    used('half', 100_000);
+    used('nameless', 180_000, null);
+    check();
+    expect(listAlerts(db)).toMatchObject([{ kind: 'context', pct: 90, basis: { max: 200_000, why: 'model' }, session: { id: 'full' } }]);
+  });
+
+  test('처음 볼 때 이미 찬 세션은 알리지 않고, 그 뒤에 찬 세션부터 알린다. 다른 종류는 처음부터 알린다', () => {
+    session('before');
+    used('before', 180_000);
+    fail('before', 4);
+    check();
+    expect(kinds()).toEqual(['failures']);
+    session('later');
+    used('later', 180_000);
+    check(NOW + MIN);
+    check(NOW + 2 * MIN);
+    expect(listAlerts(db).filter((a) => a.kind === 'context').map((a) => a.session?.id)).toEqual(['later']);
+  });
 });
 
 describe('구독 한도', () => {

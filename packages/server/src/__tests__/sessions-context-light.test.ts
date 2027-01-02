@@ -16,7 +16,7 @@ import { join } from 'node:path';
 import { unlinkSync } from 'node:fs';
 import * as storage from '@spyglass/storage';
 import { SpyglassDatabase, createSession, createProxyRequest, createEvent, invalidateModelLimitsCache } from '@spyglass/storage';
-import { detectContextSaturation } from '@spyglass/metrics';
+import { currentBasis, detectContextSaturation } from '@spyglass/metrics';
 import { apiRouter } from '../api';
 
 const SUFFIX = `${Date.now()}-${process.pid}-${crypto.randomUUID().slice(0, 8)}`;
@@ -79,7 +79,7 @@ describe('GET /api/sessions/context 가벼운 판정', () => {
       const s = detectContextSaturation(db.instance, id);
       if (!(s.latest_context_tokens > 0)) continue;
       expected[id] = {
-        latest_pct: s.latest_pct, latest_context_tokens: s.latest_context_tokens, latest_at: s.latest_at,
+        latest_pct: s.latest_pct, basis: currentBasis(s), latest_context_tokens: s.latest_context_tokens, latest_at: s.latest_at,
         stage: s.stage, awaiting_post_compact: s.awaiting_post_compact,
       };
     }

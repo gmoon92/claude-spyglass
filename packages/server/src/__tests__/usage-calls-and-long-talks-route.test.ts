@@ -98,8 +98,8 @@ describe('GET /api/usage/long-talks', () => {
     add('old', 190_000, NOW - 25 * 60 * MIN);
     const { rows } = await get<LongTalksResponse>('/long-talks');
     expect(rows).toEqual([
-      { sessionId: 'long', name: 'long 만들기', share: 0.75, stage: 'warn' },
-      { sessionId: 'short', name: 'short 만들기', share: 0.1, stage: null },
+      { sessionId: 'long', name: 'long 만들기', share: 0.75, basis: { max: 200_000, why: 'unknown' }, stage: 'warn' },
+      { sessionId: 'short', name: 'short 만들기', share: 0.1, basis: { max: 200_000, why: 'unknown' }, stage: null },
     ]);
   });
 });

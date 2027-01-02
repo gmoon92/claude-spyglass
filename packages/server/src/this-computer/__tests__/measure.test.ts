@@ -7,7 +7,7 @@ import type { RunningTalk } from '../running-talks';
 
 const proc = (parent: number, name: string, pcpu: number): Process => ({ parent, name, startedAt: 0, memory: 1_000, used: 0, pcpu });
 const row = (sessionId: string, state: NamedTalkRow['state'] = null): NamedTalkRow => ({
-  sessionId, name: `이름 ${sessionId}`, project: 'p', projectAliasNo: 1, aliasNo: 2, full: 40, state, askedAt: 100, restedAt: 200, doing: 'a.md',
+  sessionId, name: `이름 ${sessionId}`, project: 'p', projectAliasNo: 1, aliasNo: 2, full: 0.4, basis: { max: 400_000, why: 'default' }, state, askedAt: 100, restedAt: 200, doing: 'a.md',
 });
 const talk = (pid: number, sessionId: string, state: RunningTalk['state']): RunningTalk => ({ pid, sessionId, startedAt: 0, state });
 const MINUTE = 60_000;

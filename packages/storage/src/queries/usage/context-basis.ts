@@ -3,7 +3,7 @@
  *
  * 기준을 넘기고도 압축되지 않은 대화(이어 연 것, 예약 작업)는 다음 압축까지 모델의 한도로 나눈다. 그사이에 토큰이 조금
  * 줄어도 기준으로 돌아가지 않는다 — 몫은 압축에서만 내려가야 한다.
- * 호출자: queries/picture-talk.ts, compaction.ts, metrics anomaly.ts, router.ts, server routes/sessions.ts
+ * 호출자: queries/picture-talk.ts, compaction.ts, metrics anomaly.ts와 router.ts, server routes/sessions.ts
  */
 import type { Database } from 'bun:sqlite';
 import type { ContextBasis } from '@spyglass/types';
@@ -22,8 +22,14 @@ export interface BasisCall {
   tokens: number;
 }
 
-/** 대화 하나의 호출을 묻는 함수. 여러 호출을 물으면 한 번 만들어 쓴다. */
-export function basisReader(db: Database, sessionId: string): (call: BasisCall) => ContextBasis {
+export interface TalkBasis {
+  of: (call: BasisCall) => ContextBasis;
+  /** 그때가 몇 번째 압축 뒤인지. */
+  partOf: (at: number) => number;
+}
+
+/** 대화 하나의 기준. 여러 호출을 물으면 한 번 만들어 쓴다. */
+export function talkBasis(db: Database, sessionId: string): TalkBasis {
   let rules: ReturnType<typeof compactRules> | undefined;
   const over = new Map<number, number[]>();
   let cuts: number[] | undefined;
@@ -39,13 +45,13 @@ export function basisReader(db: Database, sessionId: string): (call: BasisCall) 
     }
     return found;
   };
-  const part = (at: number): number => (cuts ??= getCompactionCuts(db, sessionId)).filter((cut) => cut < at).length;
+  const partOf = (at: number): number => (cuts ??= getCompactionCuts(db, sessionId)).filter((cut) => cut < at).length;
   const hasPassed = (at: number, max: number): boolean => {
     const passed = passedAt(max);
-    return passed.length > 0 && passed.some((ts) => part(ts) === part(at));
+    return passed.length > 0 && passed.some((ts) => partOf(ts) === partOf(at));
   };
 
-  return ({ at, model, beta, version, tokens }) => {
+  const of = ({ at, model, beta, version, tokens }: BasisCall): ContextBasis => {
     const full = Math.max(getModelMaxTokens(db, model, beta), tokens);
     const basis = basisOf(
       { model: model ?? '', version: claudeVersion(version) },
@@ -53,8 +59,9 @@ export function basisReader(db: Database, sessionId: string): (call: BasisCall) 
       rules ??= rulesOf(db, sessionId),
     );
     // 모델의 한도보다 작은 기준만 넘길 수 있다.
-    return basis.max < full && (tokens > basis.max || hasPassed(at, basis.max)) ? { max: full, why: 'model' } : basis;
+    return basis.max < full && (tokens > basis.max || hasPassed(at, basis.max)) ? { max: full, why: basis.why === 'unknown' ? 'unknown' : 'model' } : basis;
   };
+  return { of, partOf };
 }
 
 /** 첫 기록의 폴더가 대화를 연 폴더다. 그 뒤의 cwd 는 명령을 따라 옮겨 다닌다. */

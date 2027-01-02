@@ -25,10 +25,13 @@ export interface SessionContextUsageRow {
   model: string | null;
   /**
    * 세션 마지막 prompt와 동일 turn의 proxy_requests.anthropic_beta.
-   * 라우터가 model-limits.getModelMaxTokens(model, anthropic_beta)로 실제 한도를 결정한다.
-   * (context-1m-2025-08-07 등 1M opt-in beta 헤더 반영용)
+   * 라우터가 이것과 version 으로 나눌 값을 정한다(context-1m-2025-08-07 등 1M opt-in beta 헤더 반영용).
    */
   anthropic_beta: string | null;
+  /** 그때의 Claude Code 버전이 든 이름표. */
+  version: string | null;
+  /** 그 prompt 의 때. */
+  at: number;
   final_tokens: number;
 }
 

@@ -89,7 +89,7 @@ export function basisOf(call: { model: string; version: string | null }, limit: 
   const set = windowOf(env('CLAUDE_CODE_AUTO_COMPACT_WINDOW')) ?? inFiles;
   if (typeof set === 'number') return { max: Math.min(set, small ? SMALL_WINDOW : Infinity, limit.own), why: 'set' };
 
-  if (call.version === null || rules.unread || call.model === '') return { max: limit.full, why: 'unknown' };
+  if (call.version === null || rules.unread || call.model === '') return { max: model.max, why: 'unknown' };
   const name = modelName(call.model);
   const early = name && EARLY_MODELS[name.family];
   if (!early || isBefore(early, name)) return model;

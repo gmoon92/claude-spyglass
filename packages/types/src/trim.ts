@@ -8,8 +8,9 @@
  * 후보, 다듬은 것, 작은 가지는 이름이 아니라 key 로 잇는다. 이름이 같은 문서가 둘일 수 있다.
  * 이름 가리기를 켜면 화면이 숨길 글: name, place, from, to, why 의 places, sentences, old_name.
  *
- * 의존성: 없음(웹 번들에도 들어간다).
+ * 의존성: 타입뿐(웹 번들에도 들어간다).
  */
+import type { ContextBasis } from './context';
 
 export type TrimKind = 'unused-doc' | 'repeated-rule' | 'unused-tool' | 'slow-hook' | 'long-talk' | 'idle-talk';
 
@@ -23,8 +24,8 @@ export interface TrimWhy {
   'unused-tool': { last_used: string | null; talks: number };
   /** times: 최근 30일에 시간을 초과한 횟수. */
   'slow-hook': { times: number };
-  /** full: 담을 수 있는 길이 가운데 지금 쓴 몫(0~1). */
-  'long-talk': { full: number };
+  /** full: 담을 수 있는 길이 가운데 지금 쓴 몫(0~1). basis: 그것을 나눈 값. */
+  'long-talk': { full: number; basis: ContextBasis };
   /** days: 대기한 날 수. 하루가 안 되면 0. */
   'idle-talk': { days: number; memory_bytes: number | null };
 }

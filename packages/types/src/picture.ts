@@ -15,6 +15,7 @@
  * 의존성: weather.ts(막힌 묶음의 모양), again.ts(문제의 이름). 웹 번들에도 들어간다.
  */
 import type { AgainRow } from './again';
+import type { ContextWhy } from './context';
 import type { StuckRun } from './weather';
 
 /** 곧은 눈금. max 는 꼭대기이고 ticks 는 그 아래 눈금 둘(작은 것, 큰 것). */
@@ -182,9 +183,10 @@ export interface TalkCell {
   weight: number;
   /** 가장 많이 쓴 모델. 호출이 없었으면 null. */
   model: string | null;
-  /** 가장 찼을 때의 토큰. 찬 정도는 peak / window_max 다. 모르면 둘 다 null. */
+  /** 가장 찼을 때의 토큰. 찬 정도는 peak / window_max 다. 모르면 셋 다 null. */
   peak: number | null;
   window_max: number | null;
+  window_why: ContextWhy | null;
   tools: Record<string, number>;
   /** 편집 도구로 고친 횟수. */
   edits: number;
@@ -203,6 +205,7 @@ export interface TalkOneTurn {
   weight: number;
   context_tokens: number | null;
   window_max: number | null;
+  window_why: ContextWhy | null;
   /** 쓴 도구, 쓴 차례대로. 같은 것도 쓴 만큼 있다. */
   tools: string[];
   duration_ms: number | null;

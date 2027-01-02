@@ -191,7 +191,7 @@ export function failedText(tool: string, input: Record<string, unknown>): string
 
 /** 대화가 길어진 모습 — 턴을 앞뒤로 여덟 묶음으로 나눠 묶음의 마지막 길이를 준다. */
 export function getTalkLengthBars(db: Database, sessionId: string): number[] {
-  const all = [...getMainThreadContextByTurn(db, sessionId).values()].filter((n) => n > 0);
+  const all = [...getMainThreadContextByTurn(db, sessionId).values()].map((c) => c.tokens).filter((n) => n > 0);
   const n = Math.min(BARS, all.length);
   return Array.from({ length: n }, (_, i) => all[Math.ceil(((i + 1) * all.length) / n) - 1]!);
 }

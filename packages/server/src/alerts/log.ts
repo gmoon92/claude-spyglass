@@ -5,6 +5,7 @@
  * - 물음의 글도 적지 않는다. 앱이 /api/now 에서 가져다 쓴다.
  * - 5분 안에 같은 종류가 3개를 넘으면 하나로 묶는다(물음은 저마다 답해야 하므로 묶지 않는다). 묶음은 번호를 지켜, 세션이 더해져도 앱이 다시 띄우지 않는다.
  * - 「그만 보기」한 종류는 기록도 하지 않는다. 다시 켜면 그때 이어지고 있는 일부터 알린다.
+ * - 컨텍스트는 나누는 값을 자동 압축 기준으로 바꾼 뒤 처음 볼 때 이미 찬 대화를 알린 것으로 적기만 한다. 업데이트하자마자 한꺼번에 울리지 않게.
  *
  * 호출 흐름: alerts/watch.ts → recordAlerts · routes/alerts.ts → listAlerts·setMuted · routes/status.ts → recentAlerts(앱이 OS 알림으로 띄운다)
  */
@@ -14,6 +15,7 @@ import { ALERT_KINDS, type AlertCandidate, type AlertDetail, type AlertKind } fr
 
 const KEY_LOG = 'alerts.log';
 const KEY_MUTED = 'alerts.muted';
+const KEY_CONTEXT_SEEN = 'alerts.context_seen';
 const MAX_ALERTS = 50;
 const GROUP_WINDOW_MS = 5 * 60_000;
 const GROUP_OVER = 3;
@@ -53,13 +55,15 @@ export function recordAlerts(db: Database, candidates: AlertCandidate[], now: nu
   const log = readLog(db);
   const muted = getMuted(db);
   const sent = Object.fromEntries(Object.entries(log.sent).filter(([, until]) => until > now));
+  const firstLook = getMetadata(db, KEY_CONTEXT_SEEN) === null;
   const fresh: AlertCandidate[] = [];
   for (const c of candidates) {
     if (muted.includes(c.kind) || c.once.some((o) => sent[o.key] !== undefined)) continue;
     for (const o of c.once) sent[o.key] = o.until;
-    fresh.push(c);
+    if (!(firstLook && c.kind === 'context')) fresh.push(c);
   }
-  if (fresh.length === 0) return;
+  if (firstLook) setMetadata(db, KEY_CONTEXT_SEEN, '1');
+  if (fresh.length === 0 && !firstLook) return;
 
   let { lastId, alerts } = log;
   for (const [kind, found] of Map.groupBy(fresh, (c) => c.kind)) {

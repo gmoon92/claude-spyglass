@@ -9,7 +9,7 @@ import {
   getAskDid, getAskSteps, getLastMainRequestId, getProxyRequestById, getTalk, getTalkLengthBars, getTalkTurn, hasAnswered, listAskCandidates,
   reconstructProxyPayloadText, turnStartedAt, type TurnInput,
 } from '@spyglass/storage';
-import { detectCurrentContext } from '@spyglass/metrics';
+import { currentBasis, detectCurrentContext } from '@spyglass/metrics';
 import type { AskDid, TalkAsk, TalkDidResponse, TalkLengthResponse, TalkRawResponse, TalkStepsResponse, TalkTurn, TurnAsk } from '@spyglass/types';
 import { hideAndCut, stripToolNotices } from '@spyglass/types';
 import { promptHead, promptInputOf } from '../hook/prompt-origin';
@@ -91,7 +91,7 @@ function indexOfTurn(db: Database, sessionId: string, asks: TalkAsk[], turn: str
 export function lengthOf(db: Database, sessionId: string): TalkLengthResponse {
   const c = detectCurrentContext(db, sessionId);
   const known = c.latest_context_tokens > 0 && !c.awaiting_post_compact;
-  return { share: known ? c.latest_pct : null, stage: c.stage, bars: getTalkLengthBars(db, sessionId) };
+  return { share: known ? c.latest_pct : null, basis: known ? currentBasis(c) : null, stage: c.stage, bars: getTalkLengthBars(db, sessionId) };
 }
 
 /** 마지막으로 보낸 글의 끝부분. 메시지를 도중에 자르지 않는다. */

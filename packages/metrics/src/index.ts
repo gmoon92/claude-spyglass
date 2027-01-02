@@ -21,6 +21,7 @@ export {
   isAgentSpikeParentCandidate,
   detectBloatedSys,
   detectContextSaturation,
+  currentBasis,
   detectCurrentContext,
   toAgentSpikeField,
   toBloatedSysField,

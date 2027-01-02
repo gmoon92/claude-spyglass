@@ -39,9 +39,9 @@ import {
   getModelCacheMatrix,
   getModelUsageStats,
   getSessionContextUsage,
+  talkBasis,
   getToolCategoryRawCounts,
   getTurnsPerSession,
-  getModelMaxTokens,
   getAllModelLimits,
   resolveProjectScope,
 } from '@spyglass/storage';
@@ -118,9 +118,7 @@ export async function metricsRouter(req: Request, db: Database): Promise<Respons
       { label: '>95%',    range: [0.95, Infinity] as [number, number], session_count: 0 },
     ];
     for (const r of rows) {
-      // anthropic-beta까지 반영해야 1M opt-in 세션의 사용률이 정확히 계산된다.
-      // model_limits DB 시드(Migration 026)를 SSoT로 사용 → db 인자 전달.
-      const max = getModelMaxTokens(db, r.model, r.anthropic_beta);
+      const { max } = talkBasis(db, r.session_id).of({ at: r.at, model: r.model, beta: r.anthropic_beta, version: r.version, tokens: r.final_tokens });
       const ratio = max > 0 ? r.final_tokens / max : 0;
       const bucket = buckets.find(b => ratio >= b.range[0] && ratio < b.range[1]) ?? buckets[buckets.length - 1];
       bucket.session_count++;

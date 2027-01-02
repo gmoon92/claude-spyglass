@@ -21,10 +21,12 @@
  */
 
 import type { Database } from 'bun:sqlite';
+import type { ContextWhy } from '@spyglass/types';
 import { resolveSystemReminders } from '../system-reminder';
 import type { Request } from '../../schema';
 import { refreshMcpDetails } from './mcp-detail';
 import { ACTIVE_REQUEST_FILTER_SQL } from './read';
+import { claudeVersion } from '../../domain/context-basis';
 import { getMainThreadContextByTurn } from '../proxy';
 import { decodeText } from '../../payload-codec';
 import { getActiveKey } from '../../runtime/encryption';
@@ -114,24 +116,22 @@ export interface TurnItem {
     cache_read_tokens: number;
     cache_creation_tokens: number;
     context_tokens: number;
+    /** context_tokens 를 잰 호출의 때와 그때의 Claude Code 버전. 모르면 null. */
+    context_at: number | null;
+    claude_version: string | null;
     /** data-honesty-ui: prompt 메타 신뢰도 ('high'|'low'|'error') */
     tokens_confidence: string | null;
     /**
      * context-window-derivation: 이 턴 prompt 요청의 anthropic-beta 헤더 (proxy_requests join).
      * (예: `context-1m-2025-08-07` 포함 → 1M; Opus 4.7은 GA 1M이므로 beta 무관).
-     * 서버 SSoT인 model_limits 시드 + getModelMaxTokens()가 실제 한도 산출에 사용한다.
      */
     anthropic_beta: string | null;
     /**
-     * context-window-unify: 서버가 model + anthropic_beta를 model_limits 시드와 결합해
-     * 산출한 실제 컨텍스트 윈도우 한도(토큰). 클라이언트는 자체 추론 없이 이 값만 표시한다.
-     *
-     * SSoT: packages/server/src/model-limits.ts `getModelMaxTokens()`.
-     * 채움 시점: routes/sessions.ts가 turns 응답을 만들 때 enrichment 단계에서 1회.
-     * 저장소(getTurnsBySession)는 절대 채우지 않으며, raw 응답에선 `undefined`.
-     * 클라이언트 폴백: 누락(undefined) 시 DEFAULT_CONTEXT_WINDOW(200K)로 안전 표시.
+     * context_tokens 를 나눌 값과 그 까닭. 화면은 스스로 어림하지 않고 이것만 보인다.
+     * routes/sessions.ts 가 응답을 만들 때 채운다. getTurnsBySession 은 채우지 않는다.
      */
     window_max?: number;
+    window_why?: ContextWhy;
   } | null;
   /**
    * v22 (system-prompt-exposure) — 이 turn에 흐른 첫 proxy 요청의 system_hash.
@@ -506,7 +506,8 @@ export function getTurnsBySession(
     //   prompt 행 usage 는 직전 턴 마지막 호출 값이라 쓰지 않는다(차트가 한 턴씩 밀리고 도넛과 어긋났다).
     //   ① 프록시 본체 요청(도넛과 같은 조건) ② 없으면 이 턴의 마지막 메인 도구·응답 행(서브에이전트 자식 제외)
     //   ③ 둘 다 없으면 0(첫 호출 전) — 0 은 그대로 노출(data-honesty-ui).
-    const contextTokens = proxyContextByTurn.get(summary.turn_id) ?? lastMainRowContext([...toolCalls, ...respRows]);
+    const proxied = proxyContextByTurn.get(summary.turn_id);
+    const context = proxied ?? lastMainRowContext([...toolCalls, ...respRows]);
 
     return {
       turn_id: summary.turn_id,
@@ -530,7 +531,9 @@ export function getTurnsBySession(
         payload: prompt.payload,
         cache_read_tokens: promptCacheRead,
         cache_creation_tokens: promptCacheCreate,
-        context_tokens: contextTokens,
+        context_tokens: context?.tokens ?? 0,
+        context_at: context?.at ?? null,
+        claude_version: claudeVersion(proxied?.version ?? null),
         tokens_confidence: prompt.tokens_confidence,
         anthropic_beta: betaByTurn.get(summary.turn_id) ?? null,
       } : null,
@@ -673,13 +676,13 @@ export function getOrphanRowsBySession(db: Database, sessionId: string): Request
 function lastMainRowContext(rows: Array<{
   timestamp: number; parent_tool_use_id?: string | null; tokens_input?: number | null;
   cache_read_tokens?: number | null; cache_creation_tokens?: number | null;
-}>): number {
-  let best: { ts: number; ctx: number } | null = null;
+}>): { tokens: number; at: number } | null {
+  let best: { tokens: number; at: number } | null = null;
   for (const r of rows) {
     if (r.parent_tool_use_id) continue;
-    const ctx = (r.tokens_input ?? 0) + (r.cache_read_tokens ?? 0) + (r.cache_creation_tokens ?? 0);
-    if (ctx <= 0) continue;
-    if (!best || r.timestamp >= best.ts) best = { ts: r.timestamp, ctx };
+    const tokens = (r.tokens_input ?? 0) + (r.cache_read_tokens ?? 0) + (r.cache_creation_tokens ?? 0);
+    if (tokens <= 0) continue;
+    if (!best || r.timestamp >= best.at) best = { tokens, at: r.timestamp };
   }
-  return best?.ctx ?? 0;
+  return best;
 }

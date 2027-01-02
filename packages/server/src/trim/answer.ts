@@ -66,7 +66,7 @@ function itemsOf({ docs, records, computer, now }: TrimParts, isYoung: boolean):
       ...base, key: namedKey('unused-tool', s.name), kind: 'unused-tool', name: s.name, why: { last_used: s.last, talks: s.unused.talks }, saves: s.unused.tokens === null ? null : { tokens: s.unused.tokens, per: 'request' },
     }] : [])),
     ...records.hooks.map((h): TrimItem => ({ ...base, key: `slow-hook:${h.id}`, kind: 'slow-hook', name: h.name, why: { times: h.times }, saves: h.wait_ms === null ? null : { wait_ms: h.wait_ms } })),
-    ...records.long.map((t): TrimItem => ({ ...base, key: `long-talk:${t.id}`, kind: 'long-talk', name: t.name, session_id: t.id, why: { full: t.full }, saves: null })),
+    ...records.long.map((t): TrimItem => ({ ...base, key: `long-talk:${t.id}`, kind: 'long-talk', name: t.name, session_id: t.id, why: { full: t.full, basis: t.basis }, saves: null })),
     ...(computer ? longResting(computer).talks : []).flatMap((t): TrimItem[] => (t.name === null ? [] : [{
       ...base, key: `idle-talk:${t.sessionId}`, kind: 'idle-talk', name: t.name, session_id: t.sessionId,
       why: { days: Math.floor((now - t.since!) / DAY_MS), memory_bytes: t.memory }, saves: t.memory === null ? null : { memory_bytes: t.memory },

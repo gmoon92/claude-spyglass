@@ -751,6 +751,9 @@ export function getLatestContextProxyForSession(
   return null;
 }
 
+/** 본체 요청 하나가 찬 만큼. version 은 그때의 Claude Code 버전이 든 이름표다. */
+export interface MainContext { tokens: number; at: number; version: string | null }
+
 /**
  * 턴마다 마지막 대화 본체 요청의 컨텍스트(입력 + 캐시 쓰기 + 캐시 읽기) — 세션 컨텍스트 차트(ux-clarity D-7).
  *
@@ -762,16 +765,16 @@ export function getLatestContextProxyForSession(
  * @param turnIds 있으면 이 턴들만 읽는다.
  * @returns turn_id → 그 턴의 마지막 본체 요청 컨텍스트
  */
-export function getMainThreadContextByTurn(db: Database, sessionId: string, turnIds?: readonly string[]): Map<string, number> {
-  const rows = db.query<{ turn_id: string; ctx: number }, string[]>(
-    `SELECT turn_id,
-            COALESCE(tokens_input,0) + COALESCE(cache_read_tokens,0) + COALESCE(cache_creation_tokens,0) AS ctx
+export function getMainThreadContextByTurn(db: Database, sessionId: string, turnIds?: readonly string[]): Map<string, MainContext> {
+  const rows = db.query<MainContext & { turn_id: string }, string[]>(
+    `SELECT turn_id, timestamp AS at, client_user_agent AS version,
+            COALESCE(tokens_input,0) + COALESCE(cache_read_tokens,0) + COALESCE(cache_creation_tokens,0) AS tokens
        FROM proxy_requests ${turnIds ? 'INDEXED BY idx_proxy_requests_session_turn_ts' : ''}
       WHERE session_id = ?1 AND turn_id IS NOT NULL ${turnIds ? 'AND turn_id IN (SELECT value FROM json_each(?2))' : ''} AND ${MAIN_THREAD_CONDITION}
       ORDER BY timestamp ASC, rowid DESC`,
   ).all(...(turnIds ? [sessionId, JSON.stringify(turnIds)] : [sessionId]));
-  const out = new Map<string, number>();
-  for (const r of rows) out.set(r.turn_id, r.ctx); // 오름차순이라 마지막 값이 남는다
+  const out = new Map<string, MainContext>();
+  for (const { turn_id, ...own } of rows) out.set(turn_id, own); // 오름차순이라 마지막 값이 남는다
   return out;
 }
 
