@@ -10,7 +10,8 @@
  *  3) 이전 행 채우기 — preview 를 풀어 한 번, 073 일별 집계·흐름 트리 연결, 다시 돌려도 같다
  */
 
-import { afterEach, beforeEach, describe, expect, it } from 'bun:test';
+import { Database } from 'bun:sqlite';
+import { afterEach, beforeEach, describe, expect, it, spyOn } from 'bun:test';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { unlinkSync } from 'node:fs';
@@ -164,6 +165,50 @@ describe('backfillSlashCommands — 이전 행 채우기', () => {
     db.instance.query("UPDATE requests SET preview_algo = 'aes256gcm' WHERE id = 'p5'").run();
     backfillSlashCommands(db.instance, { key: null });
     expect(slashNamesKnownFrom(db.instance)).toBe(NOW - 999);
+  });
+
+  it('조금씩 나눠 채워도 같은 때의 요청을 빠뜨리거나 두 번 보지 않는다', () => {
+    seed();
+    for (const id of ['q3', 'q1', 'q4', 'q2']) {
+      createRequest(db.instance, { id, session_id: 's', timestamp: T0 + 40, type: 'prompt', event_type: 'prompt', turn_id: id, preview: '/commit' });
+    }
+    let scanned = 0;
+    for (let r = backfillSlashCommands(db.instance, { key: null, batchSize: 2, maxBatches: 1 }); ; r = backfillSlashCommands(db.instance, { key: null, batchSize: 2, maxBatches: 1 })) {
+      scanned += r.scanned;
+      if (r.done) break;
+    }
+    expect(scanned).toBe(7);
+    expect(['q1', 'q2', 'q3', 'q4'].map((id) => row(id).slash_command)).toEqual(['commit', 'commit', 'commit', 'commit']);
+  });
+
+  it('채우는 사이 다른 연결이 저장해도 멈추지 않는다. 지난 30일을 채우는 Worker 가 같은 때 저장한다', () => {
+    seed();
+    const other = new Database(TEST_DB_PATH);
+    const real = db.instance.query.bind(db.instance);
+    const query = spyOn(db.instance, 'query').mockImplementation(((sql: string) => {
+      if (db.instance.inTransaction) {
+        try { other.run("INSERT OR REPLACE INTO metadata (key, value) VALUES ('sample', '1')"); } catch { /* 채우기가 먼저 잡았다 */ }
+      }
+      return real(sql);
+    }) as typeof db.instance.query);
+    try {
+      expect(backfillSlashCommands(db.instance, { key: null }).done).toBe(true);
+    } finally {
+      query.mockRestore();
+      other.close();
+    }
+    expect(row('p1').slash_command).toBe('commit');
+  });
+
+  it('묶음을 고를 때 남은 요청을 모두 읽어 정렬하지 않는다. 메인 스레드에서 돌아 그만큼 훅이 멈춘다', () => {
+    seed();
+    const query = spyOn(db.instance, 'query');
+    backfillSlashCommands(db.instance, { key: null });
+    const next = query.mock.calls.map(([sql]) => sql).find((sql) => sql.includes('LIMIT') && sql.includes('preview_algo'))!;
+    query.mockRestore();
+    const plan = (db.instance.query(`EXPLAIN QUERY PLAN ${next}`).all(...Array(next.split('?').length - 1).fill(0)) as Array<{ detail: string }>).map((r) => r.detail);
+    expect(plan[0]).toMatch(/^SEARCH requests USING INDEX idx_requests_type \(type=\? AND timestamp>\?\)$/);
+    expect(plan).not.toContain('USE TEMP B-TREE FOR ORDER BY'); // 같은 때끼리만 정렬하는 것(LAST TERM)은 된다
   });
 });
 
