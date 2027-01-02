@@ -40,7 +40,7 @@ export interface DocVerdictCount {
   n: number;
 }
 
-/** 기간 안 문서 하나(종류·이름)의 판정 수 — 프로젝트(대표 이름)·판정별. */
+/** 기간 안 문서 하나(종류·이름)의 판정 수 — 프로젝트(대표 이름)·판정별. 명령 이름 하나뿐인 규칙이라 세지 않는 줄은 뺀다. */
 export function countDocTurnVerdicts(
   db: Database,
   args: DocEffectRange & { kind: string; name: string },
@@ -50,7 +50,7 @@ export function countDocTurnVerdicts(
     `SELECT ${project} AS project, t.verdict AS verdict, COUNT(*) AS n
        FROM turn_hit_summary t JOIN sessions s ON s.id = t.session_id
       WHERE t.kind = ? AND t.doc = ? AND t.turn_at >= ? AND t.turn_at < ?
-        AND s.project_name IS NOT NULL
+        AND s.project_name IS NOT NULL AND NOT (t.verdict = 'held' AND t.held_why IS 'broad')
       GROUP BY 1, 2`,
   ).all(args.kind, args.name, args.fromTs, args.toTs) as DocVerdictCount[];
 }

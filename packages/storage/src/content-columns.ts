@@ -111,7 +111,7 @@ const ID_COLUMNS = [
   'meta_doc_resolutions.type', 'meta_doc_resolutions.name',
   'meta_documents.type', 'meta_documents.name', 'meta_documents.source',
   'turn_hit_summary.session_id', 'turn_hit_summary.turn_id', 'turn_hit_summary.origin', 'turn_hit_summary.doc',
-  'turn_hit_summary.kind', 'turn_hit_summary.verdict',
+  'turn_hit_summary.kind', 'turn_hit_summary.verdict', 'turn_hit_summary.held_why',
   'meta_document_versions.content_hash', // Migration 079 — sha256 hex 64자
   'miss_judgments.turn_id', 'miss_judgments.kind', 'miss_judgments.doc', 'miss_judgments.session_id', // Migration 083
   'miss_judgments.project', 'miss_judgments.verdict', 'miss_judgments.excerpt_algo',

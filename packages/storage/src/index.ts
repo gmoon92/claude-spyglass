@@ -183,7 +183,7 @@ export { getTalkFiles, isTalkFile, type TalkFileRow } from './queries/talk-files
 export { getTalkSavings } from './queries/talk-savings';
 export { getFirstMainRequestId, getLastMainRequestId } from './queries/proxy';
 export { drainRecountQueue } from './queries/usage/recount-queue';
-export { usageCells } from './queries/usage/usage-rows';
+export { rawKeptFrom, usageCells } from './queries/usage/usage-rows';
 export { RECOUNT_KINDS } from './queries/usage/recount-kinds';
 export { getAskWhy, getDayAsks } from './queries/picture-asks';
 export { getDocDays } from './queries/picture-docs';
@@ -196,7 +196,7 @@ export { getDayDays, getDayHours, namedTalks } from './queries/picture-day';
 export { getDayRewind } from './queries/picture-rewind';
 export { getTalkMinis, getTalkShape } from './queries/picture-talk';
 export { getUsualTalkWeight } from './queries/usual-talk';
-export { backfillDayTotals } from './queries/day-totals';
+export { backfillDayTotals, recountMissedDocs } from './queries/day-totals';
 export { settleUsage } from './queries/usage/settle';
 export { getUsageToday, getTypicalDay, type TypicalDay, getTopUsageSessions, getSessionUsageWeights, getCleanedSessionTotals, type CleanedSessionTotals, type UsageToday, type UsageDay, type UsageTopSession } from './queries/request/token-usage';
 export { getUsageWeek, type UsageWeek, type UsageWeekProject } from './queries/request/usage-week';
@@ -400,6 +400,8 @@ export {
 
 // 여러 세션의 컨텍스트 압축 시각 — 지침 적용 중 판정(문서 건강)
 export { listCompactionTimes, type CompactionTime } from './queries/hit-rate/compactions';
+export { getTranscriptPath, listReloadedSkills, type CompactionSpan } from './queries/hit-rate/reloads';
+export { listEarlierCalls, type EarlierCall } from './queries/hit-rate/earlier-calls';
 // 연계 흐름 입력 (5.1 HR4) — 기간 안 Skill·Agent 호출과 부모 호출 ID
 export { listFlowCalls, listFlowTurnInfo, FLOW_EXCERPT_MAX, type FlowCallRow, type FlowTurnInfo } from './queries/hit-rate/flow-calls';
 // 설명 매칭 놓침 후보 입력 읽기 (HR3a 5.1, 문서 건강 Worker 안) — 읽기 전용, 저장하지 않음
@@ -417,6 +419,8 @@ export {
 // 턴 단위 히트 요약 365일(5.1 E4, Migration 080) — 원천은 server hit-rate/judge.ts turns
 export {
   upsertTurnHitSummary,
+  settleOldMisses,
+  hasTurnHits,
   listTurnHitSummary,
   listSessionTurnMisses,
   TURN_EXCERPT_MAX,

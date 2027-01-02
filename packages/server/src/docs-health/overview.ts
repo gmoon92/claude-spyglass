@@ -46,8 +46,10 @@ export interface DocRuleResult {
   called_turns: number;
   manual_turns: number;
   held_turns: number;
+  /** 보류한 것 가운데 압축되어 문서가 실려 있는지 모르는 수. */
+  compacted_turns: number;
   hit_rate: number | null;
-  /** 서명이 모두 한 단어인 규칙 — 수는 보이되 손볼 문서 수·순위에 넣지 않는다(hit-rate/rules isBroadRule). */
+  /** 서명이 모두 한 단어인 규칙 — 놓침을 세지 않는다(hit-rate/rules isBroadRule). */
   broad: boolean;
 }
 
@@ -300,6 +302,7 @@ export interface RuleHitLike {
   called_turns: number;
   manual_turns: number;
   held_turns?: number;
+  compacted_turns?: number;
   hit_rate: number | null;
   broad?: boolean;
   /** false 면 자동 호출 대상이 아닌 문서 — 놓침을 세지 않는다(hit-rate/service 가 manual 0 으로 준다). */
@@ -309,7 +312,7 @@ export interface RuleHitLike {
 /**
  * 규칙 기반 놓침 응답(range·rules·rule_hits·rule_summary)에 문서 건강 필드를 더한다. HR2 필드는 바꾸지 않는다.
  * 작업 복사본에만 있는 문서는 열 수 없어 손볼 문서로 세지 않는다.
- * 문서 순서: 놓침 많은 규칙 문서 → 호출 많은 문서 → 이름. 한 단어 서명 규칙(broad)은 손볼 문서 수·순위에서 뺀다.
+ * 문서 순서: 놓침 많은 규칙 문서 → 호출 많은 문서 → 이름. 한 단어 서명 규칙(broad)은 놓침을 세지 않는다.
  */
 export function mergeDocsHealth<T extends { rule_hits?: RuleHitLike[] }>(
   ruleData: T,
@@ -322,11 +325,10 @@ export function mergeDocsHealth<T extends { rule_hits?: RuleHitLike[] }>(
     return {
       ...d,
       rule: h
-        ? { called_turns: h.called_turns, manual_turns: h.manual_turns, held_turns: h.held_turns ?? 0, hit_rate: h.hit_rate, broad: h.broad === true }
+        ? { called_turns: h.called_turns, manual_turns: h.manual_turns, held_turns: h.held_turns ?? 0, compacted_turns: h.compacted_turns ?? 0, hit_rate: h.hit_rate, broad: h.broad === true }
         : null,
     };
   });
-  // broad 규칙의 놓침은 순위·손볼 문서 수에 넣지 않는다(행에는 수가 그대로 남는다).
   const rankedMisses = (r: DocRuleResult | null): number => (r && !r.broad ? r.manual_turns : 0);
   docs.sort((a, b) => rankedMisses(b.rule) - rankedMisses(a.rule) || b.calls - a.calls || a.name.localeCompare(b.name));
   const copyOnly = new Set(overview.copy_only_docs.map((d) => docKey(d.kind, d.name)));

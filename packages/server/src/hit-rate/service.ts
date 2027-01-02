@@ -18,9 +18,10 @@ import { homedir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { Glob } from 'bun';
 import type { Database } from 'bun:sqlite';
-import { logVerbose, type HitRateSkillRow, listCompactionTimes, listFlowCalls, listHitRateEvents, listManualOnlyDocNames, listMatchDocs, listMetaDocNames, listRuleRoots, loadBashCommands, type MeasureQuery, TOOL_COMMAND_MAX, type TurnHitSummaryRow } from '@spyglass/storage';
+import { logVerbose, listCompactionTimes, listEarlierCalls, listFlowCalls, listHitRateEvents, listManualOnlyDocNames, listMatchDocs, listMetaDocNames, listReloadedSkills, listRuleRoots, loadBashCommands, type MeasureQuery, rawKeptFrom, TOOL_COMMAND_MAX, type TurnHitSummaryRow } from '@spyglass/storage';
 import { extractRules, isBroadRule, makeSignatureMatcher, type HitRule } from './rules';
-import { buildGroups, judgeRuleMisses, type JudgeCommand, type JudgePrompt, type JudgeResult, type RuleHit, type TurnVerdict } from './judge';
+import { reloadedInTranscript } from './transcript-reloads';
+import { buildGroups, judgeRuleMisses, type JudgeCommand, type JudgeDeps, type JudgePrompt, type JudgeResult, type RuleHit, type TurnVerdict } from './judge';
 import { buildFlow, type DocsFlowResult, type FlowCall, type FlowDocKind } from '../docs-health/flow';
 import { promptInputOf } from '../hook/prompt-origin';
 import { directDocOfPrompt } from './direct-call';
@@ -29,7 +30,7 @@ import { docRuleRoots } from '../docs-health/doc-copies';
 import { attachMissCandidates, computeMissCandidates } from './miss-service';
 import type { MissCandidatesResult } from './miss-candidates';
 import type { SessionMissesData } from './session-misses';
-import type { DocProjectsData } from '../docs-health/doc-projects';
+import type { DocProjectsData, ProjectMisses } from '../docs-health/doc-projects';
 import type { MeasureOp, MeasureResults } from '../hub-measure/service';
 
 export const DOCS_HEALTH_CACHE_TTL_MS = 5 * 60 * 1000;
@@ -49,8 +50,8 @@ export interface DocsHealthRange {
 export interface RuleMissesResult {
   range: { from: number; to: number };
   /**
-   * broad: 서명이 모두 한 단어인 규칙(isBroadRule) — 손볼 문서 수·순위에서 뺀다.
-   * auto_invocable: false 면 자동 호출 대상이 아닌 문서(K2) — rule_hits 의 놓침을 세지 않는다.
+   * broad: 서명이 모두 한 단어인 규칙(isBroadRule). auto_invocable: false 면 자동 호출 대상이 아닌 문서(K2).
+   * 둘 다 rule_hits 의 놓침을 세지 않는다.
    */
   rules: Array<HitRule & { broad: boolean; auto_invocable: boolean }>;
   /** missed_days: 안 불린 턴이 있는 날과 그 수(이 Mac 의 날짜). 더하면 manual_turns 다. */
@@ -60,7 +61,7 @@ export interface RuleMissesResult {
     decoded_commands: number;
     /** 원문을 푼 프롬프트 행 수 — 출처(078)가 저장된 행은 풀지 않는다. */
     decoded_prompts: number;
-    /** 압축 이벤트를 읽은 세션 수 — 규칙 스킬을 부른 세션만 읽는다. */
+    /** 압축 이벤트를 읽은 세션 수 — 규칙 문서를 부른 세션만 읽는다. */
     compaction_sessions: number;
   };
 }
@@ -107,7 +108,7 @@ function rulesToShow(db: Database, { rules, rule_hits }: RuleMissesResult, proje
 function computeDocsFlow(
   db: Database,
   range: DocsHealthRange,
-  judged: { turns: TurnVerdict[]; manualOnly: Set<string>; prompts: JudgePrompt[]; result: RuleMissesResult },
+  judged: { turns: TurnVerdict[]; uncounted: ReadonlySet<string>; prompts: JudgePrompt[]; result: RuleMissesResult },
 ): DocsFlowResult {
   const { groups, byTurn } = buildGroups(judged.prompts);
   const commands = new Set(listMatchDocs(db).filter((d) => d.kind === 'command').map((d) => d.name));
@@ -124,8 +125,7 @@ function computeDocsFlow(
   }
   return buildFlow({
     groups: groups.map((g) => ({ session_id: g.session_id, turn_id: g.turn_id, at: g.at, origin: g.origin, calls: callsOf.get(g)! })),
-    // 자동 호출 대상이 아닌 문서(K2)의 놓침은 세지 않는다 — 개요·E4 와 같다.
-    verdicts: judged.turns.filter((t) => t.doc !== '' && !(t.verdict === 'manual' && judged.manualOnly.has(t.doc))),
+    verdicts: judged.turns.filter((t) => t.doc !== '' && !(t.verdict === 'manual' && judged.uncounted.has(t.doc))),
     ruledDocs: new Set(judged.result.rules.map((r) => r.doc)),
   });
 }
@@ -188,7 +188,7 @@ export interface DocsHealthRunner {
   /** 세션 하나의 턴별 놓침(hit-rate/session-misses) — 규칙 파일을 읽으므로 메인 스레드에서 계산하지 않는다. */
   sessionMisses?(sessionId: string, now: number): Promise<SessionMissesData>;
   /** 문서 하나의 프로젝트 비교(docs-health/doc-projects) — 위와 같은 이유. */
-  docProjects?(docId: number, range: DocsHealthRange, now: number): Promise<DocProjectsData>;
+  docProjects?(docId: number, range: DocsHealthRange, misses: ProjectMisses, now: number): Promise<DocProjectsData>;
 }
 
 /** 지금 계산을 맡길 수 있는 실행기. 없거나 다시 띄우기 전이면 null. */
@@ -456,28 +456,46 @@ export function computeRuleMisses(db: Database, range: DocsHealthRange, now: num
 export interface TurnHits {
   rows: TurnHitSummaryRow[];
   rules_unread: boolean;
+  /** 명령 이름 하나뿐인 규칙의 문서(isBroadRule). */
+  broad: string[];
 }
 
 /**
  * 묶음별 판정(5.1 E4 턴 단위 히트 요약) — 응답(computeRuleMisses)과 같은 판정에서 나온다(복제하지 않는다).
- * 자동 호출 대상이 아닌 문서(K2)의 놓침은 응답처럼 세지 않으므로 그 manual 행은 남기지 않는다.
+ * 놓침을 세지 않는 문서의 manual 행은 남기지 않는다.
  */
 export function computeTurnHits(db: Database, range: DocsHealthRange, now: number = Date.now()): TurnHits {
-  const { turns, manualOnly, rules_unread } = judgeRange(db, range, now);
+  const { turns, uncounted, rules_unread, result: { rule_hits } } = judgeRange(db, range, now);
   const rows = turns
-    .filter((t) => !(t.verdict === 'manual' && manualOnly.has(t.doc)))
+    .filter((t) => !(t.verdict === 'manual' && uncounted.has(t.doc)))
     .map((t) => ({
       session_id: t.session_id, turn_id: t.turn_id, turn_at: t.at, origin: t.origin,
-      doc: t.doc, kind: t.kind, verdict: t.verdict, excerpt: t.excerpt,
+      doc: t.doc, kind: t.kind, verdict: t.verdict, held_why: t.held_why, excerpt: t.excerpt,
     }));
-  return { rows, rules_unread };
+  return { rows, rules_unread, broad: rule_hits.filter((h) => h.broad).map((h) => h.doc) };
 }
 
+/** 압축이 다시 실은 것은 바뀌지 않는다. Worker 가 같은 DB 를 계속 열어 두므로 한 번 본 것은 다시 풀지 않는다. */
+const reloadedMemo = new WeakMap<Database, Map<string, ReadonlySet<string>>>();
+
+const reloadedIn = (db: Database): JudgeDeps['reloaded'] => (sessionId, compaction, before) => {
+  let memo = reloadedMemo.get(db);
+  if (!memo) reloadedMemo.set(db, (memo = new Map()));
+  const key = `${sessionId} ${compaction.at}`;
+  const known = memo.get(key) ?? listReloadedSkills(db, sessionId, compaction, before) ?? reloadedInTranscript(db, sessionId, compaction, before);
+  if (known) memo.set(key, known);
+  return known;
+};
+
+/**
+ * 규칙 판정. 「사용되지 않음」을 내보내는 모든 곳(첫 화면, 상세의 목록, 함께 사용된 문서, 저장하는 판정)이 여기서 갈라진다.
+ * uncounted 는 놓침을 세지 않는 문서다: 모델이 부를 수 없는 것(K2)과, 명령 이름 하나뿐인 규칙(isBroadRule — 다른 일을 한 것까지 맞는다).
+ */
 function judgeRange(
   db: Database,
   range: DocsHealthRange,
   now: number,
-): { result: RuleMissesResult; turns: TurnVerdict[]; manualOnly: Set<string>; prompts: JudgePrompt[]; rules_unread: boolean; missed: MissedTurns } {
+): { result: RuleMissesResult; turns: TurnVerdict[]; uncounted: ReadonlySet<string>; prompts: JudgePrompt[]; rules_unread: boolean; missed: MissedTurns } {
   const { rules, unread_roots } = collectRules(db);
   const rules_unread = unread_roots.size > 0;
   const manualOnly = listManualOnlyDocNames(db);
@@ -510,31 +528,40 @@ function judgeRange(
     return { session_id: b.session_id, turn_id: b.turn_id, timestamp: b.timestamp, command, cwd: d?.cwd ?? null };
   });
 
-  const compactionSessions = compactionSessionIds(events.skills, rules);
+  const ruled = new Set(rules.map((r) => r.doc));
+  const earlier = ruled.size === 0 ? [] : listEarlierCalls(db, range.from, prompts.map((p) => p.session_id)).filter((c) => c.kind !== 'agent' && ruled.has(c.name));
+  const calledIn = (calls: ReadonlyArray<{ session_id: string; name: string | null }>): string[] => calls.filter((c) => c.name !== null && ruled.has(c.name)).map((c) => c.session_id);
+  const compactionSessions = new Set(calledIn([...events.skills, ...earlier, ...prompts.map((p) => ({ session_id: p.session_id, name: p.direct_doc }))]));
   const judged = judgeRuleMisses(
-    { prompts, skills: events.skills, commands, compactions: listCompactionTimes(db, { fromTs: range.from, toTs: range.to }, compactionSessions) },
+    {
+      prompts, skills: events.skills, commands, earlier,
+      compactions: [
+        ...listCompactionTimes(db, { fromTs: range.from, toTs: range.to }, compactionSessions),
+        ...listCompactionTimes(db, { fromTs: earlier.reduce((at, c) => Math.min(at, c.at), range.from), toTs: range.from - 1 }, calledIn(earlier)),
+      ],
+    },
     rules,
-    { gitRootOf: makeGitRootOf(), homeDir: homedir() },
+    { gitRootOf: makeGitRootOf(), homeDir: homedir(), knownFrom: rawKeptFrom(db), reloaded: reloadedIn(db) },
   );
+  const uncounted = new Set([...manualOnly, ...judged.docs.filter((h) => isBroadRule(h.signatures)).map((h) => h.doc)]);
   const missed: MissedTurns = {};
   for (const { doc, verdict, session_id, turn_id, at } of judged.turns) {
-    if (verdict === 'manual' && !manualOnly.has(doc)) (missed[doc] ??= []).push({ session_id, turn_id, at });
+    if (verdict === 'manual' && !uncounted.has(doc)) (missed[doc] ??= []).push({ session_id, turn_id, at });
   }
-  return { turns: judged.turns, manualOnly, prompts, rules_unread, missed, result: {
+  return { turns: judged.turns, uncounted, prompts, rules_unread, missed, result: {
     range: { from: range.from, to: range.to },
     rules: rules.map((r) => ({ ...r, broad: isBroadRule(r.signatures), auto_invocable: !manualOnly.has(r.doc) })),
     rule_hits: judged.docs.map((h) => {
       const flags = { broad: isBroadRule(h.signatures), auto_invocable: !manualOnly.has(h.doc) };
-      // 모델이 부를 수 없게 만든 문서를 "놓쳤다" 고 하면 틀린 지적이다 — 놓침·근거를 비우고 불린 수만 둔다(K2).
-      return flags.auto_invocable
-        ? { ...h, ...flags, missed_days: daysOf(missed[h.doc] ?? []) }
-        : { ...h, ...flags, manual_turns: 0, hit_rate: null, evidence: [], missed_days: [] };
+      if (!uncounted.has(h.doc)) return { ...h, ...flags, missed_days: daysOf(missed[h.doc] ?? []) };
+      // 넓은 규칙의 근거는 사람이 하나씩 판정하는 사례(doc-cases)가 쓴다.
+      return { ...h, ...flags, manual_turns: 0, hit_rate: null, evidence: flags.auto_invocable ? h.evidence : [], missed_days: [] };
     }),
     rule_summary: {
       ...judged.summary,
       decoded_commands: toDecode.length,
       decoded_prompts: events.decoded_prompts,
-      compaction_sessions: compactionSessions.length,
+      compaction_sessions: compactionSessions.size,
     },
   } };
 }
@@ -547,17 +574,6 @@ const daysOf = (turns: ReadonlyArray<{ at: number }>): Array<{ date: string; n: 
   }
   return [...days].map(([date, n]) => ({ date, n })).sort((a, b) => (a.date < b.date ? -1 : 1));
 };
-
-/**
- * 압축 이벤트를 읽을 세션 — 규칙 문서 스킬을 부른 적 있는 세션만. 압축은 '지침 적용 중'
- * (앞서 부른 규칙 스킬 뒤 압축이 없었나, judge.ts) 판정에만 쓰므로 스킬을 부르지 않은 세션은 볼 필요가 없다.
- * 기간 전체 세션의 압축을 다 읽던 것을 좁힌다(콜드 계산 R1).
- */
-export function compactionSessionIds(skills: ReadonlyArray<HitRateSkillRow>, rules: ReadonlyArray<HitRule>): string[] {
-  if (rules.length === 0) return [];
-  const docs = new Set(rules.map((r) => r.doc));
-  return [...new Set(skills.filter((s) => docs.has(s.name)).map((s) => s.session_id))].sort();
-}
 
 /**
  * 문서 건강 응답 — 규칙 기반 놓침을 계산하고 문서 건강 개요(docs-health/overview)를 더해 함께 캐시한다.

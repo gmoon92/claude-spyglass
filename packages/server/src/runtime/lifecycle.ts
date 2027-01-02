@@ -32,7 +32,7 @@ import { writeRuntimeInfo, removeRuntimeInfo } from './runtime-info';
 import { startAppBundleWatch } from './app-bundle-watch';
 import {
   SpyglassDatabase, getDatabase, closeDatabase, logVerbose, backfillMetaUsageFailures, ensureInterruptSourceSince, ensureMcpDetailSince,
-  migrateSystemRemindersToCas, runVacuumMaintenance, getActiveKey,
+  migrateSystemRemindersToCas, runVacuumMaintenance, getActiveKey, getRetentionCutoffTs,
 } from '@spyglass/storage';
 import {
   startGraphSyncWorker,
@@ -51,6 +51,7 @@ import { startToolCallsSync } from './tool-calls-sync';
 import { startBashCommandBackfill } from '../hook/bash-command-backfill';
 import { startSlashCommandBackfill } from '../hook/slash-command-backfill';
 import { warmDocsHealth } from '../routes/docs-health';
+import { judgeAgainIfDropped } from '../docs-health/turn-snapshot';
 import { setDocsHealthRunner } from '../hit-rate/service';
 import { createWorkerRunner, type WorkerRunner } from '../docs-health/worker-runner';
 import { getAnswerCache, setAnswerCache, withLastAnswers } from './answer-cache';
@@ -290,6 +291,9 @@ export function startServer(options: {
       } catch (err) {
         logVerbose(`[Server] docs-health warm-up skipped: ${err instanceof Error ? err.message : String(err)}`);
       }
+      // 계산하는 Worker 가 하나라 예열 뒤에 선다. 실패하면 날마다의 정리가 다시 한다.
+      judgeAgainIfDropped(target.instance, { now: Date.now(), retentionCutoff: getRetentionCutoffTs() })
+        .catch((err: unknown) => console.warn('[docs-health] past turns not judged again:', err));
     }, DOCS_HEALTH_WARM_DELAY_MS).unref?.());
   }
 

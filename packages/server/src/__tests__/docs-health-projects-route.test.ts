@@ -4,8 +4,8 @@
  * 운영 조건대로 만든다: hub 의 스킬 파일을 toy 가 링크로 같이 쓰고(같은 실제 파일), lab 에는 같은 이름의 다른 파일이 있다.
  * 규칙 문서(CLAUDE.md)는 hub 에만 있다.
  *  - 행 = 같은 파일을 쓰는 프로젝트(hub·toy). 이름만 같은 lab 문서의 호출·놓침은 섞이지 않는다.
- *  - 불림 = 기간 안 그 프로젝트에서 이 문서를 부른 턴, 규칙 놓침 = 턴 요약(080) manual, 판정된 놓침 = 판정 "맞음".
- *  - has_rule = 그 프로젝트에 걸리는 규칙(저장소 규칙 또는 사용자 전역 규칙)이 있나.
+ *  - 불림 = 기간 안 그 프로젝트에서 이 문서를 부른 턴, 규칙 놓침 = 문서 건강이 센 것을 프로젝트로 나눈 것, 판정된 놓침 = 판정 "맞음".
+ *  - has_rule = 그 프로젝트에 걸리는 규칙(저장소 규칙 또는 사용자 전역 규칙)이 있나. 놓침이 있으면 규칙으로 센 것이라 있다.
  *    찾지 못했는데 그 프로젝트의 규칙 파일을 읽지 못했으면 null(모름) — 그동안 상태는 stale 이고, 읽히면 스스로 새 값이 된다.
  *  - 계산은 문서 건강 Worker 에만 맡긴다: 값이 없으면 202, 지난 값은 stale, Worker 가 없으면 500(메인 스레드에서 대신 하지 않는다).
  *    판정을 저장·삭제하면 메모를 버린다. 상태 전이 자체는 session-misses-route.test.ts 가 본다(같은 worker-memo).
@@ -16,12 +16,12 @@ import { describe, it, expect, beforeAll, beforeEach, afterAll, setSystemTime, s
 import { chmodSync, mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { SpyglassDatabase, createRequest, createSession, upsertDocVerdict, upsertTurnHitSummary } from '@spyglass/storage';
+import { SpyglassDatabase, createRequest, createSession, upsertDocVerdict } from '@spyglass/storage';
 import { apiRouter } from '../api';
 import { buildDocProjects, clearDocProjectsMemo } from '../docs-health/doc-projects';
 import { resolveDoc } from '../docs-health/doc-copies';
 import { WORKER_MEMO_MS } from '../docs-health/worker-memo';
-import { setDocsHealthRunner, type DocsHealthRunner } from '../hit-rate/service';
+import { clearDocsHealthCache, setDocsHealthRunner, type DocsHealthResult, type DocsHealthRunner } from '../hit-rate/service';
 
 const TEST_DIR = mkdtempSync(join(tmpdir(), 'spyglass-docs-projects-'));
 const NOW = Date.now();
@@ -50,22 +50,19 @@ const turn = (session: string, id: string, call: boolean): void => {
   req({ session_id: session, turn_id: id, type: 'prompt', preview: '커밋해줘', prompt_origin: 'human' });
   if (call) req({ session_id: session, turn_id: id, type: 'tool_call', tool_name: 'Skill', event_type: 'tool', tool_detail: 'commit', tool_use_id: `u${seq}` });
 };
+const missed: Array<{ session_id: string; turn_id: string; at: number }> = [];
 const manual = (session: string, ids: string[]): void => {
-  upsertTurnHitSummary(
-    db.instance,
-    ids.map((turn_id) => ({ session_id: session, turn_id, turn_at: NOW - 3_600_000, origin: 'human', doc: 'commit', kind: 'skill', verdict: 'manual', excerpt: 'git commit' })),
-    NOW,
-  );
+  missed.push(...ids.map((turn_id) => ({ session_id: session, turn_id, at: NOW - 3_600_000 })));
 };
 
 /** 운영의 Worker 와 같은 계산을 같은 프로세스에서 하는 실행기(진짜 Worker 는 docs-health-worker.test.ts). 맡긴 수를 센다. */
 let asked = 0;
 const inProcess: DocsHealthRunner = {
-  compute: () => Promise.reject(new Error('unused')),
+  compute: async () => ({ missed: { commit: missed } }) as unknown as DocsHealthResult,
   computeTurnHits: () => Promise.reject(new Error('unused')),
-  docProjects: async (id, range) => { asked += 1; return buildDocProjects(db.instance, resolveDoc(db.instance, id)!, range); },
+  docProjects: async (id, range, misses) => { asked += 1; return buildDocProjects(db.instance, resolveDoc(db.instance, id)!, range, misses); },
 };
-beforeEach(() => { asked = 0; clearDocProjectsMemo(); setDocsHealthRunner(inProcess); });
+beforeEach(() => { asked = 0; clearDocsHealthCache(); clearDocProjectsMemo(); setDocsHealthRunner(inProcess); });
 
 beforeAll(() => {
   const hub = join(TEST_DIR, 'hub');
@@ -124,7 +121,7 @@ describe('GET /api/docs-health/docs/:docId/projects', () => {
     expect(body.success).toBe(true);
     expect(body.data.rows).toEqual([
       { project: 'hub', called: 3, rule_miss: 2, recall_miss: 0, judged_miss: 1, human_turns: 5, has_rule: true },
-      { project: 'lab', called: 4, rule_miss: 4, recall_miss: 0, judged_miss: 0, human_turns: 4, has_rule: false },
+      { project: 'lab', called: 4, rule_miss: 4, recall_miss: 0, judged_miss: 0, human_turns: 4, has_rule: true },
       { project: 'toy', called: 1, rule_miss: 0, recall_miss: 0, judged_miss: 0, human_turns: 2, has_rule: false },
     ]);
   });
@@ -158,6 +155,7 @@ describe('GET /api/docs-health/docs/:docId/projects', () => {
     expect(asked).toBe(1);
     for (const other of [`/api/docs-health/docs/${labDoc}/projects`, `${url}?project=toy`, `${url}?from=${NOW - 1000}`, `${url}?to=${NOW - 1000}`]) {
       expect((await once(other)).status).toBe(202);
+      expect((await get(other)).body.status).toBe('ready');
     }
     expect(asked).toBe(5);
   });
@@ -187,7 +185,7 @@ describe('GET /api/docs-health/docs/:docId/projects', () => {
     const has = (body: any) => Object.fromEntries(body.data.rows.map((r: { project: string; has_rule: boolean | null }) => [r.project, r.has_rule]));
     try {
       const first = await get(url);
-      expect(has(first.body)).toEqual({ hub: true, lab: false, toy: false, zoo: null });
+      expect(has(first.body)).toEqual({ hub: true, lab: true, toy: false, zoo: null });
       expect(first.body.status).toBe('stale');
       expect(first.body.retry_after_ms).toBeGreaterThan(1_000);
       await once(url);
@@ -205,7 +203,7 @@ describe('GET /api/docs-health/docs/:docId/projects', () => {
       await new Promise((ok) => setTimeout(ok, 1));
       const last = await once(url);
       expect(last.body.status).toBe('ready');
-      expect(has(last.body)).toEqual({ hub: true, lab: false, toy: false, zoo: true });
+      expect(has(last.body)).toEqual({ hub: true, lab: true, toy: false, zoo: true });
       expect(asked).toBe(3);
     } finally {
       setSystemTime();

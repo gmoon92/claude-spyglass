@@ -3,7 +3,8 @@
  *
  * 끝난 날만 센다. 늦게 오는 기록과 나중에 정해지는 것(부탁의 출처, 워커인지)이 있어 RECHECK_DAYS 동안 날마다 다시 세고, 그 뒤로는 굳는다.
  * 원본을 지우기 전에는 settleUsage 가 밀린 날을 마저 센다 — 하루라도 원본이 지워진 날의 줄은 다시 세지 않는다.
- * 호출 흐름: server runtime/usage-sync.ts → backfillDayTotals / usage/settle.ts → backfillDayTotals
+ * 호출 흐름: server runtime/usage-sync.ts → backfillDayTotals / usage/settle.ts → backfillDayTotals /
+ *   server docs-health/turn-snapshot.ts → recountMissedDocs
  */
 import type { Database } from 'bun:sqlite';
 import { usageWeight } from '../domain/usage-weight';
@@ -103,19 +104,7 @@ function countDay(db: Database, day: string): Map<string, Sum> | null {
     failures: has.failures ? 0 : null, stuck: has.stuck ? 0 : null, docCalls: has.docs ? 0 : null, docs: has.docs ? new Set() : null,
     missed: has.missed ? 0 : null,
   }).get(project)!;
-  const sessionRow = db.query('SELECT project_name AS project, hub_role AS role FROM sessions WHERE id = ?');
-  const copied = db.query('SELECT project_name AS project FROM usage_by_session_hour WHERE session_id = ? AND project_name IS NOT NULL LIMIT 1');
-  const seen = new Map<string, { project: string | null; role: 'mine' | 'worker' | null }>();
-  const sessionOf = (id: string): { project: string | null; role: 'mine' | 'worker' | null } => {
-    let s = seen.get(id);
-    if (!s) {
-      const row = sessionRow.get(id) as { project: string | null; role: string | null } | null;
-      s = row ? { project: row.project, role: row.role === 'worker' ? 'worker' : 'mine' }
-        : { project: (copied.get(id) as { project: string } | null)?.project ?? null, role: null };
-      seen.set(id, s);
-    }
-    return s;
-  };
+  const sessionOf = sessionReader(db);
   /** 그날 전체와 그 대화의 프로젝트에 함께 더한다. */
   const add = (sessionId: string | null, put: (s: Sum) => void, projectName?: string | null): void => {
     const project = projectName ?? (sessionId ? sessionOf(sessionId).project : null);
@@ -182,11 +171,52 @@ function countDay(db: Database, day: string): Map<string, Sum> | null {
     }
   }
   if (has.missed) {
-    const rows = db.query(`SELECT session_id AS id, COUNT(*) AS n FROM turn_hit_summary
-      WHERE turn_at >= ? AND turn_at < ? AND verdict = 'manual' AND doc <> '' GROUP BY 1`).all(from, end) as Array<{ id: string; n: number }>;
-    for (const r of rows) add(r.id, (s) => { s.missed! += r.n; });
+    for (const r of missedBySession(db, from, end)) add(r.id, (s) => { s.missed! += r.n; });
   }
   return sums;
+}
+
+interface SessionOwner { project: string | null; role: 'mine' | 'worker' | null }
+
+/** 대화의 프로젝트와 누가 열었나. 대화가 지워졌으면 시간 합계에 남은 프로젝트를 쓴다. */
+function sessionReader(db: Database): (id: string) => SessionOwner {
+  const sessionRow = db.query('SELECT project_name AS project, hub_role AS role FROM sessions WHERE id = ?');
+  const copied = db.query('SELECT project_name AS project FROM usage_by_session_hour WHERE session_id = ? AND project_name IS NOT NULL LIMIT 1');
+  const seen = new Map<string, SessionOwner>();
+  return (id) => {
+    let s = seen.get(id);
+    if (!s) {
+      const row = sessionRow.get(id) as { project: string | null; role: string | null } | null;
+      s = row ? { project: row.project, role: row.role === 'worker' ? 'worker' : 'mine' }
+        : { project: (copied.get(id) as { project: string } | null)?.project ?? null, role: null };
+      seen.set(id, s);
+    }
+    return s;
+  };
+}
+
+const missedBySession = (db: Database, from: number, end: number): Array<{ id: string; n: number }> =>
+  db.query(`SELECT session_id AS id, COUNT(*) AS n FROM turn_hit_summary
+    WHERE turn_at >= ? AND turn_at < ? AND verdict = 'manual' AND doc <> '' GROUP BY 1`).all(from, end) as Array<{ id: string; n: number }>;
+
+/** 판정(turn_hit_summary)을 고친 뒤 이미 센 날의 놓침만 다시 센다. 판정이 남아 있지 않은 날은 그대로 둔다. */
+export function recountMissedDocs(db: Database): void {
+  const { first } = db.query('SELECT MIN(turn_at) AS first FROM turn_hit_summary').get() as { first: number | null };
+  if (first === null) return;
+  const sessionOf = sessionReader(db);
+  const set = db.query('UPDATE day_totals SET docs_missed = ?3 WHERE day = ?1 AND project_name = ?2 AND docs_missed <> ?3');
+  const days = db.query('SELECT day, json_group_array(project_name) AS projects FROM day_totals WHERE day >= ? AND docs_missed IS NOT NULL GROUP BY day ORDER BY day')
+    .all(localDay(first)) as Array<{ day: string; projects: string }>;
+  // 더 앞의 날도 센 적이 있으면 첫날의 판정은 일부가 지워진 것일 수 있다.
+  const trimmed = db.query('SELECT 1 FROM day_totals WHERE day < ? AND docs_missed IS NOT NULL LIMIT 1').get(localDay(first)) !== null;
+  for (const { day, projects } of days) {
+    if (trimmed && day === localDay(first)) continue;
+    const missed = new Map((JSON.parse(projects) as string[]).map((p) => [p, 0]));
+    for (const { id, n } of missedBySession(db, startOf(day), startOf(addDays(day, 1)))) {
+      for (const p of new Set(['', sessionOf(id).project ?? ''])) if (missed.has(p)) missed.set(p, missed.get(p)! + n);
+    }
+    for (const [project, n] of missed) set.run(day, project, n);
+  }
 }
 
 function write(db: Database, day: string, sums: Map<string, Sum>): void {

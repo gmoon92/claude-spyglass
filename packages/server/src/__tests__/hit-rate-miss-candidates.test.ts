@@ -93,17 +93,16 @@ describe('findMissCandidates', () => {
     expect(of(findMissCandidates({ prompts: [p], docs: [here], calls: [] }), 'commit')!.candidates).toHaveLength(1);
   });
 
-  it('같은 세션에서 앞서 불렀고 압축이 없었으면 지침 적용 중(K11) — 압축이 끼면 다시 후보', () => {
+  it('같은 세션에서 앞서 불렀으면 후보가 아니다(K11) — 기간보다 앞에서 부른 것도', () => {
     const first = human('커밋 부탁');
     const later = human(ASK);
     const calls = [call(first, 'commit')];
     const guided = findMissCandidates({ prompts: [first, later], docs: [COMMIT], calls });
     expect(of(guided, 'commit')!.candidates).toHaveLength(0);
     expect(guided.summary.guided_pairs).toBe(1);
-    const compacted = findMissCandidates({
-      prompts: [first, later], docs: [COMMIT], calls, compactions: [{ session_id: 's1', at: later.timestamp - 1 }],
-    });
-    expect(of(compacted, 'commit')!.candidates.map((c) => c.turn_id)).toEqual([later.turn_id]);
+    const earlier = (kind: 'skill' | 'agent' | null, session_id = 's1') =>
+      of(findMissCandidates({ prompts: [later], docs: [COMMIT], calls: [], earlier: [{ session_id, kind, name: 'commit', at: 1 }] }), 'commit')!.candidates.length;
+    expect([earlier('skill'), earlier(null), earlier('agent'), earlier('skill', 's9')]).toEqual([0, 0, 1, 1]);
   });
 
   it('문턱을 넘은 다른 문서가 그 묶음에서 불렸으면 묶음째 뺀다(필요를 비슷한 문서가 채움)', () => {

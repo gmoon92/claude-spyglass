@@ -119,8 +119,8 @@ describe('프로젝트 비교', () => {
   it('Worker 에서 규칙 파일을 읽어 계산하고, 그 사이 지워진 문서는 실패로 끝난다', async () => {
     const id = (db.instance.query(`SELECT id FROM meta_documents WHERE name = 'commit'`).get() as { id: number }).id;
     const range = { from: NOW - 86_400_000, to: NOW };
-    expect(await runner.docProjects!(id, range, NOW)).toEqual({ rows: [expect.objectContaining({ project: 'hub', has_rule: true })] });
-    expect(await runner.docProjects!(id + 999, range, NOW).catch((e: Error) => e.message)).toBe('doc not found');
+    expect(await runner.docProjects!(id, range, {}, NOW)).toEqual({ rows: [expect.objectContaining({ project: 'hub', has_rule: true })] });
+    expect(await runner.docProjects!(id + 999, range, {}, NOW).catch((e: Error) => e.message)).toBe('doc not found');
   });
 });
 

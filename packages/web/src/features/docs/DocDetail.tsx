@@ -67,16 +67,19 @@ export function DocDetail({ id, day, recorded, notify, onDay, onMoved, onClose }
     return waiting ? null : <header className="docs-head"><h1>{t(docs ? 'ui:docs-home.gone' : 'ui:unread.head')}</h1>{shut}</header>;
   }
   const missed = row?.missed ?? null;
-  const uncounted = doc.auto_invocable === false ? t('ui:docs-detail.by-hand') : doc.rule === null ? t(health?.rules_unread ? 'ui:docs-detail.rules-unread' : 'ui:docs-detail.no-rule') : null;
+  const unsure = doc.rule?.compacted_turns ?? 0;
+  const uncounted = doc.auto_invocable === false ? t('ui:docs-detail.by-hand')
+    : doc.rule?.broad ? t('ui:docs-detail.broad-rule')
+      : doc.rule === null ? t(health?.rules_unread ? 'ui:docs-detail.rules-unread' : 'ui:docs-detail.no-rule') : null;
   return (
     <>
       <header className="docs-head"><h1>{hide.path(doc.name)}</h1>{shut}</header>
       <div className="docs-sum kit-sub kit-num">
         <p>{[
           row ? t('ui:docs-home.days', { n: row.days, count: row.days }) : doc.unused_days !== null && doc.unused_days >= LONG_UNUSED ? t('ui:docs-detail.unused', { n: doc.unused_days }) : t('ui:docs-home.cell-none'),
-          missed && missed.n > 0 ? t('ui:docs-home.missed', { of: missed.of, n: missed.n, count: missed.of }) : missed ? t('ui:docs-detail.all-called') : uncounted,
+          missed && missed.n > 0 ? t('ui:docs-home.missed', { of: missed.of, n: missed.n, count: missed.of }) : missed ? t(unsure > 0 ? 'ui:docs-detail.none-found' : 'ui:docs-detail.all-called') : uncounted,
         ].filter(Boolean).join(' · ')}</p>
-        {missed && health ? <Counted of={health.rule_summary} /> : null}
+        {missed && health ? <Counted of={health.rule_summary} unsure={unsure} /> : null}
       </div>
       {row && days ? <div className="docs-row docs-band" data-fix={row.missedCells ? '' : undefined}><Cells row={row} from={days.from} first={first} on={day} onDay={(d) => onDay(d === day ? null : d)} /></div> : null}
       <div className="docs-cols">
@@ -94,7 +97,7 @@ export function DocDetail({ id, day, recorded, notify, onDay, onMoved, onClose }
 }
 
 /** 사용된 때와 사용되지 않은 때를 무엇으로 셌나. 0회인 것은 적지 않되 내 요청은 늘 적는다. */
-function Counted({ of }: { of: DocsHealth['rule_summary'] }): ReactElement {
+function Counted({ of, unsure }: { of: DocsHealth['rule_summary']; unsure: number }): ReactElement {
   const { t } = useTranslation();
   const [open, setOpen] = useState(false);
   const name = t('ui:docs-detail.counted');
@@ -106,6 +109,7 @@ function Counted({ of }: { of: DocsHealth['rule_summary'] }): ReactElement {
           <li>{t('ui:docs-detail.counted-mine', { n: of.human_turns.toLocaleString() })}</li>
           {of.instructed_turns > 0 ? <li>{t('ui:docs-detail.counted-sent', { n: of.instructed_turns.toLocaleString() })}</li> : null}
           {of.unknown_turns > 0 ? <li>{t('ui:docs-detail.counted-unknown', { n: of.unknown_turns.toLocaleString() })}</li> : null}
+          {unsure > 0 ? <li>{t('ui:docs-detail.counted-compacted', { n: unsure.toLocaleString() })}</li> : null}
         </ul>
       ) : null}
     </>

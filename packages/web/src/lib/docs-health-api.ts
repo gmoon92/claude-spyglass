@@ -59,7 +59,7 @@ export interface DocsHealthRule {
   sentence: string;
   /** 이 저장소 안에서 실행된 명령만 센다(R3). null = 모든 저장소. */
   repo_root: string | null;
-  /** 서명이 모두 한 단어인 규칙 — 손볼 문서 수·순위에서 빠진다. 이 표지가 없는 서버면 false. */
+  /** 서명이 모두 한 단어인 규칙 — 놓침을 세지 않는다. 이 표지가 없는 서버면 false. */
   broad: boolean;
   /** 모델이 스스로 부를 수 있는 문서인가(K2). false 면 놓침을 세지 않는다. 이 표지가 없는 서버면 true. */
   auto_invocable: boolean;
@@ -93,7 +93,7 @@ export interface RuleHit {
   signatures: string[];
   /** 불린 턴. guided_turns 를 포함한다. */
   called_turns: number;
-  /** 불린 턴 중 앞서 불러 둔 지침이 아직 적용 중인 턴(압축 없음). 없는 서버면 0. */
+  /** 불린 턴 중 앞서 불러 둔 지침이 아직 적용 중인 턴. 없는 서버면 0. */
   guided_turns: number;
   direct_turns: number;
   manual_turns: number;
@@ -129,6 +129,8 @@ export interface DocRuleResult {
   called_turns: number;
   manual_turns: number;
   held_turns: number;
+  /** 세지 않은 것 가운데 압축되어 문서가 실려 있었는지 모르는 수. 없는 서버면 0. */
+  compacted_turns: number;
   hit_rate: number | null;
   broad: boolean;
 }
@@ -321,6 +323,7 @@ function parseDocRule(v: unknown): DocRuleResult | null {
     called_turns: v.called_turns,
     manual_turns: v.manual_turns,
     held_turns: num(v.held_turns),
+    compacted_turns: num(v.compacted_turns),
     hit_rate: numOrNull(v.hit_rate),
     broad: v.broad === true,
   };

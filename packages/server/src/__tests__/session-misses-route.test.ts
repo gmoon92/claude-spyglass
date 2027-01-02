@@ -234,6 +234,7 @@ describe('저장소마다 내용이 다른 규칙', () => {
     db.instance.query(`INSERT INTO meta_documents (type, name, source, source_root, first_seen_at) VALUES ('skill', 'other-doc', 'projectSettings', ?, 0)`).run(other);
     try {
       clearSessionMissesMemo();
+      await snapshotTurnHits(db.instance, { now: NOW, retentionCutoff: 0 }); // 넓은 규칙일 때는 저장하지 않았다
       const { body } = await get('/api/sessions/s1/misses');
       expect((body.data.turns as Turn[]).flatMap((t) => t.misses).filter((m) => m.doc === 'notify')).toHaveLength(1);
       await expectSameAsDocsHealth();

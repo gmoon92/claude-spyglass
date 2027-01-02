@@ -12,7 +12,7 @@ import { describe, it, expect, beforeAll, afterAll } from 'bun:test';
 import { mkdtempSync, mkdirSync, writeFileSync, realpathSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { SpyglassDatabase, createEvent, createSession, createRequest, upsertMetaDocument } from '@spyglass/storage';
+import { SpyglassDatabase, createSession, createRequest, upsertMetaDocument } from '@spyglass/storage';
 import { apiRouter } from '../api';
 import { clearDocsHealthCache } from '../hit-rate/service';
 import { warmDocsHealth } from '../routes/docs-health';
@@ -25,6 +25,7 @@ const PRODUCT = join(ROOT, 'workspace', 'product');
 let db: SpyglassDatabase;
 const NOW = Date.now();
 let seq = 0;
+let session = 's0';
 // 앞 120자의 끝에 걸리는 지어낸 키. 자른 뒤에 가리면 앞부분이 남는다.
 const KEY = `ghp_${'a1'.repeat(18)}`;
 
@@ -35,14 +36,14 @@ const req = (p: Record<string, unknown>): void => {
   } as never);
 };
 const prompt = (turn: string, text: string): void =>
-  req({ session_id: 's1', turn_id: turn, type: 'prompt', preview: text, payload: JSON.stringify({ prompt: text, cwd: ROOT }) });
+  req({ session_id: session, turn_id: turn, type: 'prompt', preview: text, payload: JSON.stringify({ prompt: text, cwd: ROOT }) });
 const bash = (turn: string, command: string, cwd = ROOT): void =>
   req({
-    session_id: 's1', turn_id: turn, type: 'tool_call', tool_name: 'Bash', event_type: 'tool', tool_detail: command.slice(0, 80),
+    session_id: session, turn_id: turn, type: 'tool_call', tool_name: 'Bash', event_type: 'tool', tool_detail: command.slice(0, 80),
     payload: JSON.stringify({ cwd, tool_name: 'Bash', tool_input: { command } }),
   });
 const skill = (turn: string, name: string): void =>
-  req({ session_id: 's1', turn_id: turn, type: 'tool_call', tool_name: 'Skill', event_type: 'tool', tool_detail: name });
+  req({ session_id: session, turn_id: turn, type: 'tool_call', tool_name: 'Skill', event_type: 'tool', tool_detail: name });
 
 beforeAll(() => {
   mkdirSync(join(ROOT, '.git'), { recursive: true });
@@ -53,19 +54,14 @@ beforeAll(() => {
 
   db = new SpyglassDatabase({ dbPath: TEST_DB_PATH, autoInit: true });
   db.instance.query('INSERT INTO meta_documents (type, name, source, source_root) VALUES (?, ?, ?, ?)').run('skill', 'commit', 'projectSettings', ROOT);
-  createSession(db.instance, { id: 's1', project_name: 'hub', started_at: NOW - 3_600_000 });
+  for (const id of ['s0', 's1']) createSession(db.instance, { id, project_name: 'hub', started_at: NOW - 3_600_000 });
 
   // T1 사람: 스킬로 커밋(불림). T2 자동 알림: 같은 묶음.
   //   앞 80자를 넘지만 서명이 없는 명령 — 원문 컬럼(082)으로 보이므로 payload 를 풀 필요가 없다.
   prompt('T1', '커밋해 줘'); skill('T1', 'commit'); bash('T1', 'git commit -m a');
   bash('T1', `cd ${ROOT} && bun test ./packages/a.test.ts ./packages/b.test.ts ./packages/c.test.ts ./packages/d.test.ts`);
   prompt('T2', 'You have 1 orchestration message. Run `orca orchestration check`.'); bash('T2', 'git commit -m b');
-  // T2 와 T3 사이 컨텍스트 압축 — 없으면 T3 손 커밋은 T1 의 commit 지침이 남은 '지침 적용 중'(불림)이다.
-  seq += 1;
-  createEvent(db.instance, {
-    event_id: `ev-compact-${seq}`, event_type: 'PreCompact', session_id: 's1',
-    timestamp: NOW - 60_000 + seq * 10, payload: JSON.stringify({ trigger: 'auto' }),
-  });
+  session = 's1'; // 같은 대화면 T1 이 부른 commit 이 아직 실려 있어 T3 는 놓침이 아니다
   // T3 사람: 앞 80자가 cd 로 차서 잘린 손 커밋(놓침) + 제품 레포 안 푸시(세지 않음).
   prompt('T3', `정리하고 올려 줘 ${'가'.repeat(100)} ${KEY}`);
   bash('T3', `cd ${ROOT} && bun test ./packages/server/src/__tests__/a.test.ts ./packages/b.test.ts && git commit -m c`);
@@ -235,7 +231,7 @@ describe('GET /api/docs-health — 규칙 기반 놓침', () => {
     const { body } = await get('?project=hub&from=0');
     // 프롬프트 4행 모두 출처 미분류(createRequest 는 prompt_origin 을 쓰지 않는다)라 4행을 푼다.
     expect(body.data.rule_summary.decoded_prompts).toBe(4);
-    // 규칙 스킬을 부른 세션(s1)만 압축을 읽는다.
+    // 규칙 문서를 부른 세션(s0)만 압축을 읽는다.
     expect(body.data.rule_summary.compaction_sessions).toBe(1);
   });
 

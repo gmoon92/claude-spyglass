@@ -42,9 +42,7 @@ const hitOf = (r: ReturnType<typeof judgeRuleMisses>, doc: string) => r.docs.fin
 describe('judgeRuleMisses — 묶음 판정', () => {
   it('스킬과 명령이 같은 묶음이면 불림, 명령만이면 놓침', () => {
     const inp = input();
-    prompt(inp, 'T1', 'human'); skill(inp, 'T1', 'commit'); bash(inp, 'T1', 'git commit -m a');
-    // 사이 압축 — 없으면 T2 는 지침 적용 중(불림)이다(아래 '지침 적용 중' 묶음).
-    (inp.compactions ??= []).push({ session_id: 's1', at: (ts += 5) });
+    prompt(inp, 'T1', 'human', null, 's0'); skill(inp, 'T1', 'commit', 's0'); bash(inp, 'T1', 'git commit -m a', HUB, 's0');
     prompt(inp, 'T2', 'human'); bash(inp, 'T2', 'cd /hub && git add . && git commit -m b');
     const r = judgeRuleMisses(inp, RULES, { gitRootOf });
     expect(hitOf(r, 'commit')).toMatchObject({ called_turns: 1, manual_turns: 1, held_turns: 0, hit_rate: 0.5 });
@@ -56,8 +54,7 @@ describe('judgeRuleMisses — 묶음 판정', () => {
 
   it('다른 세션 메시지·예약 실행은 자동 턴이지만 새 묶음을 시작해 사람 턴처럼 판정한다 — 사람 턴 수에는 넣지 않는다', () => {
     const inp = input();
-    prompt(inp, 'T1', 'human'); skill(inp, 'T1', 'commit'); bash(inp, 'T1', 'git commit -m a');
-    (inp.compactions ??= []).push({ session_id: 's1', at: (ts += 5) });
+    prompt(inp, 'T1', 'human', null, 's0'); skill(inp, 'T1', 'commit', 's0'); bash(inp, 'T1', 'git commit -m a', HUB, 's0');
     prompt(inp, 'T2', 'auto'); inp.prompts.at(-1)!.instruction = 'peer'; bash(inp, 'T2', 'git commit -m b');
     prompt(inp, 'T3', 'unknown');
     prompt(inp, 'T4', 'auto'); inp.prompts.at(-1)!.instruction = 'scheduled'; bash(inp, 'T4', 'git commit -m c');
@@ -223,10 +220,6 @@ describe('directDocOf — 직접 호출 이름', () => {
 //   손으로 한 실행도 지침이 컨텍스트에 남아 적용 중인 것으로 보고 "불림(guided)" 으로 센다.
 // 결정 2 — 로컬 주소 제외: 대상이 localhost·127.0.0.1·[::1] 인 실행은 서명 판정에서 뺀다.
 describe('judgeRuleMisses — 지침 적용 중·로컬 주소', () => {
-  const compact = (inp: JudgeInput, session = 's1'): void => {
-    (inp.compactions ??= []).push({ session_id: session, at: (ts += 5) });
-  };
-
   it('앞서 부르고 압축이 없었으면 손 실행은 지침 적용 중(불림에 포함)', () => {
     const inp = input();
     prompt(inp, 'T1', 'human'); skill(inp, 'T1', 'commit');
@@ -236,13 +229,61 @@ describe('judgeRuleMisses — 지침 적용 중·로컬 주소', () => {
     expect(hitOf(r, 'commit').evidence).toEqual([]);
   });
 
-  it('앞서 불렀어도 사이에 압축이 있었으면 놓침', () => {
-    const inp = input();
-    prompt(inp, 'T1', 'human'); skill(inp, 'T1', 'commit');
-    compact(inp);
-    prompt(inp, 'T2', 'human'); bash(inp, 'T2', 'git commit -m b');
-    const r = judgeRuleMisses(inp, RULES, { gitRootOf });
-    expect(hitOf(r, 'commit')).toMatchObject({ called_turns: 1, guided_turns: 0, manual_turns: 1 });
+  // 압축되면 글이 빠지고 Claude Code 가 일부만 다시 싣는다. 다시 실린 것이 보일 때만 사용 중이고, 아니면 어느 쪽으로도 세지 않는다.
+  const MIN = 60_000;
+  const marks = (inp: JudgeInput, ...at: Array<[number, boolean]>): void => { inp.compactions = at.map(([t, begins]) => ({ session_id: 's1', at: t, begins })); };
+  /** 0분에 부르고 10분에 직접 실행한다. 압축은 그 사이에 끼운다. */
+  const between = (): JudgeInput => ({
+    prompts: [{ session_id: 's1', turn_id: 'T1', timestamp: 0, origin: 'human', direct_doc: null }, { session_id: 's1', turn_id: 'T2', timestamp: 9 * MIN, origin: 'human', direct_doc: null }],
+    skills: [{ session_id: 's1', turn_id: 'T1', name: 'commit', timestamp: 1 }],
+    commands: [{ session_id: 's1', turn_id: 'T2', timestamp: 10 * MIN, command: 'git commit -m b', cwd: HUB }],
+  });
+
+  it.each([
+    ['다시 실림', new Set(['commit']), { called_turns: 2, guided_turns: 1, manual_turns: 0, held_turns: 0, compacted_turns: 0, hit_rate: 1 }],
+    ['다른 것만 다시 실림', new Set(['push']), { called_turns: 1, guided_turns: 0, manual_turns: 0, held_turns: 1, compacted_turns: 1, hit_rate: 1 }],
+    ['볼 수 없음', null, { called_turns: 1, guided_turns: 0, manual_turns: 0, held_turns: 1, compacted_turns: 1, hit_rate: 1 }],
+  ])('앞서 부르고 압축됨 — %s', (_, names, want) => {
+    const inp = between();
+    marks(inp, [5 * MIN, true], [5 * MIN + 30_000, false]);
+    const r = judgeRuleMisses(inp, RULES, { gitRootOf, reloaded: () => names });
+    expect(hitOf(r, 'commit')).toMatchObject(want);
+    expect(hitOf(r, 'commit').evidence).toEqual([]);
+    expect(r.turns.find((t) => t.turn_id === 'T2')).toMatchObject(want.compacted_turns ? { verdict: 'held', held_why: 'compacted' } : { verdict: 'guided', held_why: null });
+    expect(r.summary.held_groups).toBe(want.held_turns);
+  });
+
+  it.each([
+    ['시작이 적힘', [[5 * MIN, true], [5 * MIN + 30_000, false]], { from: 5 * MIN, begun: true }],
+    ['오래 걸린 압축은 끝에서 60초 앞까지', [[3 * MIN, true], [5 * MIN, false]], { from: 4 * MIN, begun: true }],
+    ['시작이 안 적힘', [[5 * MIN - 100, false], [5 * MIN, false]], { from: 4 * MIN, begun: false }],
+    ['시작이 안 적혔고 바로 앞에 다른 압축', [[5 * MIN - 40_000, false], [5 * MIN, false]], { from: 5 * MIN, begun: false }],
+  ] as Array<[string, Array<[number, boolean]>, object]>)('다시 실린 것을 찾는 자리 — %s', (_, at, want) => {
+    const inp = between();
+    marks(inp, ...at);
+    const asked: unknown[] = [];
+    judgeRuleMisses(inp, RULES, { gitRootOf, reloaded: (session, span, before) => { asked.push([session, span, before]); return null; } });
+    expect(asked).toEqual([['s1', { at: at.at(-1)![0], ...want }, 10 * MIN]]);
+  });
+
+  it('압축이 도는 동안 실행한 명령은 압축하기 전의 것이다. 끝났다는 표시가 끝내 없으면 모른다', () => {
+    const inp = between();
+    marks(inp, [9.5 * MIN, true], [12 * MIN, false]);
+    expect(hitOf(judgeRuleMisses(inp, RULES, { gitRootOf }), 'commit')).toMatchObject({ guided_turns: 1, compacted_turns: 0 });
+    marks(inp, [5 * MIN, true], [6 * MIN, false], [9.5 * MIN, true], [12 * MIN, false]); // 앞의 압축은 이미 끝났다
+    expect(hitOf(judgeRuleMisses(inp, RULES, { gitRootOf }), 'commit')).toMatchObject({ guided_turns: 0, compacted_turns: 1 });
+    marks(inp, [9.5 * MIN, true]);
+    expect(hitOf(judgeRuleMisses(inp, RULES, { gitRootOf }), 'commit')).toMatchObject({ guided_turns: 0, compacted_turns: 1 });
+    marks(inp, [9.5 * MIN, true], [12 * MIN, true]);
+    expect(hitOf(judgeRuleMisses(inp, RULES, { gitRootOf }), 'commit')).toMatchObject({ guided_turns: 0, compacted_turns: 1 });
+  });
+
+  it('조회 기간보다 앞에서 부른 것도 부른 것이다. 그 사이의 압축 기록이 지워졌을 수 있으면 세지 않는다', () => {
+    const inp = { ...between(), skills: [], earlier: [{ session_id: 's1', name: 'commit', at: MIN }, { session_id: 's2', name: 'push', at: MIN }] };
+    expect(hitOf(judgeRuleMisses(inp, RULES, { gitRootOf, knownFrom: 2 * MIN }), 'commit')).toMatchObject({ guided_turns: 0, compacted_turns: 1, manual_turns: 0 });
+    expect(hitOf(judgeRuleMisses(inp, RULES, { gitRootOf, knownFrom: 0 }), 'commit')).toMatchObject({ guided_turns: 1, manual_turns: 0 });
+    inp.commands[0]!.command = 'git push';
+    expect(hitOf(judgeRuleMisses(inp, RULES, { gitRootOf, knownFrom: 0 }), 'push')).toMatchObject({ called_turns: 0, manual_turns: 1 });
   });
 
   it('그 세션에서 한 번도 안 불렀으면 놓침(다른 세션의 호출은 무관)', () => {
@@ -269,8 +310,7 @@ describe('judgeRuleMisses — 지침 적용 중·로컬 주소', () => {
 describe('judgeRuleMisses — 묶음별 판정 turns(E4)', () => {
   it('묶음 × 문서마다 한 행, verdict 별 수가 문서 집계와 같다', () => {
     const inp = input();
-    prompt(inp, 'T1', 'human'); skill(inp, 'T1', 'commit');                     // commit called
-    (inp.compactions ??= []).push({ session_id: 's1', at: (ts += 5) });
+    prompt(inp, 'T1', 'human', null, 's0'); skill(inp, 'T1', 'commit', 's0');   // commit called
     prompt(inp, 'T2', 'human'); bash(inp, 'T2', `cd /hub && git commit -m ${'x'.repeat(200)}`); // commit manual
     prompt(inp, 'T3', 'human', 'push');                                          // push direct
     prompt(inp, 'T4', 'human'); bash(inp, 'T4', 'git push', null);              // push held(cwd 모름)

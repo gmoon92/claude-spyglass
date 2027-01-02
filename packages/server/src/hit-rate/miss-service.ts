@@ -5,14 +5,13 @@
  * 같이 들어가고(hit-rate/service, 5분 + 배경 다시 계산), 저장하지 않는다 — 원문 조각(겹친 말·발췌)을 DB 에 새로 쓰지 않으려고.
  * 운영 사본 30일 사람 턴 632개 기준 계산이 수십 ms 라(보고서) 하루 1번 따로 돌릴 표를 두지 않았다.
  *
- * 순서: storage listMatchPrompts·listMatchDocs·listMatchCalls → 출처·직접 호출 정리 → 압축(문서를 부른 세션만) →
- *   miss-candidates findMissCandidates.
+ * 순서: storage listMatchPrompts·listMatchDocs·listMatchCalls·listEarlierCalls → 출처·직접 호출 정리 → miss-candidates findMissCandidates.
  *
  * @module server/hit-rate/miss-service
  */
 
 import type { Database } from 'bun:sqlite';
-import { docKey, listCompactionTimes, listMatchCalls, listMatchDocs, listMatchPrompts, type MatchDocRow } from '@spyglass/storage';
+import { docKey, listEarlierCalls, listMatchCalls, listMatchDocs, listMatchPrompts, type MatchDocRow } from '@spyglass/storage';
 import { stripToolNotices } from '@spyglass/types';
 import { promptInputOf } from '../hook/prompt-origin';
 import { directDocOfPrompt } from './direct-call';
@@ -63,8 +62,7 @@ export function computeMissCandidates(db: Database, range: MissRange): MissCandi
     projects: d.source === 'projectSettings' && d.source_root ? [projectOfRoot(d.source_root)] : [],
     first_seen_at: d.first_seen_at,
   }));
-  const calls = listMatchCalls(db, r);
-  return findMissCandidates({ prompts, docs, calls, compactions: listCompactionTimes(db, r, calls.map((c) => c.session_id)) });
+  return findMissCandidates({ prompts, docs, calls: listMatchCalls(db, r), earlier: listEarlierCalls(db, r.fromTs, prompts.map((p) => p.session_id)) });
 }
 
 /**
