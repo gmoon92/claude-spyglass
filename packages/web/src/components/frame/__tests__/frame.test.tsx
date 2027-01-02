@@ -161,6 +161,19 @@ it('「오늘」이 아니면 읽지 않고, 처음 세는 중이면 기다렸�
   expect(calls).toHaveLength(2);
 });
 
+it('아직 세는 중인 답이면 바로 그리고, 새 기록이 없어도 스스로 다시 읽는다', async () => {
+  vi.useFakeTimers();
+  await render(<Today />);
+  await calls[0].answer({ range: 'day', to: 1 }, { status: 'stale', retry_after_ms: 100 });
+  expect(frame.day).toMatchObject({ value: { to: 1 }, waiting: false });
+  await act(async () => { await vi.advanceTimersByTimeAsync(150); });
+  expect(calls).toHaveLength(2);
+  await calls[1].answer({ range: 'day', to: 2 });
+  expect(frame.day).toMatchObject({ value: { to: 2 }, waiting: false });
+  await act(async () => { await vi.advanceTimersByTimeAsync(60_000); });
+  expect(calls).toHaveLength(2);
+});
+
 /** 시각 하나에 모두 담은 하루. */
 const dayOf = (used: Record<string, number>, rest: number, range = 'day'): DayPicture => {
   const talks = Object.keys(used);

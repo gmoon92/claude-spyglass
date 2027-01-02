@@ -185,6 +185,7 @@ export { getFirstMainRequestId, getLastMainRequestId } from './queries/proxy';
 export { drainRecountQueue } from './queries/usage/recount-queue';
 export { rawKeptFrom, usageCells } from './queries/usage/usage-rows';
 export { RECOUNT_KINDS } from './queries/usage/recount-kinds';
+export { fillDayDone, isDayDoneLeft } from './queries/picture-alive';
 export { getAskWhy, getDayAsks } from './queries/picture-asks';
 export { getDocDays } from './queries/picture-docs';
 export { getTalkReads } from './queries/talk-reads';

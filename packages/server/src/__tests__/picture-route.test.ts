@@ -1,7 +1,7 @@
 /** GET /api/picture/day — 기간마다 모양이 맞고, 모르는 기간은 400 이며, 대화 이름은 사람이 처음 한 말이다. */
 import { afterAll, beforeAll, describe, expect, it } from 'bun:test';
 import { Database } from 'bun:sqlite';
-import { createRequest, createSession, runMigrations } from '@spyglass/storage';
+import { createEvent, createRequest, createSession, fillDayDone, runMigrations } from '@spyglass/storage';
 import type { DayPicture } from '@spyglass/types';
 import { apiRouter } from '../api';
 
@@ -43,4 +43,26 @@ describe('GET /api/picture/day', () => {
     expect((await get('')).body.data.range).toBe('day');
     expect((await get('?range=year')).status).toBe(400);
   });
+});
+
+it('늦게 셀 것이 남은 답에는 곧 다시 물으라고 적고, 다 센 뒤에는 적지 않는다', async () => {
+  const own = new Database(':memory:');
+  runMigrations(own);
+  const start = Date.now() - 3_600_000;
+  createSession(own, { id: 'n', project_name: '가나', started_at: start });
+  createEvent(own, { event_id: 'start', event_type: 'SessionStart', session_id: 'n', timestamp: start, payload: '{}' } as never);
+  for (let i = 0; i < 4; i++) {
+    const at = start + (i + 1) * 120_000;
+    createRequest(own, { id: `m${i}`, session_id: 'n', turn_id: `m${i}`, timestamp: at, type: 'prompt', prompt_origin: 'human', payload: '{}' } as never);
+    createRequest(own, { id: `a${i}`, session_id: 'n', turn_id: `a${i}`, timestamp: at + 20_000, type: 'prompt', prompt_origin: 'auto', payload: '{}' } as never);
+    createEvent(own, { event_id: `e${i}`, event_type: 'Stop', session_id: 'n', timestamp: at + 40_000, payload: '{}' } as never);
+  }
+  const ask = async (path: string) => await (await apiRouter(new Request(`http://x/api/picture/${path}`), own))!.json() as Record<string, unknown> & { data: { alive?: { done: unknown[] }; day?: { alive: { done: unknown[] } } } };
+  for (const path of ['day', 'rewind']) expect(await ask(path)).toMatchObject({ success: true, status: 'stale', retry_after_ms: expect.any(Number) });
+  expect(await ask('day?range=week')).not.toHaveProperty('status');
+  while (fillDayDone(own));
+  const [day, rewind] = [await ask('day'), await ask('rewind')];
+  expect([day.data.alive!.done.length, rewind.data.day!.alive.done.length]).toEqual([4, 4]);
+  for (const body of [day, rewind]) { expect(body).not.toHaveProperty('status'); expect(body).not.toHaveProperty('retry_after_ms'); }
+  own.close();
 });

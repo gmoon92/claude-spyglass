@@ -92,17 +92,18 @@ export const askUntil = ({ asks }: DayRewindAnswer, until: number): RewindAsk | 
 
 // ── 받기와 옮기기 ────────────────────────────────────────────────────
 
-let got: { project: string | null; answer: DayRewindAnswer } | null = null;
+/** still = 서버가 아직 세는 중에 준 것. 다음에 잡을 때 다시 받는다. */
+let got: { project: string | null; answer: DayRewindAnswer; still: boolean } | null = null;
 let reading: Promise<void> | null = null;
 let timer = 0;
 
 /** 하루치를 받아 둔다. 손잡이에 올릴 때 부르면 끌기 시작할 때 이미 와 있다. */
 export function readyRewind(): Promise<void> {
   const { project } = useFrameStore.getState();
-  if (useRewindStore.getState().until !== null || (got?.project === project && Date.now() - got.answer.day.to < OLD_MS)) return Promise.resolve();
+  if (useRewindStore.getState().until !== null || (got?.project === project && !got.still && Date.now() - got.answer.day.to < OLD_MS)) return Promise.resolve();
   reading ??= fetch(project === null ? PATH : `${PATH}?${new URLSearchParams({ project })}`)
-    .then(async (res) => (res.ok ? ((await res.json()) as { data?: DayRewindAnswer }).data : undefined))
-    .then((answer) => { if (answer && useFrameStore.getState().project === project) got = { project, answer }; }, () => undefined)
+    .then(async (res) => (res.ok ? (await res.json()) as { data?: DayRewindAnswer; status?: string } : undefined))
+    .then((body) => { if (body?.data && useFrameStore.getState().project === project) got = { project, answer: body.data, still: body.status === 'stale' }; }, () => undefined)
     .finally(() => { reading = null; });
   return reading;
 }
