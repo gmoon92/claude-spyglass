@@ -51,6 +51,18 @@ it('스킬, 맡긴 일, 물음은 걸린 시간을 모른다', () => {
   expect(slowest).toBeNull();
 });
 
+it('가장 오래 걸린 명령과 차례에 적는 이름에 비밀 값이 남지 않는다. 성공한 것도 막힌 것도 같다', () => {
+  const secret = `sk-ant-api03-${'Ab1'.repeat(20)}`; // 지어낸 값
+  const say = (command: string): { tool_input: object } => ({ tool_input: { command } });
+  tool(101, 'Bash', 900, { tool_detail: `deploy --key ${secret}`, payload: JSON.stringify(say(`deploy --key ${secret}`)) });
+  tool(102, 'Bash', 1, { tool_detail: `${'여백 '.repeat(90)}${secret}`.slice(0, 300) }); // 저장할 때 키의 가운데가 잘렸다
+  fail(103, 'Bash', say(`export API_KEY=${secret}`));
+  const [{ slowest }, { rows }] = [getTalkTools(db, 's'), getTalkToolTurns(db, 's', ['run'], 1, 9)];
+  expect(slowest!.name).toStartWith('deploy --key ');
+  expect(rows[0]!.did).toHaveLength(3);
+  expect(JSON.stringify([slowest, rows])).not.toMatch(/Ab1|sk-ant/);
+});
+
 it('모르는 대화면 비어 있다', () => {
   expect(getTalkTools(db, '없는 대화')).toEqual({ tools: [], slowest: null, of: 0 });
 });
