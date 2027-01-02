@@ -123,6 +123,16 @@ describe('기록과 그림의 짝', () => {
     (await draw(today({ marks: [{ kind: 'waiting', at: at(13) + 60_000, talkId: 'a', text: '' }] as never }))).destroy();
     expect(painted('--call')).toBeGreaterThan(0);
   });
+  it('한 시각에 몰린 오류와 작업 중인 대화도 하나씩 모두 짚힌다', async () => {
+    for (const kind of ['stuck', 'running']) {
+      const marks = Array.from({ length: 7 }, (_, i) => ({ kind, at: kind === 'running' ? NOW - i * 60_000 : at(11) + (i + 1) * 60_000, talkId: `t${i}`, text: '' }));
+      const picture = await draw(today({ marks: marks as never }));
+      const found = new Set<string>();
+      for (let x = 0; x < SIZE.width; x += 2) for (let y = 150; y < SIZE.height; y += 2) { const hit = picture.hit(x, y); if (hit?.kind === 'mark') found.add(hit.id as string); }
+      picture.destroy();
+      expect([...found].sort(), kind).toEqual(marks.map((q) => q.talkId + kind));
+    }
+  });
   it('이어진 오류는 안개, 심하면 비이고, 풀린 것에만 빛이 든다', async () => {
     const sky = (more: object): Today => today({ sky: [{ from: at(10), to: at(12), count: 5, level: .7, kind: 'mist', open: false, solved: false, ...more }] as never });
     (await draw(sky({}))).destroy();

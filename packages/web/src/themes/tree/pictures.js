@@ -24,10 +24,12 @@
 
   // ── 살림: 크기, 처음 한 번 자라기, 멈추기 ──────────────────────────
 
-  function mount(el, options, draw) {
-    const cv = document.createElement('canvas');
+  function mount(el, options, draw, layers = []) {
+    const cv = document.createElement('canvas'), box = document.createElement('div');
     cv.style.cssText = 'display:block;width:100%;height:100%';
-    el.replaceChildren(cv);
+    box.style.cssText = 'position:relative;width:100%;height:100%'; // 창을 끄는 동안 뼈대는 첫 자식만 늘인다. 겹을 모두 여기에 담는다
+    box.append(cv, ...layers);
+    el.replaceChildren(box);
     const o = { ...options };
     let raf = 0, grow = 1;
     const paint = () => {
@@ -159,7 +161,7 @@
     const m = mount(el, options, (g, o, grow, css, font) => {
       drawnAt = performance.now();
       G = lay(o, css, font);
-      if (G.ground < 30) return;
+      if (G.ground < 30) { clearTimeout(timer); fx.style.display = 'none'; return; }
       if (grow >= 1) past = null;
       // 지금 그릴 키. 처음에는 땅에서, 기간을 바꾸면 같은 자리에 있던 앞 나무의 키에서 온다
       G.trees.forEach((b) => { const was = past?.(b.x) ?? 0; b.tall = b.total && was + (b.total - was) * grow; });
@@ -178,7 +180,7 @@
       });
       if (!G.small) words(g);
       swaying(sways);
-    });
+    }, [fx, ghost]);
 
     /** 값과 크기에서 낸 자리. 그리는 것과 누른 곳을 찾는 것이 이것 하나를 읽는다. */
     function lay(o, css, font) {
@@ -369,8 +371,8 @@
       const spotOf = (at) => { const b = trees.find((q) => q.total > 2 && (isDay ? at >= q.at && at < q.at + HOUR : dayId(at) === dayId(q.at))); return b ? { x: b.x, y: b.top, tree: b.i } : isDay ? { x: clamp(xOf(at), x0, x1), y: ground - 24 * k, tree: -1 } : null; };
       const groups = (kind) => [...Map.groupBy(v.marks.filter((q) => q.kind === kind && q.at <= seen).sort((a, b) => a.at - b.at), (q) => { const s = spotOf(q.at); return s && Math.round(s.x); })].filter(([x]) => x !== null).map(([, list]) => [spotOf(list[0].at), list]);
       const stake = (g, s) => { if (s.tree >= 0) return; g.strokeStyle = css('--bark'); g.lineWidth = 2.6 * k; g.lineCap = 'round'; g.beginPath(); g.moveTo(s.x, ground + 1); g.lineTo(s.x, s.y); g.stroke(); };
-      groups('stuck').forEach(([s, list]) => list.slice(-3).forEach((q, i) => {
-        const x = s.x + gap * .5, y = Math.min(s.y + 26 + i * 22, ground - 20 * k);
+      groups('stuck').forEach(([s, list]) => list.forEach((q, i) => {
+        const x = s.x + gap * .5, room = ground - 20 * k - s.y - 26, y = Math.min(s.y + 26 + i * Math.min(22, Math.max(5, room / list.length)), ground - 20 * k);
         out.push({ kind: 'mark', id: q.talkId + q.kind, x, y, near: 14, tree: s.tree, draw: (g) => { stake(g, s); snapped(g, css, s.x, y + 14 * k, x, y, 16 * k, 3.4 * k); } });
       }));
       groups('clear').forEach(([s, list]) => { // 많아야 셋이고, 넘으면 첫 꽃이 커진다
@@ -398,8 +400,8 @@
       });
       // 작업 중: 「지금」의 땅에 켜진 빛. 나무가 흔들리지 않을 때도 보인다
       const here = trees.findIndex((b) => b.isNow);
-      v.marks.filter((q) => q.kind === 'running').slice(0, 4).forEach((q, i) => {
-        const x = Math.max(x0, xNow - i * 13 * k), y = ground - 1;
+      v.marks.filter((q) => q.kind === 'running').forEach((q, i, all) => {
+        const x = Math.max(x0, xNow - i * Math.min(13, 91 / all.length) * k), y = ground - 1;
         out.push({ kind: 'mark', id: q.talkId + q.kind, x, y, near: 7, tree: here, onGround: true, draw: (g) => {
           const halo = g.createRadialGradient(x, y, 1, x, y, 16 * k);
           halo.addColorStop(0, css('--live') + 'b0'); halo.addColorStop(1, css('--live') + '00');
@@ -519,8 +521,6 @@
       m.rise((parseFloat(getComputedStyle(el).getPropertyValue(name)) || .32) * 1000, ease);
     }
 
-    if (getComputedStyle(el).position === 'static') el.style.position = 'relative';
-    el.append(fx, ghost);
     m.rise();
     return {
       update(values) {
