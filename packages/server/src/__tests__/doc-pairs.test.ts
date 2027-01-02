@@ -10,7 +10,7 @@ import { join } from 'node:path';
 import { SpyglassDatabase, createEvent, createRequest, createSession } from '@spyglass/storage';
 import type { DocLink, DocPairs } from '@spyglass/types';
 import { apiRouter } from '../api';
-import { buildPairs, type PairUse } from '../docs-health/doc-pairs';
+import { aroundOf, buildPairs, type PairUse } from '../docs-health/doc-pairs';
 import { clearDocsHealthCache } from '../hit-rate/service';
 import { recordForkedSkills } from '../hook/forked-skills';
 import { resolveSlashCommand } from '../hook/slash-command';
@@ -173,12 +173,39 @@ describe('차례와 수', () => {
     }
   });
 
-  it('100개를 넘으면 새것부터 100개만 주고 전체 수를 함께 준다', () => {
-    const groups = Array.from({ length: 130 }, (_, i) => ({
-      session_id: 's', turn_id: `t${i}`, at: i, origin: 'instructed' as const,
-      uses: [{ kind: 'skill' as const, name: 'a', from: 1, to: 1 }, { kind: 'agent' as const, name: 'b', from: 2, to: 2 }],
-    }));
-    const { total, turns } = buildPairs(groups).evidence.get('then:skill:a>agent:b')!;
-    expect([total, turns.length, turns[0]!.turn_id]).toEqual([130, 100, 't129']);
+  it('100개를 넘으면 새것부터 100개만 주고 전체 수를 함께 준다', async () => {
+    createSession(db, { id: 'many', project_name: 'hub', started_at: START });
+    for (let i = 0; i < 130; i += 1) {
+      say('many', `many-${i}`, START + i * MIN); call('many', `many-${i}`, START + i * MIN + 1, 'first'); call('many', `many-${i}`, START + i * MIN + 2, 'second');
+    }
+    clearDocsHealthCache();
+    const { total, turns } = await requestsOf('then:skill:first>skill:second');
+    expect([total, turns.length, turns[0]!.turn_id]).toEqual([130, 100, 'many-129']);
+  });
+});
+
+describe('문서 하나의 앞뒤', () => {
+  const of = (...requests: string[][]): ReturnType<typeof aroundOf> => aroundOf(buildPairs(requests.map((names, i) => ({
+    session_id: 's', turn_id: `t${i}`, at: i, origin: 'human' as const,
+    uses: names.flatMap((name, n) => name.split('=').map((one): PairUse => ({ kind: 'skill', name: one, from: n, to: n }))),
+  }))), 'skill:이것');
+  const words = (docs: Array<{ name: string; turns: number }>): string[] => docs.map((d) => `${d.name} ${d.turns}`);
+
+  it('먼저와 나중을 가르고, 한 번뿐인 것과 차례를 모르는 것은 따로 낸다. 더하면 함께 쓴 요청의 수다', () => {
+    const at = of(['앞', '이것', '뒤'], ['앞', '이것', '뒤'], ['뒤', '이것'], ['이것', '한번'], ['이것=같은때'], ['이것', '같은때'], ['이것'], ['앞', '뒤']);
+    expect(at.turns).toBe(7);
+    expect([words(at.before.docs), words(at.after.docs)]).toEqual([['앞 2', '뒤 1'], ['뒤 2', '같은때 1']]);
+    expect([words(at.once), words(at.unordered), at.before.rest, at.after.rest]).toEqual([['한번 1'], ['같은때 1'], null, null]);
+  });
+
+  it('한쪽에 다섯까지 주고, 나머지의 요청은 겹치면 한 번만 센다', () => {
+    const many = ['가', '나', '다', '라', '마'];
+    const at = of(['이것', ...many, '바', '사'], ['이것', ...many, '바', '사'], ['이것', ...many, '바'], ['이것', ...many], ['이것', '사']);
+    expect(words(at.after.docs)).toEqual(many.map((name) => `${name} 4`));
+    expect([words(at.after.rest!.docs), at.after.rest!.turns]).toEqual([['바 3', '사 3'], 4]);
+  });
+
+  it('함께 쓴 것이 없으면 모두 비어 있다', () => {
+    expect(of(['이것'], ['앞', '뒤'])).toEqual({ turns: 1, before: { docs: [], rest: null }, after: { docs: [], rest: null }, once: [], unordered: [] });
   });
 });

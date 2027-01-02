@@ -1,12 +1,12 @@
 /**
  * features/docs/panels/PairsPanel.tsx — 같은 요청에서 함께 사용된 문서
  *
- * 문서 하나를 열어 두었으면 그 문서의 짝만 보인다. 짝을 누르면 함께 사용된 요청이 펴진다.
+ * 모든 문서의 짝이다. 문서 하나의 것은 그 문서의 상세(DocFlow)에 있다. 짝을 누르면 함께 사용된 요청이 펴진다.
  * 호출 흐름: components/panels/list → <PairsPanel/> → /api/docs-health/pairs → pairsOf. 펴면 /flow/evidence.
  */
 import { useMemo, useState, type ReactElement } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Link, useLocation } from 'react-router-dom';
+import { Link } from 'react-router-dom';
 import type { DocPairs, PairDoc } from '@spyglass/types';
 import { LoadFailed } from '../../../components/LoadFailed';
 import { PanelFold } from '../../../components/panels/PanelFold';
@@ -18,7 +18,6 @@ import { useLocalDay } from '../../../lib/use-local-day';
 import { cutAt } from '../cut-at';
 import { docsPath } from '../../../lib/docs-path';
 import { keyOf } from '../docs-weave';
-import { openDoc } from './open-doc';
 import { TurnLinks } from './TurnLinks';
 import { pairsOf, type DocPair } from './pairs';
 
@@ -26,20 +25,14 @@ const SHOWN = 6;
 
 export function PairsPanel(): ReactElement {
   const { t } = useTranslation();
-  const { pathname } = useLocation();
   const day = useLocalDay();
-  const { data: health, status, refresh } = useDocsHealth({}, 'docs');
-  const docs = health?.overview?.docs;
+  const docs = useDocsHealth({}, 'docs').data?.overview?.docs;
   const ids = useMemo(() => new Map(docs?.map((d) => [keyOf(d), d.id])), [docs]);
-  const openId = openDoc(pathname);
-  const open = openId === null ? undefined : docs?.find((d) => d.id === openId);
-  // 연 문서가 무엇인지 알기 전에는 모든 짝을 보이지 않는다.
-  if (openId !== null && !open) return status === 'loading' ? <p className="panel-say" role="status" /> : <div className="panel-say">{docs ? t('ui:docs-panels.pairs-none-doc') : <LoadFailed onRetry={refresh} />}</div>;
   return (
-    <PanelRead<DocPairs> path="/api/docs-health/pairs" moves={day} empty={t(open ? 'ui:docs-panels.pairs-none-doc' : 'ui:panels.with-none')}>
+    <PanelRead<DocPairs> path="/api/docs-health/pairs" moves={day} empty={t('ui:panels.with-none')}>
       {({ links }) => {
-        const pairs = pairsOf(links, open && keyOf(open));
-        return pairs.length > 0 ? <Pairs key={openId} pairs={pairs} idOf={(d) => ids.get(keyOf(d)) ?? null} /> : null;
+        const pairs = pairsOf(links);
+        return pairs.length > 0 ? <Pairs pairs={pairs} idOf={(d) => ids.get(keyOf(d)) ?? null} /> : null;
       }}
     </PanelRead>
   );

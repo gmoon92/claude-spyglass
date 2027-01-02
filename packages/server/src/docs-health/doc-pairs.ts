@@ -5,10 +5,10 @@
  * 차례는 그 요청에서 두 문서가 처음 사용된 때로 가른다. 사이에 다른 문서가 있어도 이어진다.
  * 요청은 hit-rate/judge buildGroups 의 묶음이고, 연계 흐름(flow.ts)처럼 사람의 말과 새 지시로 시작한 것만 센다.
  *
- * 호출: hit-rate/service computeDocsFlow → GET /api/docs-health/pairs, 요청 목록은 /flow/evidence.
+ * 호출: hit-rate/service computeDocsFlow → buildPairs → GET /api/docs-health/pairs(문서 하나는 aroundOf), 요청 목록은 /flow/evidence.
  */
-import type { DocLink, DocPairs, PairDoc } from '@spyglass/types';
-import { FLOW_EVIDENCE_LIMIT, type FlowEvidenceRef, type FlowGroup } from './flow';
+import type { DocAround, DocLink, DocNear, DocNearSide, DocPairs, PairDoc } from '@spyglass/types';
+import type { FlowEvidenceRef, FlowGroup } from './flow';
 
 /** 문서를 한 번 부른 것. 부른 때는 from 과 to 사이이고, 정확히 알면 둘이 같다. */
 export interface PairUse extends PairDoc {
@@ -17,7 +17,7 @@ export interface PairUse extends PairDoc {
 }
 
 export interface DocPairsResult extends DocPairs {
-  /** 줄의 키 → 그 요청들(새것부터, 한도까지)과 전체 수. */
+  /** 줄의 키 → 그 요청들(새것부터)과 수. */
   evidence: Map<string, { total: number; turns: FlowEvidenceRef[] }>;
 }
 
@@ -37,6 +37,7 @@ export function buildPairs(groups: ReadonlyArray<FlowGroup & { uses: ReadonlyArr
       const seen = first.get(keyOf(u));
       first.set(keyOf(u), { kind: u.kind, name: u.name, from: Math.min(u.from, seen?.from ?? u.from), to: Math.min(u.to, seen?.to ?? u.to) });
     }
+    const ref: FlowEvidenceRef = { session_id, turn_id, at, kind: 'skill' };
     const used = [...first].sort(([a], [b]) => (a < b ? -1 : 1));
     for (const [i, [aKey, a]] of used.entries()) {
       const doc = docs.get(aKey) ?? { kind: a.kind, name: a.name, turns: 0 };
@@ -50,17 +51,44 @@ export function buildPairs(groups: ReadonlyArray<FlowGroup & { uses: ReadonlyArr
         link.turns += 1;
         links.set(key, link);
         const turns = refs.get(key) ?? [];
-        turns.push({ session_id, turn_id, at, kind: 'skill' });
+        turns.push(ref);
         refs.set(key, turns);
       }
     }
   }
 
   const evidence: DocPairsResult['evidence'] = new Map();
-  for (const [key, turns] of refs) evidence.set(key, { total: turns.length, turns: turns.sort((a, b) => b.at - a.at).slice(0, FLOW_EVIDENCE_LIMIT) });
+  for (const [key, turns] of refs) evidence.set(key, { total: turns.length, turns: turns.sort((a, b) => b.at - a.at) });
   return {
     docs: [...docs.values()].sort((a, b) => b.turns - a.turns || (keyOf(a) < keyOf(b) ? -1 : 1)),
     links: [...links.values()].sort((a, b) => b.turns - a.turns || (a.key < b.key ? -1 : 1)),
     evidence,
+  };
+}
+
+/** 한쪽에 그리는 수. */
+const DRAWN = 5;
+
+/** 문서 하나의 앞뒤. */
+export function aroundOf({ docs, links, evidence }: DocPairsResult, doc: string): DocAround {
+  const near = links.flatMap((link) => {
+    const side = keyOf(link.to) === doc ? 'before' : keyOf(link.from) === doc ? 'after' : null;
+    return side === null ? [] : [{ side: link.ordered ? side : 'unordered', doc: { ...(side === 'before' ? link.from : link.to), key: link.key, turns: link.turns } }];
+  });
+  const sum = new Map<string, number>();
+  for (const { doc: d } of near) sum.set(keyOf(d), (sum.get(keyOf(d)) ?? 0) + d.turns);
+  const isOnce = (d: DocNear): boolean => sum.get(keyOf(d)) === 1;
+  const on = (side: string): DocNear[] => near.filter((n) => n.side === side && !isOnce(n.doc)).map((n) => n.doc);
+  const sideOf = (all: DocNear[]): DocNearSide => {
+    const rest = all.slice(DRAWN);
+    const turns = new Set(rest.flatMap((d) => evidence.get(d.key)!.turns.map((t) => `${t.session_id}\u0000${t.turn_id}`)));
+    return { docs: all.slice(0, DRAWN), rest: rest.length > 0 ? { docs: rest, turns: turns.size } : null };
+  };
+  return {
+    turns: docs.find((d) => keyOf(d) === doc)?.turns ?? 0,
+    before: sideOf(on('before')),
+    after: sideOf(on('after')),
+    once: near.map((n) => n.doc).filter(isOnce),
+    unordered: on('unordered'),
   };
 }

@@ -1,0 +1,64 @@
+/* docs-flow.css — 문서 상세의 앞뒤로 사용된 문서. 넓으면 세 칸이 옆으로, 좁으면 위에서 아래로 흐른다.
+   모양은 doc-flow-shape.ts 가 정하고 --row 는 거기의 ROW 와 같다. --high 는 그림의 높이다. */
+.docs-around { --row: 32px; margin-bottom: var(--space-5); }
+/* 늦게 오는 것의 자리. 날짜 줄은 빨간 줄까지 있는 높이, 그림은 한쪽에 여섯 줄과 밑의 한 줄까지 */
+.docs-when { display: flow-root; }
+.docs-when[data-held] { min-height: 108px; }
+.docs-around[data-held] { min-height: 312px; }
+.docs-flow > h2 { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 var(--space-3); font-size: var(--text-body); }
+.docs-flow > h2 > small { font-size: var(--text-small); font-weight: var(--w); }
+.docs-flow h3 { height: 24px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--text-small); font-weight: var(--w); line-height: 24px; }
+
+.docs-flow-map { display: grid; grid-template-columns: minmax(0, 1fr) 104px minmax(0, 1fr); margin-top: var(--space-2); }
+.docs-flow-side { --water-w: 28%; grid-row: 1; }
+.docs-flow-side[data-side='before'] { grid-column: 1; }
+.docs-flow-side[data-side='after'] { grid-column: 3; }
+.docs-flow-side[data-side='after'] > h3 { padding-inline-start: calc(var(--water-w) + var(--space-2)); }
+.docs-flow-side > ul { position: relative; display: grid; align-content: center; height: var(--high); margin: 0; padding: 0; list-style: none; }
+.docs-flow-side li { display: flex; align-items: center; gap: var(--space-3); height: var(--row); min-width: 0; font-size: var(--text-small); }
+.docs-flow-side[data-side='before'] li { justify-content: space-between; padding-inline-end: calc(var(--water-w) + var(--space-2)); }
+.docs-flow-side[data-side='after'] li { padding-inline-start: calc(var(--water-w) + var(--space-2)); }
+.docs-flow-side[data-side='after'] .docs-flow-n { order: -1; }
+.docs-flow-mid { grid-area: 1 / 2; display: flex; flex-direction: column; align-items: center; justify-content: center; height: var(--high); margin-top: 24px; border-radius: var(--radius-tag); background: var(--weave-0); box-shadow: inset 0 0 0 1px var(--line); font-size: var(--text-small); text-align: center; }
+.docs-flow-mid b { font-weight: var(--w-mid); }
+
+.docs .docs-flow-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: var(--w-mid); }
+.docs .docs-flow-n { flex: none; color: var(--sub); white-space: nowrap; }
+.docs .docs-flow-n:hover { color: var(--ink); text-decoration: underline; text-underline-offset: 4px; }
+
+.docs-flow svg { position: absolute; top: 0; pointer-events: none; }
+.docs-flow-wide { width: var(--water-w); height: var(--high); }
+.docs-flow-side[data-side='before'] .docs-flow-wide { inset-inline-end: 0; }
+.docs-flow-side[data-side='after'] .docs-flow-wide { inset-inline-start: 0; }
+.docs-flow-slim { display: none; width: var(--space-6); height: 100%; inset-inline-start: 0; }
+.docs-flow path { pointer-events: auto; transition: fill var(--quick), stroke var(--quick); }
+.docs-flow-wide path { fill: var(--weave-2); }
+.docs-flow-slim path { fill: none; stroke: var(--weave-2); }
+.docs-flow [data-rest] .docs-flow-wide path { fill: var(--weave-1); }
+.docs-flow [data-rest] .docs-flow-slim path { stroke: var(--weave-1); }
+.docs-flow li:is(:hover, :focus-within, [data-on]) .docs-flow-wide path { fill: var(--weave-3); }
+.docs-flow li:is(:hover, :focus-within, [data-on]) .docs-flow-slim path { stroke: var(--weave-3); }
+
+.docs-flow-lines { display: flex; flex-wrap: wrap; gap: 0 var(--space-5); margin-top: var(--space-2); }
+.docs .docs-flow-line { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--sub); font-size: var(--text-small); line-height: 24px; }
+.docs .docs-flow-line:hover { color: var(--ink); text-decoration: underline; text-underline-offset: 4px; }
+.docs-flow-open { margin-top: var(--space-3); padding: var(--space-3) var(--space-4); border-radius: var(--radius-ctl); background: var(--bg); }
+.docs-flow-open h2 { font-size: var(--text-body); }
+.docs-flow-open section > p { margin-bottom: var(--space-2); }
+.docs-flow-names { margin: 0; padding: 0; list-style: none; font-size: var(--text-small); }
+.docs-flow-names li > div { display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); min-height: 28px; }
+
+@container (max-width: 720px) {
+  .docs-around[data-held] { min-height: 580px; }
+  .docs-flow-map { grid-template-columns: minmax(0, 1fr); }
+  .docs-flow-side[data-side] { grid-area: auto; }
+  .docs-flow-side[data-side] > ul { height: auto; }
+  .docs-flow-side[data-side] > h3 { padding-inline-start: calc(var(--space-6) + var(--space-2)); }
+  .docs-flow-side[data-side] li { justify-content: flex-start; padding-inline: calc(var(--space-6) + var(--space-2)) 0; }
+  .docs-flow-side[data-side='after'] .docs-flow-n { order: 0; }
+  .docs-flow-mid { grid-area: auto; flex-direction: row; justify-content: flex-start; gap: var(--space-3); height: 36px; margin-top: 0; padding-inline: var(--space-3); }
+  .docs-flow-wide { display: none; }
+  .docs-flow-slim { display: block; }
+  .docs-flow .docs-flow-side[data-side='after'] .docs-flow-slim { top: -24px; height: calc(100% + 24px); }
+}
+@media (prefers-reduced-motion: reduce) { .docs-flow path { transition: none; } }

@@ -70,7 +70,6 @@ describe('함께 사용된 문서', () => {
   it('차례가 다르거나 차례를 모르는 이음은 한 짝으로 더한다', () => {
     const links = [edge('가', '나', 3), edge('나', '가', 2), edge('가', '나', 1, false), edge('가', '다', 4)];
     expect(pairsOf(links).map((p) => [p.docs.map((d) => d.name).join('+'), p.turns, p.keys.length])).toEqual([['가+나', 6, 3], ['가+다', 4, 1]]);
-    expect(pairsOf(links, 'skill:나').map((p) => p.docs.map((d) => d.name))).toEqual([['나', '가']]);
   });
 
   it('여섯까지 보이고, 짝을 누르면 그 요청들이 펴지며 거기서 대화로 간다', async () => {
@@ -88,13 +87,10 @@ describe('함께 사용된 문서', () => {
     expect(where()).toBe('/sessions/s1/all/t0');
   });
 
-  it('문서 하나를 열어 두면 그 문서의 짝만, 없으면 없다고 한다', async () => {
+  it('문서 하나를 열어 두어도 모든 짝이다. 그 문서의 것은 상세에 있다', async () => {
     answers['/api/docs-health/pairs'] = { docs: [], links: [edge('가', '나', 8), edge('표', '보고서', 2)] };
     await render(<PairsPanel />, '/docs/1');
-    expect(rows().map((r) => r.textContent)).toEqual([expect.stringContaining('보고서표')]);
-    answers['/api/docs-health/pairs'] = { docs: [], links: [edge('가', '나', 8)] };
-    await render(<PairsPanel />, '/docs/1');
-    expect(host.textContent).toContain('ui:docs-panels.pairs-none-doc');
+    expect(rows()).toHaveLength(2);
   });
 
   it('이름을 가리면 요청의 글을 보이지 않는다', async () => {
