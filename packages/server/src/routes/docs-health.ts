@@ -34,13 +34,15 @@
  *     200 { success, status:'ready', data, meta }            — 신선한 값
  *     200 { success, status:'stale', data, retry_after_ms }  — 캐시가 지나 배경에서 다시 계산 중인 옛 값, 또는 읽지 못한 규칙이
  *                                                              빠져 곧 다시 계산할 값
- *     202 { success:true, status:'computing', retry_after_ms } — 값이 아직 없음(data 없음). 같은 매개변수는 계산을 새로 띄우지 않는다
+ *     202 { success:true, status:'computing', retry_after_ms, list } — 값이 아직 없음(data 없음). 같은 매개변수는 계산을 새로 띄우지 않는다
+ *                                                              list 는 기간도 프로젝트도 고르지 않았을 때만 있다: 마지막 셈에서 남긴 목록(docs-health/kept-list), 남긴 것이 없으면 null
  *     500 { success:false, error }                           — 배경 계산 실패(한 번 돌려준 뒤 다음 요청이 다시 띄운다)
  */
 
 import type { Database } from 'bun:sqlite';
 import { countJudgedMisses, projectAliasNumbers, useWindowStart } from '@spyglass/storage';
 import { packHealthDocs } from '@spyglass/types';
+import { readKeptList } from '../docs-health/kept-list';
 import { withDocRates } from '../docs-health/overview';
 import { getDocsHealthState, type DocsHealthRange, type DocsHealthResult } from '../hit-rate/service';
 import { jsonResponse, type RouteHandler } from './_shared';
@@ -95,7 +97,7 @@ export const docsHealthRouter: RouteHandler = (_req, db, url, path, method) => {
   };
   switch (state.status) {
     case 'computing':
-      return jsonResponse({ success: true, status: 'computing', retry_after_ms: state.retryAfterMs }, 202);
+      return jsonResponse({ success: true, status: 'computing', retry_after_ms: state.retryAfterMs, ...(key === docsRange(now).key ? { list: readKeptList(db) } : {}) }, 202);
     case 'failed':
       return jsonResponse({ success: false, error: state.error }, 500);
     case 'stale':

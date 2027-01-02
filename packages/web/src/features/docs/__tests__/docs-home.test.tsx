@@ -387,6 +387,72 @@ it('어느 쪽인지 세는 동안에는 줄도 수도 내지 않고, 다 세면
   expect(all('.docs-sift')).toHaveLength(0);
 });
 
+/** 세는 중이라고 답하다가, done() 뒤에는 다 센 값을 준다. */
+const countLong = (list: unknown): { done: () => void } => {
+  const words = (key: string, vars: Record<string, unknown> = {}): string => (/fold|once/.test(key) ? [key.replace('ui:docs-home.', ''), vars.name, vars.up ? `${vars.n}+${vars.up}` : vars.n].filter(Boolean).join(' ') : key);
+  (globalThis as unknown as { __setTestT: (t: typeof words) => void }).__setTestT(words);
+  answers['/api/again?'] = feed([]);
+  const plain = vi.mocked(fetch).getMockImplementation()!;
+  let counting = true;
+  vi.mocked(fetch).mockImplementation(async (u, init) => (counting && String(u).startsWith('/api/docs-health?')
+    ? new Response(JSON.stringify({ success: true, status: 'computing', retry_after_ms: 500, list }), { status: 202 }) : plain(u, init)));
+  return { done: () => { counting = false; } };
+};
+/** 선 줄과 접은 줄, 위에서부터. 고칠 것으로 높게 선 줄은 * 이 붙는다. */
+const lines = (): string[] => all('.docs-weave .docs-row, .docs-weave .docs-fold').map((e) => (e.classList.contains('docs-fold') ? `+${e.textContent}` : `${e.firstElementChild!.textContent}${e.dataset.fix ? '*' : ''}`));
+const again = async (): Promise<void> => { await act(async () => root.unmount()); root = createRoot(container); await open('/docs'); };
+
+it('세는 데 오래 걸리면 지난 목록을 곧바로 세운다. 새 값이 와도 줄의 차례와 높이는 그대로고 글만 바뀌며, 다시 열면 새 차례다', async () => {
+  const ruled = (id: number, name: string, n: number) => doc(id, name, 'skill', { rule: { called_turns: 2, manual_turns: n, broad: false } });
+  const list = { uses: [use('report', 'used', '2027-03-05'), use('gone', 'used', '2027-03-06'), use('idle', 'unused', null, 'command')], docs: [ruled(7, 'report', 0), ruled(12, 'gone', 3), doc(9, 'idle', 'command')], rule_hits: [] };
+  answers['/api/docs-health?'] = { ...HEALTH, uses: [...HEALTH.uses, use('followed', 'used', '2027-03-20')] };
+  const { done } = countLong(list);
+  await open('/docs');
+  const stood = ['gone*', 'report', '+once 1', '+fold ui:docs-home.show-unused 1'];
+  expect(lines()).toEqual(stood);
+  done();
+  await settle(600);
+  expect(lines()).toEqual([...stood.slice(0, 3), '+fold ui:docs-home.show-unused 2', '+fold ui:docs-home.show-unsure 1', '+fold-up ui:docs-home.show-gone 1+1', '+ui:docs-home.more']);
+  expect(all('.docs-row').map((e) => e.lastElementChild!.textContent)).toEqual(['ui:docs-home.tail-gone', 'ui:docs-home.missed']);
+  await again();
+  expect(lines().slice(0, 3)).toEqual(['report*', 'followed', '+once 1']);
+});
+
+it('지난 목록도 없으면 불린 문서의 줄을 1초 안에 세우고, 늦게 안 것은 줄 끝과 접은 줄에만 든다', async () => {
+  const { done } = countLong(null);
+  await open('/docs');
+  expect(names()).toEqual([]);
+  await settle(650);
+  const stood = ['gone', 'report', '+once 1'];
+  expect(lines()).toEqual(stood);
+  expect(text('.docs-find [role=status]')).toBe('ui:docs-home.filling');
+  expect(text('.docs-count')).toBe('');
+  expect(all('.docs-open')).toHaveLength(0);
+  await click('.docs-sift [aria-haspopup]');
+  expect(all('[role=menuitemradio][aria-disabled=true]')).toHaveLength(3);
+  await click('.docs-sift [aria-haspopup]');
+  done();
+  await settle(600);
+  expect(lines().slice(0, 3)).toEqual(stood);
+  expect(lines().slice(3).every((l) => l.startsWith('+'))).toBe(true);
+  expect(all('.docs-open').map((e) => e.textContent)).toEqual(['report']);
+  expect(text('.docs-find [role=status]')).toBe('');
+  await pickSift('order-name', 'order-recent');
+  expect(lines()[0]).toBe('report*');
+});
+
+it('어느 쪽인지로 걸러 두었는데 지난 목록도 없으면, 맞지 않는 줄을 세우지 않고 기다린다', async () => {
+  localStorage.setItem('spyglass:docs-sift', 'unused,name');
+  const { done } = countLong(null);
+  await open('/docs');
+  await settle(650);
+  expect(names()).toEqual([]);
+  expect(text('.docs-weave [role=status]')).toBe('ui:docs-home.filling');
+  done();
+  await settle(600);
+  expect(names()).toEqual(['idle', 'unread']);
+});
+
 it('서버가 센 뒤에 막 부른 문서는 사용된 것이다. 글이 실려 있어 따른 것만 있으면 칸 없이 사용된 것이고 마지막 날을 적는다', () => {
   const health = { rule_hits: [], overview: { docs: [], uses: [use('fresh', 'unused', null), use('followed', 'used', '2027-03-20'), use('left', 'gone', '2027-03-01')] } } as never;
   const days = { from: '2027-03-01', to: '2027-03-30', docs: [{ name: 'fresh', kind: 'skill', days: [{ date: '2027-03-30', calls: 1 }], edited: [] }] } as never;

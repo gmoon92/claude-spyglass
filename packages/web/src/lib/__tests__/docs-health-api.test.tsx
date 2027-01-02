@@ -261,15 +261,15 @@ describe('fetchDocsHealth', () => {
 describe('readDocsHealth — 계산 중·지난 값 계약', () => {
   it('202 computing 은 값 없이 계산 중과 다시 읽을 시간', async () => {
     mockFetch(() => computing(800));
-    expect(await readDocsHealth({})).toEqual({ kind: 'computing', retryAfterMs: 800 });
+    expect(await readDocsHealth({})).toEqual({ kind: 'computing', retryAfterMs: 800, list: null });
   });
   it('retry_after_ms 가 없거나 이상하면 1500ms, 너무 짧거나 길면 500~5000 으로 자른다', async () => {
     mockFetch(() => computing(null));
-    expect(await readDocsHealth({})).toEqual({ kind: 'computing', retryAfterMs: 1500 });
+    expect(await readDocsHealth({})).toEqual({ kind: 'computing', retryAfterMs: 1500, list: null });
     mockFetch(() => computing(10));
-    expect(await readDocsHealth({})).toEqual({ kind: 'computing', retryAfterMs: 500 });
+    expect(await readDocsHealth({})).toEqual({ kind: 'computing', retryAfterMs: 500, list: null });
     mockFetch(() => computing(60_000));
-    expect(await readDocsHealth({})).toEqual({ kind: 'computing', retryAfterMs: 5000 });
+    expect(await readDocsHealth({})).toEqual({ kind: 'computing', retryAfterMs: 5000, list: null });
   });
   it('200 stale 은 값과 함께 지난 값 표시, status 가 없으면 ready(옛 서버)', async () => {
     mockFetch(() => stale());

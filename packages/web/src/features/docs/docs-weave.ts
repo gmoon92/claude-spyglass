@@ -6,7 +6,7 @@
  * 건강 값을 못 읽었으면 불린 문서만 있고, 번호가 없어 누를 수 없고, 고칠 것도 가르지 않는다.
  */
 import type { DocDays } from '@spyglass/types';
-import { docPathOf, type DocHealthRow, type DocsHealth, type DocUseState } from '../../lib/docs-health-api';
+import { docPathOf, type DocHealthRow, type DocsList, type DocUseState } from '../../lib/docs-health-api';
 
 export const DAYS = 30;
 /** 펴기 전에 보이는 줄. */
@@ -52,7 +52,7 @@ const inMonth = (cell: number): boolean => cell >= 0 && cell < DAYS;
  * 문서마다 한 줄.
  * @param first 기록이 시작된 칸. 그 앞은 안 불린 날이 아니라 모르는 날이다.
  */
-export function weaveOf(days: DocDays, health: DocsHealth | null, first: number): WeaveRow[] {
+export function weaveOf(days: DocDays, health: DocsList | null, first: number): WeaveRow[] {
   const docs = new Map((health?.overview?.docs ?? []).map((d) => [keyOf(d), d]));
   const missedDays = new Map((health?.rule_hits ?? []).map((h) => [keyOf({ kind: h.kind, name: h.doc }), h.missed_days]));
   const uses = new Map((health?.overview?.uses ?? []).map((u) => [keyOf(u), u]));

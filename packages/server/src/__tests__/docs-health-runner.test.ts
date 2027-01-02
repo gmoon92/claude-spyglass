@@ -218,6 +218,41 @@ describe('GET /api/docs-health — 계산 중 계약', () => {
     expect(r.ms).toBeLessThan(100);
   });
 
+  it('다시 켠 뒤에는 계산이 끝나기 전에도 마지막 목록을 주고, 요청의 글과 파일의 경로는 남기지 않는다', async () => {
+    const d = deferredRunner();
+    setDocsHealthRunner(d.runner);
+    expect((await get()).body.list).toBeNull();
+    const use = { kind: 'skill', name: 'report', state: 'used', last_used: '2027-03-05', renamed_to: null };
+    const counts = { called_turns: 6, manual_turns: 4 };
+    const missed_days = [{ date: '2027-03-05', n: 4 }];
+    d.pending[0].resolve({
+      ...d.value(1), rules_unread: false, uses: [use],
+      docs: [{ id: 7, kind: 'skill', name: 'report', auto_invocable: true, real_path: '/w/secret.md', rule: { ...counts, broad: false } }, { id: 8, kind: 'rule', name: 'style', auto_invocable: true, rule: null }],
+      rule_hits: [{ doc: 'report', kind: 'skill', ...counts, missed_days, evidence: [{ command_excerpt: 'secret words' }] }],
+    } as unknown as DocsHealthResult);
+    await flush();
+    clearDocsHealthCache(); // 다시 켠 것과 같다
+    const { status, body } = await get();
+    expect([status, body.status]).toEqual([202, 'computing']);
+    expect(body.list).toEqual({
+      uses: [use], docs: [{ id: 7, kind: 'skill', name: 'report', auto_invocable: true, rule: { ...counts, broad: false } }],
+      rule_hits: [{ doc: 'report', kind: 'skill', ...counts, missed_days }],
+    });
+    expect(JSON.stringify(db.instance.query('SELECT value FROM metadata').all())).not.toContain('secret');
+  });
+
+  it('규칙을 다 읽지 못한 값은 남긴 목록을 바꾸지 않고, 프로젝트를 고른 물음에는 목록을 주지 않는다', async () => {
+    const d = deferredRunner();
+    setDocsHealthRunner(d.runner);
+    const before = (await get()).body.list;
+    d.pending[0].resolve({ ...d.value(1), rules_unread: true, uses: [] } as unknown as DocsHealthResult);
+    await flush();
+    clearDocsHealthCache();
+    expect((await get()).body.list).toEqual(before);
+    const res = await apiRouter(new Request('http://127.0.0.1:45277/api/docs-health?project=hub'), db.instance);
+    expect(await res!.json()).not.toHaveProperty('list');
+  });
+
   it('계산이 끝나면 200 status ready 와 data', async () => {
     const d = deferredRunner();
     setDocsHealthRunner(d.runner);

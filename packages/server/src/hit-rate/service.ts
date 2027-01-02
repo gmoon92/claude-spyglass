@@ -28,6 +28,7 @@ import { directDocOfPrompt } from './direct-call';
 import { buildDocsOverview, mergeDocsHealth, type DocsOverview } from '../docs-health/overview';
 import { docRuleRoots } from '../docs-health/doc-copies';
 import { docUses, type DocUse } from '../docs-health/doc-uses';
+import { keepList } from '../docs-health/kept-list';
 import { attachMissCandidates, computeMissCandidates } from './miss-service';
 import type { MissCandidatesResult } from './miss-candidates';
 import type { SessionMissesData } from './session-misses';
@@ -240,7 +241,7 @@ function retryAfterMs(): number {
   return lastComputeMs !== null ? Math.max(500, Math.min(10_000, Math.round(lastComputeMs))) : DEFAULT_RETRY_AFTER_MS;
 }
 
-function kick(active: DocsHealthRunner, cacheKey: string, range: DocsHealthRange, now: number): void {
+function kick(db: Database, active: DocsHealthRunner, cacheKey: string, range: DocsHealthRange, now: number): void {
   if (inflight.has(cacheKey)) return;
   const started = Date.now();
   const job = active
@@ -249,6 +250,11 @@ function kick(active: DocsHealthRunner, cacheKey: string, range: DocsHealthRange
       lastComputeMs = Date.now() - started;
       remember(cacheKey, value, now, lastComputeMs);
       failures.delete(cacheKey);
+      try {
+        keepList(db, value);
+      } catch (err) {
+        logVerbose(`[docs-health] list not kept: ${err instanceof Error ? err.message : String(err)}`);
+      }
     })
     .catch((err: unknown) => {
       const error = err instanceof Error ? err.message : String(err);
@@ -285,7 +291,7 @@ export function getDocsHealthState(
   }
   const active = activeDocsHealthRunner();
   if (hit) {
-    if (active) kick(active, cacheKey, range, now);
+    if (active) kick(db, active, cacheKey, range, now);
     return { status: 'stale', value: hit.value, retryAfterMs: retryAfterMs() };
   }
   const failed = failures.get(cacheKey);
@@ -294,7 +300,7 @@ export function getDocsHealthState(
     if (now - failed.at < FAILURE_NOTICE_MS) return { status: 'failed', error: failed.error };
   }
   if (!active) return { status: 'failed', error: 'docs-health worker is not running' };
-  kick(active, cacheKey, range, now);
+  kick(db, active, cacheKey, range, now);
   return { status: 'computing', retryAfterMs: COMPUTING_RETRY_MS };
 }
 

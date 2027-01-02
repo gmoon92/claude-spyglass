@@ -56,7 +56,7 @@ export function DocsHome({ feed, acts, onAgain, onDoc }: DocsHomeProps): ReactEl
             <button type="button" className="kit-btn main" onClick={() => { again(); weave.again(); }}>{t('ui:now.down.button')}</button>
           </>
         ) : null}
-        {weave.rows && weave.rows.length > 0 ? <p className="docs-count kit-sub kit-small">{t('ui:docs-home.called', { n: docs('used') })}{docs('unused') > 0 ? ` · ${t('ui:docs-home.never', { n: docs('unused') })}` : ''}</p> : null}
+        {weave.rows && weave.rows.length > 0 && (weave.judged || !weave.counting) ? <p className="docs-count kit-sub kit-small">{t('ui:docs-home.called', { n: docs('used') })}{docs('unused') > 0 ? ` · ${t('ui:docs-home.never', { n: docs('unused') })}` : ''}</p> : null}
       </header>
       {rows(live.slice(0, top))}
       {live.length > top ? <DocsFold name={t('ui:again.rest', { n: live.length - top })}>{rows(live.slice(top))}</DocsFold> : null}
