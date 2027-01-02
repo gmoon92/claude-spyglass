@@ -2498,7 +2498,7 @@
   "usage-view.full.name": "Longest conversation",
   "usage-view.full.next": "Next is “{{name}}” ({{full}}).",
   "usage-view.full.todo": "Start your next request in a new conversation.",
-  "usage-view.full.used": "It has used {{pct}}% of the {{n}} where auto-compact starts.",
+  "usage-view.full.used": "It has used {{pct}}% of the {{n}} auto-compact threshold.",
   "usage-view.full.used-model": "It has used {{pct}}% of the model’s {{n}} limit.",
   "usage-view.limit.back": "It refills at {{at}}.",
   "usage-view.limit.five": "5-hour limit",
