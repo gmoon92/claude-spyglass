@@ -197,7 +197,7 @@ describe('한 걸음', () => {
     seen.length = 0;
     expect(step()).toBe(5000);
     // 한 종류가 실패해도 나머지는 센다.
-    expect(seen).toEqual([['recount of usage', false], ['recount of tools', true], ['recount of find', true], ['api_calls backfill', true], ['find_texts backfill', true], ['day_totals backfill', true], ['count of walls', true], ['count of said', true], ['tools in talks', true], ['hook runs', true], ['collect of code edits', true]]);
+    expect(seen).toEqual([['recount of usage', false], ['recount of tools', true], ['recount of find', true], ['api_calls backfill', true], ['find_texts backfill', true], ['day_totals backfill', true], ['count of walls', true], ['count of said', true], ['tools in talks', true], ['hook runs', true], ['usual speed of the day', true], ['collect of code edits', true]]);
     db().run('DROP TRIGGER stop_calls');
     step();
     expect(count('SELECT COUNT(*) AS n FROM api_calls')).toBe(2);
