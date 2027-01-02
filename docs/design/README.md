@@ -32,7 +32,7 @@
 | 커서 모양 | 없음 | [커서](samples/cursors.md) | css 곳곳 |
 | 누를 것의 크기, 올림·누름·고름·못 누름 | [components.md](components.md) | [크기와 상태](samples/states.md) | `web/components/kit/kit.css` |
 | 화살표, 기호 | [icons.md](icons.md) | [기호](samples/icons.md), [화살표와 글자 기호](samples/symbols.md) | `web/components/kit/Icon.tsx` |
-| 움직임, 몇 초 | [motion.md](motion.md) | [움직임의 길이](samples/durations.md) | `web/themes/base.css`, `web/lib/` |
+| 움직임, 몇 초 | [motion.md](motion.md), [누르면 이어지는 모습](parts/press-motion.md) | [움직임의 길이](samples/durations.md) | `web/themes/base.css`, `web/lib/` |
 | 창을 줄이고 키울 때 | [window.md](window.md), [layout.md](layout.md) | [창 너비](samples/widths.md) | `web/app/window/` |
 | 무엇이 어디에 있나, 처음 읽는 동안 | [layout.md](layout.md) | 아래 화면 표 | `web/app/window/` |
 | 그래프가 그리는 값, 눈금 | [charts.md](charts.md) | [선 굵기](samples/lines.md)의 「그림 안의 선」 | `web/components/picture/` |
@@ -85,7 +85,7 @@
 
 | 화면 | 배치와 부품 | 그림과 움직임 | 무엇을 보이나(기획) | 파일 |
 |---|---|---|---|---|
-| 오늘 | [layout.md](layout.md), [이전 시각](parts/time-travel.md), [Mac 사용 현황](parts/mac-usage.md) | [charts.md](charts.md), [motion.md](motion.md) | [오늘](../product/5.8/today.md) | `web/features/today/` |
+| 오늘 | [layout.md](layout.md), [이전 시각](parts/time-travel.md), [Mac 사용 현황](parts/mac-usage.md) | [charts.md](charts.md), [motion.md](motion.md), [누르면 이어지는 모습](parts/press-motion.md) | [오늘](../product/5.8/today.md) | `web/features/today/` |
 | 대화 | [layout.md](layout.md), [생성·수정한 파일](parts/made-files.md) | [charts.md](charts.md) | [대화](../product/5.8/talks.md) | `web/features/talks/` |
 | 문서 | [layout.md](layout.md) | [charts.md](charts.md) | [문서](../product/5.8/documents.md) | `web/features/docs/` |
 | 설정 | [설정 화면](parts/settings.md) | 없음 | [패널](../product/5.8/panels.md) | `web/features/settings/` |
