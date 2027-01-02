@@ -1363,7 +1363,7 @@
   "panels.tool-no-match": "没有匹配的工具",
   "panels.tool-none": "还没有使用工具",
   "panels.tool-one": "只有1个请求的对话无需筛选",
-  "panels.tool-say": "条形表示使用该工具的请求数。点按即可只看这些请求。",
+  "panels.tool-say": "条形表示耗时。点按即可只看使用该工具的请求。",
   "panels.tool-skill": "技能",
   "panels.tool-slowest": "耗时最长的一步",
   "panels.tool-title": "工具与耗时",

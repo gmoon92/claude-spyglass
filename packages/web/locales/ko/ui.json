@@ -1363,7 +1363,7 @@
   "panels.tool-no-match": "일치하는 도구가 없습니다",
   "panels.tool-none": "아직 쓴 도구가 없습니다",
   "panels.tool-one": "요청이 1개인 대화에서는 거르지 않습니다",
-  "panels.tool-say": "막대는 그 도구를 쓴 요청 수입니다. 누르면 그 요청만 보입니다.",
+  "panels.tool-say": "막대는 걸린 시간입니다. 누르면 그 도구를 쓴 요청만 보입니다.",
   "panels.tool-skill": "스킬",
   "panels.tool-slowest": "가장 오래 걸린 하나",
   "panels.tool-title": "도구와 걸린 시간",
