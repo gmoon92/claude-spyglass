@@ -167,7 +167,6 @@
     "packages/web/src/components/picture/Picture.tsx": 1,
     "packages/web/src/features/today/TodayScreen.tsx": 2,
     "packages/web/src/features/today/today.css": 8,
-    "packages/web/src/menubar/MenuBar.tsx": 2,
     "packages/web/src/menubar/menubar.css": 2,
     "packages/web/src/themes/theme-picker.css": 1
   },
@@ -268,6 +267,7 @@
   "picture-seat": {
     "packages/web/src/themes/clock/pictures.js": 5,
     "packages/web/src/themes/landscape/pictures.js": 7,
-    "packages/web/src/themes/stone/pictures.js": 6
+    "packages/web/src/themes/stone/pictures.js": 6,
+    "packages/web/src/themes/tree/pictures.js": 2
   }
 }

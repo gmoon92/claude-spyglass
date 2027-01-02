@@ -8,6 +8,8 @@
  * 메모리는 프로세스마다의 값을 더한 것이라 함께 쓰는 만큼 겹쳐 세어진다 — 화면은 「약」을 붙인다.
  * 재지 못한 값은 null 이고 0 이 아니다. 가리기를 켜면 화면이 숨길 글: name, project, doing.
  *
+ * longResting 은 「다듬기」의 오래 대기하는 대화다. 웹은 이 꾸러미에서 값을 가져오지 못해 computer-rows.ts 에 같은 것을 둔다. 같은지는 시험이 본다.
+ *
  * 의존성: 없음(웹 번들에도 들어간다).
  */
 
@@ -59,4 +61,12 @@ export interface ThisComputer {
   hour: Array<{ at: number; all: number; claude: number | null }>;
   /** 일하는 것, 나를 기다리는 것, 쉬는 것 차례. 그 안에서 많이 쓰는 것부터. */
   talks: ComputerTalk[];
+}
+
+const LONG_REST_MS = 3 * 3_600_000;
+
+/** 세 시간 넘게 쉬면서 메모리를 쥔 대화. */
+export function longResting({ talks, asOf }: Pick<ThisComputer, 'talks' | 'asOf'>): { talks: ComputerTalk[]; memory: number } {
+  const held = talks.filter((t) => t.state === 'idle' && t.memory !== null && t.since !== null && asOf - t.since >= LONG_REST_MS);
+  return { talks: held, memory: held.reduce((sum, t) => sum + (t.memory ?? 0), 0) };
 }

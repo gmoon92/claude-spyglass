@@ -6,15 +6,18 @@
 import type { Database } from 'bun:sqlite';
 import type { NowAwayKind } from '@spyglass/types';
 
+/** trim 은 「다듬기」의 목록에서 제외한 것이다(trim-seen.ts). 「지금」의 주소로는 적지 않는다. */
+type AwayKind = NowAwayKind | 'trim';
+
 export const AWAY_KINDS: readonly NowAwayKind[] = ['permission', 'question', 'stuck', 'finished', 'todo', 'repeat', 'wall'];
 
 /** at 은 사람이 본 줄의 때다. 그 뒤에 온 기록은 본 적이 없으니 치우지 않는다. */
-export function putAway(db: Database, { kind, key, at }: { kind: NowAwayKind; key: string; at: number }): void {
+export function putAway(db: Database, { kind, key, at }: { kind: AwayKind; key: string; at: number }): void {
   db.query('INSERT INTO put_away (kind, key, at) VALUES (?, ?, ?) ON CONFLICT (kind, key) DO UPDATE SET at = MAX(at, excluded.at)').run(kind, key, at);
 }
 
 /** 되돌린다. 치운 적이 없으면 false. */
-export function bringBack(db: Database, kind: NowAwayKind, key: string): boolean {
+export function bringBack(db: Database, kind: AwayKind, key: string): boolean {
   return db.query('DELETE FROM put_away WHERE kind = ? AND key = ?').run(kind, key).changes > 0;
 }
 
@@ -24,6 +27,6 @@ export function isPutAway(db: Database, kind: NowAwayKind, { key, at }: { key: s
 }
 
 /** 치운 줄의 열쇠 모두. */
-export function putAwayKeys(db: Database, kind: NowAwayKind): string[] {
+export function putAwayKeys(db: Database, kind: AwayKind): string[] {
   return db.query('SELECT key FROM put_away WHERE kind = ?').values(kind).map(([key]) => key as string);
 }

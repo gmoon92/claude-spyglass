@@ -119,7 +119,7 @@ contextBridge.exposeInMainWorld('electronAPI', Object.freeze({
     },
     onOpenDialog: (cb) => {
       if (typeof cb !== 'function') return () => {};
-      // 화면이 확인 창을 열었다고 답한다 — 답이 없으면 앱이 macOS 확인 창으로 대신한다(main.js openDialogInWindow).
+      // 화면이 확인 창을 열었다고 답한다 — 답이 없으면 앱이 macOS 확인 창으로 대신한다(main.js openInWindow).
       const handler = (_event, id) => {
         try { cb(); } catch { return; }
         ipcRenderer.send('update:open-dialog-ack', id);
@@ -129,6 +129,20 @@ contextBridge.exposeInMainWorld('electronAPI', Object.freeze({
       return () => {
         ipcRenderer.removeListener('update:open-dialog', handler);
         if (ipcRenderer.listenerCount('update:open-dialog') === 0) ipcRenderer.send('update:dialog-ready', false);
+      };
+    },
+    // 메뉴의 「업데이트 확인…」을 누른 결과. 새 버전이 있으면 onOpenDialog 로 온다.
+    onFound: (cb) => {
+      if (typeof cb !== 'function') return () => {};
+      const handler = (_event, id, found) => {
+        try { cb(found); } catch { return; }
+        ipcRenderer.send('update:open-dialog-ack', id);
+      };
+      ipcRenderer.on('update:found', handler);
+      ipcRenderer.send('update:found-ready', true);
+      return () => {
+        ipcRenderer.removeListener('update:found', handler);
+        if (ipcRenderer.listenerCount('update:found') === 0) ipcRenderer.send('update:found-ready', false);
       };
     },
   }),

@@ -1,7 +1,7 @@
 /**
  * components/picture/items.ts — 그림에서 고를 수 있는 것과 그 차례. 그림이 아니라 값에서 낸다.
  *
- * 세 테마가 같은 것을 같은 차례로 고르게 하고, 마우스와 키보드가 같은 기록을 주게 한다.
+ * 모든 테마가 같은 것을 같은 차례로 고르게 하고, 마우스와 키보드가 같은 기록을 주게 한다.
  * 테마의 hit 은 kind 와 id 만 맞으면 된다:
  *   rest = 그 시각에 쓴 것 모두, hour_ts(테마가 hour 로 답해도 같은 것이다) · day = 그 지역의 2027-01-01(path 는 칸 번호)
  *   talk = 대화 id, 누른 시각은 at, 꽃처럼 파일을 남긴 표시면 made · turn = 그 칸의 turnId · mark = 대화 id + kind(예: s3waiting) · sky = 막히기 시작한 때(from) · clear = 「또」의 번호

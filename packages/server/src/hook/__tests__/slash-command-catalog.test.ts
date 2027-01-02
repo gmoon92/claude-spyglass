@@ -17,7 +17,7 @@ import { join } from 'node:path';
 import { unlinkSync } from 'node:fs';
 import { SpyglassDatabase, createRequest, createSession, getRetentionCutoffTs, setMetadata, upsertMetaDocument } from '@spyglass/storage';
 import { resolveSlashCommand } from '../slash-command';
-import { backfillSlashCommands, slashNamesKnownFrom } from '../slash-command-backfill';
+import { backfillSlashCommands, slashNamesKnownFrom, startSlashCommandBackfill } from '../slash-command-backfill';
 import { linkExpansionToPrompt } from '../prompt-expansion';
 import { handleHookHttpRequest } from '../http-entry';
 
@@ -198,6 +198,29 @@ describe('backfillSlashCommands — 이전 행 채우기', () => {
       other.close();
     }
     expect(row('p1').slash_command).toBe('commit');
+  });
+
+  it('쓰기 잠금을 기다리다 지면 30초 뒤에 이어서 끝까지 채운다', () => {
+    seed();
+    db.instance.run('PRAGMA busy_timeout = 1');
+    const other = new Database(TEST_DB_PATH);
+    const waits: Array<{ run: () => void; ms: number }> = [];
+    const timer = spyOn(globalThis, 'setTimeout').mockImplementation(((run: () => void, ms: number) => { waits.push({ run, ms }); return { unref() {} }; }) as unknown as typeof setTimeout);
+    const warn = spyOn(console, 'warn').mockImplementation(() => {});
+    try {
+      startSlashCommandBackfill(db.instance, null, () => true);
+      other.run('BEGIN IMMEDIATE');
+      waits.shift()!.run();
+      other.run('COMMIT');
+      expect(waits.map((w) => w.ms)).toEqual([30_000]); // 한 번 질 때마다 메인이 5초를 기다렸으니 곧바로 다시 하지 않는다
+      for (let next = waits.shift(); next; next = waits.shift()) next.run();
+    } finally {
+      timer.mockRestore();
+      warn.mockRestore();
+      other.close();
+    }
+    expect(row('p1').slash_command).toBe('commit');
+    expect(slashNamesKnownFrom(db.instance)).toBeLessThan(Infinity);
   });
 
   it('묶음을 고를 때 남은 요청을 모두 읽어 정렬하지 않는다. 메인 스레드에서 돌아 그만큼 훅이 멈춘다', () => {

@@ -1,5 +1,5 @@
 /**
- * lib/opening.ts — 열리고 바뀌는 모습: 상세는 누른 자리에서 펼쳐지고 그 자리로 접힌다. 장면은 옅게 이어지고, 메뉴와 패널은 미끄러져 온다
+ * lib/opening.ts — 열리고 바뀌는 모습: 상세는 누른 자리에서 펼쳐지고 그 자리로 접힌다. 장면은 옅게 이어지고, 메뉴는 미끄러져 온다. 줄과 패널은 hooks/use-settling.ts
  *
  * 누름을 기다리게 하지 않는다. 내용은 처음부터 다 있고 보이는 모양만 움직인다. 빠르게 여러 번 누르면 마지막 것이 이긴다.
  * 자리(transform), 자르기(clip-path), 짙기(opacity)만 바꾼다. 너비를 장마다 바꾸면 글이 장마다 다시 접힌다.
@@ -18,9 +18,9 @@ const AROUND = 24;
 /** 처음 보이는 조각의 가장 작은 크기. */
 const LEAST = 40;
 const SCENE_PART = 0.7;
-const EASE = 'cubic-bezier(.2, .8, .2, 1)';
+export const EASE = 'cubic-bezier(.2, .8, .2, 1)';
 /** 접히는 것은 끝으로 갈수록 빨라진다. 사람은 이미 다음 것을 보고 있다. */
-const EASE_SHUT = 'cubic-bezier(.4, 0, 1, 1)';
+export const EASE_SHUT = 'cubic-bezier(.4, 0, 1, 1)';
 
 let press: Press | null = null;
 if (typeof document !== 'undefined') {
@@ -33,8 +33,8 @@ if (typeof document !== 'undefined') {
 }
 
 /** 길이는 테마를 단 요소 안에서만 읽힌다. 장면을 담은 틀은 그 바깥이다. */
-const msOf = (el: Element, name: '--move' | '--shut' = '--move'): number => parseFloat(getComputedStyle(el.closest('[data-theme]') ?? document.querySelector('[data-theme]') ?? el).getPropertyValue(name)) * 1000 || 0;
-const canMove = (el: Element | null): el is HTMLElement => el instanceof HTMLElement && typeof el.animate === 'function' && !prefersReducedMotion();
+export const msOf = (el: Element, name: '--move' | '--shut' | '--quick' = '--move'): number => parseFloat(getComputedStyle(el.closest('[data-theme]') ?? document.querySelector('[data-theme]') ?? el).getPropertyValue(name)) * 1000 || 0;
+export const canMove = (el: Element | null): el is HTMLElement => el instanceof HTMLElement && typeof el.animate === 'function' && !prefersReducedMotion();
 
 /** 처음 보이는 조각이 네 변에서 얼마나 안쪽인가. 누른 자리가 열릴 칸의 밖이어도 칸 안의 가장 가까운 곳이다. */
 export function cutOf(from: Omit<Press, 'at'>, box: { left: number; right: number; top: number; bottom: number }): [number, number, number, number] {
@@ -144,21 +144,4 @@ export function useMenuSlide(left: number): void {
     if (by < 0) slide(menu, [{ clipPath: `inset(0 ${-by}px 0 0 round 18px)` }, { clipPath: 'inset(0 0 0 0 round 18px)' }]);
     for (const el of menu.children) slide(el, [{ opacity: 0, transform: `translateX(${Math.sign(by) * 12}px)` }, { opacity: 1, transform: 'none' }]);
   }, [left]);
-}
-
-/**
- * 켠 패널은 오른쪽에서 들어온다. 본문은 그 전에 한 번 비켜 있다. 장면을 옮겨 나타난 것은 옅게 들어오므로(useSceneFade) 밀지 않는다.
- * @param shown 지금 보이는 패널의 이름
- */
-export function usePanelSlide(scene: string, shown: string[]): void {
-  const last = useRef<{ scene: string; shown: string[] }>();
-  useBeforePaint(() => {
-    const was = last.current;
-    last.current = { scene, shown };
-    if (was?.scene !== scene) return;
-    for (const id of shown) {
-      const el = was.shown.includes(id) ? null : document.querySelector(`.panels > [data-panel="${id}"]`);
-      if (el) slide(el, [{ transform: 'translateX(100%)', opacity: 0.3 }, { transform: 'none', opacity: 1 }]);
-    }
-  }, [scene, shown.join()]); // eslint-disable-line react-hooks/exhaustive-deps
 }

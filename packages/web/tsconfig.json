@@ -14,7 +14,8 @@
     "resolveJsonModule": true,
     "baseUrl": ".",
     "paths": {
-      "@spyglass/types": ["../types/src/index.ts"]
+      "@spyglass/types": ["../types/src/index.ts"],
+      "@spyglass/types/release-notes": ["../types/src/release-notes.ts"]
     }
   },
   "include": [

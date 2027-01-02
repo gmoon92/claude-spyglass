@@ -1,8 +1,8 @@
 /**
  * components/panels/ToolsPanel.tsx — 도구와 걸린 시간(K17), 도구로 거르기
  *
- * 이 대화가 무엇을 많이 했고 무엇이 오래 걸렸나. 막대는 그 도구를 쓴 요청의 수다. 누르면 가운데의 그림과 목록에 그 요청만 남는다(talk-sift).
- * 스킬, 맡긴 일, 물음은 걸린 시간을 모르므로 적지 않는다. 요청이 하나면 거를 것이 없어 누르지 못한다.
+ * 이 대화가 무엇을 많이 했고 무엇이 오래 걸렸나. 막대는 잰 시간 가운데 그 도구의 몫이다. 누르면 가운데의 그림과 목록에 그 요청만 남는다(talk-sift).
+ * 스킬, 맡긴 일, 물음은 걸린 시간을 모르므로 막대를 그리지 않는다. 요청이 하나면 거를 것이 없어 누르지 못한다.
  */
 import { useState, type ReactElement } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -60,10 +60,9 @@ function Tools({ value, talkId }: { value: TalkTools; talkId: string }): ReactEl
   const word = seek.trim().toLowerCase();
   const picked = pick && 'tool' in pick ? tools.find((tool) => tool.key === pick.tool) : undefined;
   const group = pick && 'group' in pick ? pick.group : picked ? groupOf(picked) : null;
-  const fits = tools.filter((tool) => (word ? toolName(t, tool).toLowerCase().includes(word) : group === null || groupOf(tool) === group))
-    .sort((a, b) => b.turns.length - a.turns.length);
+  const fits = tools.filter((tool) => (word ? toolName(t, tool).toLowerCase().includes(word) : group === null || groupOf(tool) === group));
   const shown = all || word || group ? fits : fits.slice(0, ROWS);
-  const most = Math.max(1, ...fits.map((tool) => tool.turns.length));
+  const spent = tools.reduce((sum, tool) => sum + (tool.ms ?? 0), 0);
   const canSift = of > 1;
   const choose = (tool: TalkTool): void => {
     // 좁은 창에서는 패널이 남은 요청을 덮는다.
@@ -72,9 +71,9 @@ function Tools({ value, talkId }: { value: TalkTools; talkId: string }): ReactEl
 
   const row = (tool: TalkTool): ReactElement => (
     <>
-      <span className="panel-pair"><b>{toolName(t, tool)}</b><span>{of > 0 && t('ui:panels.tool-asks', { n: tool.turns.length.toLocaleString(), count: tool.turns.length })}</span></span>
-      {of > 0 && <span className="meter"><b style={{ width: `${(tool.turns.length / most) * 100}%` }} /></span>}
-      <small>{[t('ui:panels.times', { n: tool.calls.toLocaleString() }), tool.failed > 0 && t('ui:panels.tool-failed', { n: tool.failed }), tool.ms ? tookName(tool.ms) : null].filter(Boolean).join(' · ')}</small>
+      <span className="panel-pair"><b>{toolName(t, tool)}</b><span>{tool.ms ? tookName(tool.ms) : null}</span></span>
+      {tool.ms ? <span className="meter"><b style={{ width: `${(tool.ms / spent) * 100}%` }} /></span> : null}
+      <small>{[of > 0 && t('ui:panels.tool-asks', { n: tool.turns.length.toLocaleString(), count: tool.turns.length }), t('ui:panels.times', { n: tool.calls.toLocaleString() }), tool.failed > 0 && t('ui:panels.tool-failed', { n: tool.failed })].filter(Boolean).join(' · ')}</small>
     </>
   );
   return (

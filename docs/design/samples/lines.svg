@@ -1,0 +1,23 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="560" height="312" viewBox="0 0 560 312">
+<!-- design-samples 가 만든다. 손으로 고치지 않는다 -->
+<title>선 굵기</title>
+<rect x="0" y="0" width="560" height="312" rx="0" fill="#fafbf7"/>
+<text x="24" y="32" font-family="-apple-system, 'Apple SD Gothic Neo', 'Hiragino Sans', 'PingFang SC', sans-serif" font-size="12" font-weight="500" text-anchor="start" fill="#0f2a3f">1px</text>
+<path d="M96 28H536" stroke-width="1" stroke="#0f2a3f"/>
+<text x="24" y="64" font-family="-apple-system, 'Apple SD Gothic Neo', 'Hiragino Sans', 'PingFang SC', sans-serif" font-size="12" font-weight="500" text-anchor="start" fill="#0f2a3f">2px</text>
+<path d="M96 60H536" stroke-width="2" stroke="#0f2a3f"/>
+<text x="24" y="96" font-family="-apple-system, 'Apple SD Gothic Neo', 'Hiragino Sans', 'PingFang SC', sans-serif" font-size="12" font-weight="500" text-anchor="start" fill="#0f2a3f">2.5px</text>
+<path d="M96 92H536" stroke-width="2.5" stroke="#0f2a3f"/>
+<text x="24" y="128" font-family="-apple-system, 'Apple SD Gothic Neo', 'Hiragino Sans', 'PingFang SC', sans-serif" font-size="12" font-weight="500" text-anchor="start" fill="#0f2a3f">2.6px</text>
+<path d="M96 124H536" stroke-width="2.6" stroke="#0f2a3f"/>
+<text x="24" y="160" font-family="-apple-system, 'Apple SD Gothic Neo', 'Hiragino Sans', 'PingFang SC', sans-serif" font-size="12" font-weight="500" text-anchor="start" fill="#0f2a3f">3px</text>
+<path d="M96 156H536" stroke-width="3" stroke="#0f2a3f"/>
+<text x="24" y="192" font-family="-apple-system, 'Apple SD Gothic Neo', 'Hiragino Sans', 'PingFang SC', sans-serif" font-size="12" font-weight="500" text-anchor="start" fill="#0f2a3f">4px</text>
+<path d="M96 188H536" stroke-width="4" stroke="#0f2a3f"/>
+<text x="24" y="224" font-family="-apple-system, 'Apple SD Gothic Neo', 'Hiragino Sans', 'PingFang SC', sans-serif" font-size="12" font-weight="500" text-anchor="start" fill="#0f2a3f">5px</text>
+<path d="M96 220H536" stroke-width="5" stroke="#0f2a3f"/>
+<text x="24" y="256" font-family="-apple-system, 'Apple SD Gothic Neo', 'Hiragino Sans', 'PingFang SC', sans-serif" font-size="12" font-weight="500" text-anchor="start" fill="#0f2a3f">6px</text>
+<path d="M96 252H536" stroke-width="6" stroke="#0f2a3f"/>
+<text x="24" y="288" font-family="-apple-system, 'Apple SD Gothic Neo', 'Hiragino Sans', 'PingFang SC', sans-serif" font-size="12" font-weight="500" text-anchor="start" fill="#0f2a3f">12px</text>
+<path d="M96 284H536" stroke-width="12" stroke="#0f2a3f"/>
+</svg>

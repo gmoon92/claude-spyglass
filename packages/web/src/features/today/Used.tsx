@@ -3,6 +3,7 @@ import { useEffect, useRef, useState, type ReactElement, type ReactNode } from '
 import { useTranslation } from 'react-i18next';
 import type { DayUsed } from '@spyglass/types';
 import { usedName } from '../../components/picture/words';
+import { useFadeShut } from '../../hooks/use-settling';
 
 const KINDS = [['input', 'ui:today.kind-input'], ['cache_write', 'ui:today.kind-cache-write'], ['cache_read', 'ui:today.kind-cache-read'], ['output', 'ui:today.kind-output']] as const;
 
@@ -11,6 +12,8 @@ export function Used({ tokens, label, children }: { tokens: DayUsed['tokens']; l
   const { t } = useTranslation();
   const [open, setOpen] = useState(false);
   const box = useRef<HTMLSpanElement>(null);
+  const card = useRef<HTMLSpanElement>(null);
+  useFadeShut(card, open);
   useEffect(() => {
     if (!open) return undefined;
     const away = (e: PointerEvent): void => { if (!box.current?.contains(e.target as Node)) setOpen(false); };
@@ -27,7 +30,7 @@ export function Used({ tokens, label, children }: { tokens: DayUsed['tokens']; l
     <span className="today-used" ref={box}>
       <button type="button" aria-label={label} aria-expanded={open} data-tip={open ? undefined : t('ui:today.how')} onClick={() => setOpen(!open)}>{children}</button>
       {open && (
-        <span className="today-kinds" role="note">
+        <span ref={card} className="today-kinds" role="note">
           {KINDS.map(([kind, key]) => <span key={kind}><i>{t(key)}</i><b>{t('ui:today.tokens', { n: usedName(tokens[kind]) })}</b></span>)}
           <small>{t('ui:today.how')}</small>
         </span>

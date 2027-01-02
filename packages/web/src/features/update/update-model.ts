@@ -8,7 +8,7 @@
  *    "설치됨 · 재시작 필요" 같은 중간 상태는 'update' 하나로 보인다.
  *  - 확인 창 주 버튼, 자동으로 한 번 열지, 완료 띠를 보일지를 정한다.
  *
- * 의존성: @spyglass/types(UpdateInfo 계약). 호출 흐름: use-update-flow·UpdateBadge·UpdateDialog → 이 모듈.
+ * 의존성: @spyglass/types(UpdateInfo 계약). 호출 흐름: use-update-flow · update-notice → 이 모듈.
  */
 import type { UpdateInfo } from '@spyglass/types';
 
@@ -95,7 +95,8 @@ export function resolveUpdateInfo(p: VersionPayloadLike | null | undefined): Upd
 export function mergeDesktop(server: UpdateInfo, desktop: unknown): UpdateInfo {
   if (!desktop || typeof desktop !== 'object') return server;
   const contract = fromContract(desktop, server.current);
-  if (contract) return contract;
+  // 끝난 것은 다시 뜬 서버만 안다. 앱은 늘 비워 보낸다.
+  if (contract) return { ...contract, done: contract.done ?? server.done };
   const d = desktop as { available?: unknown; version?: unknown; installing?: unknown };
   const version = typeof d.version === 'string' ? showTag(d.version) : server.version;
   if (d.installing === true) return { ...server, state: 'installing', version, action: 'app', phase: 'install', failure: null };

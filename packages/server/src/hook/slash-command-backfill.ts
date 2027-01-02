@@ -21,7 +21,7 @@
  * 의존성: @spyglass/storage decodeText·getMetadata·setMetadata, ./slash-command
  */
 
-import type { Database } from 'bun:sqlite';
+import { SQLiteError, type Database } from 'bun:sqlite';
 import { decodeText, getMetadata, getRetentionCutoffTs, logVerbose, setMetadata } from '@spyglass/storage';
 import { resolveSlashCommand } from './slash-command';
 
@@ -136,6 +136,8 @@ function decodeOrNull(value: string | null, algo: string | null, key: Buffer | n
 /** 메인 스레드에서 돌아 한 번이 길면 그만큼 훅이 기다린다. 조금씩 자주 돈다. */
 const TICK_MS = 50;
 const ROWS_PER_TICK = 100;
+/** 잠금을 기다리다 지면 메인이 이미 5초(busy_timeout)를 섰다. 곧바로 다시 하면 그동안 훅이 막힌다. */
+const RETRY_MS = 30_000;
 
 /** 서버 시작 뒤 배경으로 채운다 — 시작을 막지 않는다. isCurrent 가 false 면 멈춘다(다음 시작 때 이어 한다). */
 export function startSlashCommandBackfill(db: Database, key: Buffer | null, isCurrent: () => boolean): void {
@@ -148,6 +150,7 @@ export function startSlashCommandBackfill(db: Database, key: Buffer | null, isCu
       if (!r.done) { setTimeout(tick, TICK_MS).unref?.(); return; }
       if (!r.skipped) logVerbose(`[Server] slash command backfilled: ${total} row(s)`);
     } catch (err) {
+      if (err instanceof SQLiteError && err.code?.startsWith('SQLITE_BUSY')) { setTimeout(tick, RETRY_MS).unref?.(); return; }
       console.warn('[Server] slash command backfill stopped:', err);
     }
   };

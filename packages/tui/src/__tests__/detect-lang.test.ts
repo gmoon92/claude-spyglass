@@ -5,7 +5,7 @@
  *   1. CLI 플래그 (--lang ko | --lang=ko)
  *   2. SPYGLASS_LANG 환경변수
  *   3. LANG / LC_ALL 환경변수
- *   4. DEFAULT_LANG ('ko')
+ *   4. DEFAULT_LANG ('en')
  */
 
 import { describe, expect, test } from 'bun:test';
@@ -90,16 +90,16 @@ describe('detectLang — LANG / LC_ALL env (priority 3)', () => {
   });
 
   test('unknown LANG falls through to DEFAULT_LANG', () => {
-    expect(detectLang([], { LANG: 'fr_FR.UTF-8' })).toBe('ko');
+    expect(detectLang([], { LANG: 'fr_FR.UTF-8' })).toBe('en');
   });
 });
 
 describe('detectLang — DEFAULT_LANG fallback (priority 4)', () => {
-  test('no args, empty env → ko', () => {
-    expect(detectLang([], {})).toBe('ko');
+  test('no args, empty env → en', () => {
+    expect(detectLang([], {})).toBe('en');
   });
 
-  test('all unknown inputs → ko', () => {
-    expect(detectLang(['--verbose'], { SPYGLASS_LANG: 'xx', LANG: 'zz' })).toBe('ko');
+  test('all unknown inputs → en', () => {
+    expect(detectLang(['--verbose'], { SPYGLASS_LANG: 'xx', LANG: 'zz' })).toBe('en');
   });
 });

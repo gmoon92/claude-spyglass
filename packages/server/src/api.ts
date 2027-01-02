@@ -38,6 +38,7 @@ import { getReadRunner } from './runtime/read-runner';
 import { hubMeasureRouter } from './routes/hub-measure';
 import { projectAliasesRouter } from './routes/project-aliases';
 import { nowAwayRouter } from './routes/now-away';
+import { trimRouter } from './routes/trim';
 import { againDoorRouter } from './routes/again-door';
 import { docsHealthVerdictsRouter } from './routes/docs-health-verdicts';
 import { docsHealthRouter } from './routes/docs-health';
@@ -49,9 +50,10 @@ import { settingsRouter } from './routes/settings';
 import { statusRouter } from './routes/status';
 import { alertsRouter } from './routes/alerts';
 import { updatePromptRouter } from './routes/update-prompt';
+import { noticeStarRouter } from './routes/notice-star';
 import { codeCommitRouter } from './routes/code-history';
 import { talkFileSavedRouter } from './routes/talk-files';
-import { thisComputerRouter } from './routes/this-computer';
+import { thisComputerRouter, type ReadInside } from './routes/this-computer';
 
 // =============================================================================
 // 라우터 fan-out
@@ -135,10 +137,13 @@ async function dispatchApi(req: Request, db: Database): Promise<Response> {
   if (settingsResponse) return settingsResponse;
 
   // /api/status — 상태 한 번에(비동기 — settings.json·셸 프로필 파일 IO). 대시보드 한 줄·설정 한 장·doctor 공용 판정.
-  // /api/update/prompt·/api/update/notes — 업데이트 확인 창의 기록·바뀐 점(비동기 — POST 본문·GitHub 조회).
+  // /api/update/prompt·/api/update/notes — 업데이트 안내의 기록·배포 글의 표시(비동기 — POST 본문·GitHub 조회).
   //   /api/update(POST 설치)는 versionRouter 의 정확 일치라 겹치지 않는다.
   const updatePromptResponse = await updatePromptRouter(req, db);
   if (updatePromptResponse) return updatePromptResponse;
+
+  const noticeStarResponse = await noticeStarRouter(req, db);
+  if (noticeStarResponse) return noticeStarResponse;
 
   const alertsResponse = await alertsRouter(req, db);
   if (alertsResponse) return alertsResponse;
@@ -151,11 +156,14 @@ async function dispatchApi(req: Request, db: Database): Promise<Response> {
     if (res) return res;
   }
 
-  if (method === 'GET' && path === '/api/hook-tools') markHookToolsAsked(db); // 이때부터 모은다
+  if (method === 'GET' && (path === '/api/hook-tools' || path === '/api/trim')) markHookToolsAsked(db); // 이때부터 모은다
 
   // 나머지 GET 은 DB 만 읽는다 — 서버에서는 Worker 가 읽는다(runtime/read-runner.ts).
   const reader = getReadRunner();
-  const computer = await thisComputerRouter(req, db, async (at) => (reader ? reader.get(at) : runReadRoute(new Request(at), db)));
+  const readInside: ReadInside = async (at) => (reader ? reader.get(at) : runReadRoute(new Request(at), db));
+  const trim = await trimRouter(req, db, readInside);
+  if (trim) return trim;
+  const computer = await thisComputerRouter(req, db, readInside);
   if (computer) return computer;
   const commit = await codeCommitRouter(req, db);
   if (commit) return commit;

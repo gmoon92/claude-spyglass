@@ -6,6 +6,8 @@ tag=${1:?vX.Y.Z}
 git rev-parse --verify "refs/tags/$tag^{commit}" >/dev/null
 previous=$(git describe --tags --match 'v[0-9]*.[0-9]*.[0-9]*' --abbrev=0 "$tag^" 2>/dev/null || true)
 file="docs/releases/$tag.md"
+# 네 언어 가운데 하나라도 빠진 글은 공개하지 않는다. 원고가 없으면 빈 글로 읽혀 여기서 멈춘다.
+node "$(dirname "$0")/check-release-notes.mjs" "$tag" <(git show "$tag:$file" 2>/dev/null || true)
 if git cat-file -e "$tag:$file" 2>/dev/null; then
   notes=$(git show "$tag:$file")
   [[ -n "${notes//[[:space:]]/}" ]] || { echo "빈 릴리스 노트 $file" >&2; exit 1; }

@@ -54,6 +54,7 @@ export const updateOffer = createUpdateOffer({ runningVersion: () => app.getVers
  * 창·세션 쪽 — main.js 가 startAutoUpdate 로 넣는다.
  *   inWindow       : 창 안 확인 창을 띄울 수 있는 화면이 있는가(preload onOpenDialog 를 등록한 우리 화면)
  *   openInWindow   : 그 화면에 확인 창을 열게 한다(창을 앞으로). 화면이 열었다고 답하지 않으면 false(Promise 가능)
+ *   showFoundInWindow : 그 화면에 「업데이트 확인…」의 결과를 보이게 한다. 못 보이면 false
  *   isForeground   : 앱 창이 앞에 있는가(알림은 뒤에 있을 때만)
  *   activeSessions : 이 업데이트가 끊는 프록시 세션 수(quit-guard restartCutsSessions)
  *   onServerRestarted : 서버만 올린 뒤 화면 다시 불러오기
@@ -61,6 +62,7 @@ export const updateOffer = createUpdateOffer({ runningVersion: () => app.getVers
 let ui = {
   inWindow: () => false,
   openInWindow: () => false,
+  showFoundInWindow: () => false,
   isForeground: () => false,
   activeSessions: async () => 0,
   onServerRestarted: async () => {},
@@ -277,7 +279,7 @@ async function fail(reason, output, command) {
 /**
  * 업데이트 확인 entry point.
  * @param {{ interactive?: boolean }} [opts] interactive=true(메뉴 "업데이트 확인…")면 결과를 보여 준다 —
- *   제안이 있으면 확인 창, 없으면 최신·아직 설치할 수 없음·확인 실패 창.
+ *   제안이 있으면 확인 창, 없으면 최신·아직 설치할 수 없음·확인 실패. 창이 열려 있으면 그 안에서 보인다.
  */
 export async function checkForUpdates(opts = {}) {
   const interactive = opts.interactive === true;
@@ -307,11 +309,14 @@ export async function checkForUpdates(opts = {}) {
   }
   if (!interactive) return;
   if (updateOffer.plan()) { await openUpdateDialog(); return; }
+  const kind = outcome === 'latest' || outcome === 'not-ready' ? outcome : 'failed';
+  const version = kind === 'latest' ? app.getVersion() : kind === 'not-ready' ? normalizeTag(release.tag_name) : null;
+  if (await ui.showFoundInWindow({ kind, version })) return;
   const t = text();
-  if (outcome === 'latest') {
-    await dialog.showMessageBox({ type: 'info', title: t.upToDate.title, message: t.upToDate.message(app.getVersion()), buttons: [t.ok] });
-  } else if (outcome === 'not-ready') {
-    await dialog.showMessageBox({ type: 'info', title: t.notReady.title, message: t.notReady.message(normalizeTag(release.tag_name)), buttons: [t.ok] });
+  if (kind === 'latest') {
+    await dialog.showMessageBox({ type: 'info', title: t.upToDate.title, message: t.upToDate.message(version), buttons: [t.ok] });
+  } else if (kind === 'not-ready') {
+    await dialog.showMessageBox({ type: 'info', title: t.notReady.title, message: t.notReady.message(version), buttons: [t.ok] });
   } else {
     await dialog.showMessageBox({ type: 'warning', title: t.checkFailed.title, message: t.checkFailed.message, buttons: [t.ok] });
   }

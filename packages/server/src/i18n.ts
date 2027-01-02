@@ -38,7 +38,7 @@ let initialized = false;
  * 1. CLI flag: --lang ko | --lang=ko (argv 인자로 전달, 미전달 시 process.argv 폴백)
  * 2. SPYGLASS_LANG environment variable
  * 3. LANG / LC_ALL environment variable (e.g. ko_KR.UTF-8 → 'ko')
- * 4. DEFAULT_LANG ('ko')
+ * 4. DEFAULT_LANG ('en')
  */
 export function detectLang(
   argv: string[] = process.argv.slice(2),

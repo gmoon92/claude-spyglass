@@ -89,12 +89,13 @@ afterAll(() => {
 const updater = await import('../main/auto-updater.js');
 
 // 창·세션 쪽(main.js 가 넣는 ui) — 테스트가 상황마다 바꾼다.
-const ui = { inWindow: true, foreground: false, sessions: 0, opened: 0, restarted: 0, sessionPlans: [] };
+const ui = { inWindow: true, knowsFound: true, found: [], foreground: false, sessions: 0, opened: 0, restarted: 0, sessionPlans: [] };
 beforeAll(async () => {
   updater.startAutoUpdate(null, {
     ui: {
       inWindow: () => ui.inWindow,
       openInWindow: () => { if (!ui.inWindow) return false; ui.opened++; return true; },
+      showFoundInWindow: async (found) => { if (!ui.inWindow || !ui.knowsFound) return false; ui.found.push(found); return true; },
       isForeground: () => ui.foreground,
       activeSessions: async (plan) => { ui.sessionPlans.push(plan); return ui.sessions; },
       onServerRestarted: async () => { ui.restarted++; calls.order.push('reload'); },
@@ -105,7 +106,7 @@ beforeAll(async () => {
 
 beforeEach(() => {
   Object.assign(calls, { cask: 0, formula: 0, external: [], relaunch: 0, dialogs: [], notes: [], order: [] });
-  Object.assign(ui, { inWindow: true, foreground: false, sessions: 0, opened: 0, restarted: 0, sessionPlans: [] });
+  Object.assign(ui, { inWindow: true, knowsFound: true, found: [], foreground: false, sessions: 0, opened: 0, restarted: 0, sessionPlans: [] });
   Object.assign(brew, { installed: true, tap: '4.17.0', cask: { ok: true, output: 'cask ok', installs: null }, formula: { ok: true, output: 'formula ok' } });
   electronApp.isPackaged = true;
   dialogImpl = async () => ({ response: 1 });
@@ -179,6 +180,25 @@ describe('제안 하나 — 알림·메뉴는 창 안 확인 창을 연다', () 
     expect(ui.opened).toBe(1);
     expect(calls.dialogs).toHaveLength(0);
   });
+
+  const FOUND = [
+    ['최신', () => { latestTag = `v${RUNNING}`; }, { kind: 'latest', version: RUNNING }],
+    ['아직 설치할 수 없음', () => { latestTag = 'v4.17.6'; }, { kind: 'not-ready', version: '4.17.6' }],
+    ['확인 실패', () => { latestTag = null; }, { kind: 'failed', version: null }],
+  ];
+  for (const [name, arrange, found] of FOUND) {
+    it(`메뉴 "업데이트 확인…" 의 결과(${name})는 창 안에서, 창이 없거나 옛 화면이면 macOS 대화상자로`, async () => {
+      arrange();
+      await updater.checkForUpdates({ interactive: true });
+      expect(ui.found).toEqual([found]);
+      expect(calls.dialogs).toHaveLength(0);
+      ui.knowsFound = false;
+      await updater.checkForUpdates({ interactive: true });
+      expect(calls.dialogs).toHaveLength(1);
+      await updater.checkForUpdates();
+      expect(calls.dialogs).toHaveLength(1);
+    });
+  }
 });
 
 describe('[지금 업데이트] — 필요한 일을 끝까지', () => {
