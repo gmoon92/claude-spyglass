@@ -159,6 +159,9 @@ function useSettle(key: string, before: () => Looked | null, after: (was: Looked
 const rowName = (el: HTMLElement): string => el.dataset.slides ?? '';
 const rowsIn = (box: Element): HTMLElement[] => [...box.querySelectorAll<HTMLElement>('[data-slides]')];
 
+/** 미끄러지는 중이어도 그만큼을 뺀 제자리의 맨 위. 줄이 없으면 NaN 이라 무엇과도 같지 않다. */
+const restOf = (el: HTMLElement | undefined): number => (el ? el.getBoundingClientRect().top - Number(/^matrix\(.* (\S+)\)$/.exec(getComputedStyle(el).transform)?.[1] ?? 0) : NaN);
+
 /** 화면에 보이던 줄과 보이는 줄의 절반 이상이 그대로인가. */
 function isMostlySame(was: Looked, els: readonly HTMLElement[], place: Element): boolean {
   const view = windowOf(place);
@@ -206,23 +209,24 @@ function slideRows(was: Looked, steps: readonly Step[], stays: ReadonlySet<strin
 
 /**
  * 거르기, 제외와 되돌리기. 줄마다 data-slides 에 바뀌지 않는 이름을 적는다.
- * 줄이 거의 다 바뀌거나, 차례가 바뀌거나 사이에 줄이 끼어 서로 겹치면 바로 바뀐다. 목록이 짧아져 칸째 옮겨져도 그렇다. 옛 자리에서 떠나면 칸 위의 것을 덮는다.
+ * 줄이 거의 다 바뀌거나, 차례가 바뀌거나 사이에 줄이 끼어 서로 겹치면 바로 바뀐다. 첫 줄이 서는 자리가 옮겨져도 그렇다(목록이 짧아져 당겨지거나 위의 제목 줄이 접힘). 옛 자리에서 떠나면 줄 위의 것을 덮는다.
  * 정렬은 key 에 넣지 않는다.
  * @param box 줄을 담은 칸. 빠지는 줄의 모습도 이 안에 잠깐 놓인다.
  * @param key 거른 것의 이름. 이것이 바뀐 그리기에서만 움직인다. 새 기록이 들어와 밀린 것으로는 움직이지 않게, 줄의 이름을 이어 붙여 주지 않는다.
  */
 export function useRowsSlide(box: RefObject<HTMLElement>, key: string): void {
-  const top = useRef(0);
+  const top = useRef(NaN);
   useSettle(key, () => {
     if (!box.current) return null;
-    top.current = box.current.getBoundingClientRect().top;
-    return look(rowsIn(box.current), rowName, box.current);
+    const rows = rowsIn(box.current);
+    top.current = restOf(rows[0]);
+    return look(rows, rowName, box.current);
   }, (was) => {
     const place = box.current;
     if (!place) return;
-    const isHeld = Math.abs(place.getBoundingClientRect().top - top.current) <= 1;
     const [rows, view] = [rowsIn(place), windowOf(place)];
     rows.forEach(stop);
+    const isHeld = Math.abs(restOf(rows[0]) - top.current) <= 1;
     const steps = isHeld && isMostlySame(was, rows, place) ? stepsOf(was, rows, view) : null;
     if (steps) { slideRows(was, steps, new Set(rows.map(rowName)), place, view); return; }
     [...ghosts].filter(([, of]) => of.place === place).forEach(([copy]) => gone(copy));
