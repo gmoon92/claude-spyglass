@@ -11,6 +11,7 @@ import { useWhenHidden } from '../../lib/screen-visible';
 import { useLate } from '../../lib/use-late';
 import { useTheme } from '../../themes/theme-store';
 import { useRewindStore } from '../frame/rewind';
+import { OnePiece, usePhase, useTurn } from '../one-piece';
 import { buttonId } from './PanelButton';
 import { PanelMenu } from './PanelMenu';
 import { movePanel, onPanels, togglePanel, unfoldPanels, useNarrow, usePanelsStore, useTight } from './panels-store';
@@ -83,23 +84,37 @@ function PanelBox({ panel, place, onClose, onUp, onDown }: { panel: Panel; place
   const menu = useRef<HTMLButtonElement>(null);
   const why = panel.blocked?.(place);
   const past = useRewindStore((s) => s.until !== null);
+  const box = useRef<HTMLElement>(null);
+  const late = useTurn((s) => s.late) && Boolean(place.talkId);
+  // 다 읽지 못한 채 다른 대화로 바뀌면, 읽을 때까지 앞의 높이를 지킨다.
+  const tall = useRef<number>();
+  if (!late) tall.current = undefined;
+  else tall.current ??= box.current?.offsetHeight;
   // 자리를 옮기면 DOM 이 떼였다 붙어 초점을 잃는다.
   const move = (run: () => void) => () => { run(); requestAnimationFrame(() => menu.current?.focus()); };
   const moves = [
     ...(onUp ? [{ key: 'up', name: t('ui:panels.up'), pick: move(onUp) }] : []),
     ...(onDown ? [{ key: 'down', name: t('ui:panels.down'), pick: move(onDown) }] : []),
   ];
+  const inside = why ? <p className="panel-say">{t(why)}</p> : <Held say={t('ui:panels.broken')} again={t('ui:load-failed.retry')}><Suspense fallback={null}><Body panel={panel} place={place} go={leave} /></Suspense></Held>;
   return (
-    <section className="panel" data-panel={panel.id} aria-label={name}>
+    <section ref={box} className="panel" data-panel={panel.id} aria-label={name} style={tall.current === undefined ? undefined : { boxSizing: 'border-box', minHeight: tall.current }}>
       <header>
         <h2 data-tip={t(panel.whatKey)}>{panel.open ? <button type="button" onClick={() => { unfoldPanels(false); panel.open?.(place, leave); }}>{name}<GoIcon /></button> : name}</h2>
         {past && <span className="panel-now">{t('ui:rewind.panel-now')}</span>}
         {moves.length > 0 ? <PanelMenu button={menu} label={t('ui:panels.move', { name })} icon={<DotsIcon />} items={moves} className="panel-move" /> : null}
         <button type="button" className="panel-close" aria-label={t('ui:panels.close-name', { name })} data-tip={t('ui:panels.close')} onClick={onClose}><CloseIcon /></button>
       </header>
-      {why ? <p className="panel-say">{t(why)}</p> : <Held say={t('ui:panels.broken')} again={t('ui:load-failed.retry')}><Suspense fallback={null}><Body panel={panel} place={place} go={leave} /></Suspense></Held>}
+      {place.talkId ? <OnePiece of={place.talkId}><Part>{inside}</Part></OnePiece> : inside}
     </section>
   );
+}
+
+/** 대화 하나의 속. 앞 대화의 것과 새 대화의 것이 잠깐 함께 있다. */
+function Part({ children }: { children: ReactNode }): ReactElement {
+  const phase = usePhase();
+  const came = useRef(phase === 'coming').current;
+  return <div className="panel-part" data-phase={phase === 'shown' ? undefined : phase} data-came={came || undefined} {...(phase === 'shown' ? {} : { inert: '' })}>{children}</div>;
 }
 
 /** render 안의 오류도 Held 가 받게 한 겹 안에서 부른다. */

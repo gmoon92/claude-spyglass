@@ -9,6 +9,7 @@ import { fetchSessionSummary } from '../../lib/session-summary-api';
 import { useLate } from '../../lib/use-late';
 import { useLiveRead } from '../../lib/use-live-read';
 import { LoadFailed } from '../LoadFailed';
+import { useAwaited } from '../one-piece';
 
 export interface PanelReadProps<T> {
   path: string;
@@ -34,6 +35,7 @@ export function PanelRead<T>({ path, live, once, moves, empty, emptyFoot, childr
   useEffect(() => { if (once && read !== null) setKept({ path, value: read }); }, [once, path, read]);
   const value = own ? own.value : read;
   const late = useLate(waiting ? path : null);
+  useAwaited(waiting);
   if (waiting) return <p className="panel-say" role="status">{late ? t('ui:panels.reading') : null}</p>;
   if (value === null) return <div className="panel-say"><LoadFailed onRetry={again} /></div>;
   return children(value) ?? (typeof live === 'string' ? <NoneInTalk key={live} talkId={live} empty={empty} foot={emptyFoot} /> : <><p className="panel-say">{empty}</p>{emptyFoot}</>);

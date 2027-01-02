@@ -12,6 +12,7 @@ import { sessionPath } from '../../../app/browse-route';
 import { useLeave, useStay } from '../../../app/window/use-return';
 import { useLiveRead } from '../../../lib/use-live-read';
 import { LoadFailed } from '../../LoadFailed';
+import { useAwaited } from '../../one-piece';
 import { usedName, type T } from '../../picture/words';
 import type { PanelPlace } from '../types';
 import { aboutName, CAUSE_KEYS, savingsPath, savingsUrl, shareOf } from './savings-words';
@@ -25,7 +26,8 @@ export function SavingsPanel({ place: { talkId } }: { place: PanelPlace }): Reac
 function Savings({ talkId }: { talkId: string }): ReactElement {
   const { t: translate } = useTranslation();
   const t = translate as T;
-  const { value, failed, again } = useLiveRead<TalkSavings>(savingsUrl(talkId), talkId);
+  const { value, waiting, failed, again } = useLiveRead<TalkSavings>(savingsUrl(talkId), talkId);
+  useAwaited(waiting);
   const { pathname, search } = useLocation();
   const [leave, stay] = [useLeave(), useStay()];
   const inside = pathname === sessionPath(talkId) && new URLSearchParams(search).has('savings');

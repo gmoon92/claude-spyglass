@@ -413,6 +413,49 @@ describe('화면', () => {
     expect([text('h1'), text('.talks-facts b')]).toEqual(['ui:talks.cleaned', '5K']);
   });
 
+  describe('다른 대화로 옮기기', () => {
+    /** b 의 그림만 손에 쥐고 있다가 놓는다. */
+    const hold = (): ((ok: boolean) => Promise<void>) => {
+      const answer = vi.mocked(fetch).getMockImplementation()!;
+      const waiting: ((ok: boolean) => void)[] = [];
+      vi.mocked(fetch).mockImplementation((input, init) => (String(input) !== '/api/picture/talk?id=b' ? answer(input, init)
+        : new Promise((done) => { waiting.push((ok) => done(ok ? answer(input, init) : new Response('{}', { status: 500 }))); })));
+      return async (ok) => { await act(async () => waiting.splice(0).forEach((go) => go(ok))); await settle(); };
+    };
+    const body = (): HTMLElement => q<HTMLElement>('.talks-body:not([data-phase=coming])')!;
+    const press = (label: string) => act(async () => [...container.querySelectorAll<HTMLElement>('.talks-row')].find((e) => e.textContent!.includes(label))!.click());
+
+    it('고른 줄의 표시는 바로 옮기고, 오른쪽은 답이 올 때까지 앞 대화를 통째로 둔다', async () => {
+      turns = 3;
+      await open('/sessions/a');
+      const release = hold();
+      await press('이름 b');
+      expect([on(), body().querySelector('h1')!.textContent, body().textContent!.includes('답 a')]).toEqual(['이름 b', '이름 a', true]);
+      await release(true);
+      expect([...container.querySelectorAll('.talks-body h1')].map((h) => h.textContent)).toEqual(['이름 b']);
+      expect(body().textContent).not.toContain('답 a');
+    });
+    it('늦으면 새 제목과 그림의 자리로 바꾸고 앞 대화의 글은 남기지 않는다. 답이 오류면 다시 누를 단추를 보인다', async () => {
+      turns = 3;
+      await open('/sessions/a');
+      const release = hold();
+      await press('이름 b');
+      await settle(340);
+      expect([...container.querySelectorAll('.talks-body')]).toHaveLength(1);
+      expect([body().querySelector('h1')!.textContent, body().querySelector('.talks-life') !== null, /이름 a|답 a/.test(body().textContent!)]).toEqual(['이름 b', true, false]);
+      await release(false);
+      expect(body().textContent).toContain('ui:now.down.button');
+    });
+    it('앞 대화가 곧 사라지는 동안 누른 것은 주소를 되돌리지 않는다', async () => {
+      turns = 3;
+      await open('/sessions/a/all/t2');
+      hold();
+      await press('이름 b');
+      await act(async () => [...body().querySelectorAll<HTMLElement>('.talks-nav button')].at(-1)!.click());
+      expect(here).toBe('/sessions/b');
+    });
+  });
+
   it('하는 중인 대화와 나를 기다리는 대화에는 여는 명령이 없다 — 창이 이미 열려 있다', async () => {
     talks = [talk('a', 1, { state: 'running', live: true }), talk('b', 2, { state: 'waiting', live: true, waiting: asking('b') }), talk('c', 3, { state: 'stuck', live: true, waiting: asking('c', { kind: 'stuck', cause: null }) })];
     await open();
