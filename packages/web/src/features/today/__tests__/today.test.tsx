@@ -279,15 +279,18 @@ it('하루 넘게 비웠다 오면 답이 온 대화가 반복되는 문제보�
   expect(text('.today-lead h1')).toBe(say('ui:today.ratio', { n: '1.6' }));
 });
 
-it('아래 카드는 패널보다 밑에 있을 때만 패널의 밑까지 넓힌다', async () => {
+it('아래 카드는 패널보다 밑에 있을 때만 패널의 밑까지 넓힌다. 미끄러지는 중인 패널은 설 자리로 재고, 옅어지는 패널은 세지 않는다', async () => {
   useNowStore.setState({ data: answer([], [done('x')]) });
   const panels = document.createElement('aside');
   panels.className = 'panels';
-  panels.innerHTML = '<section class="panel"></section>';
+  panels.innerHTML = '<section class="panel" data-closing></section><section class="panel" data-panel="a"></section>';
+  const [fading, sliding] = panels.children as unknown as HTMLElement[];
+  Object.defineProperties(fading, { offsetTop: { value: 80 }, offsetHeight: { value: 900 } });
+  Object.defineProperties(sliding, { offsetTop: { value: 80 }, offsetHeight: { value: 620 } });
   document.body.append(panels);
   const at = (top: number, bottom: number): DOMRect => ({ top, bottom, left: 0, right: 0, width: 0, height: bottom - top, x: 0, y: top, toJSON: () => null });
   const rect = vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function (this: Element) {
-    return this.className === 'panel' ? at(80, 700) : this.className === 'today-strip' ? at(660, 716) : this.className === 'today-cards' ? at(724, 788) : at(0, 0);
+    return this.className === 'panel' ? at(380, 1000) : this.className === 'today-strip' ? at(660, 716) : this.className === 'today-cards' ? at(724, 788) : at(0, 0);
   });
   await show();
   expect([q('.today-strip')!.hasAttribute('data-wide'), q('.today-cards')!.hasAttribute('data-wide')]).toEqual([false, true]);
