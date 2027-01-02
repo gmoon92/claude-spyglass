@@ -96,6 +96,19 @@ it('기간을 바꾸면 사용량도 그림과 함께 다시 읽는다', async (
   expect(reads()).toBe(before + 1);
 });
 
+it('고른 기간의 값이 올 때까지 그림은 앞 기간의 것이고, 읽어 주는 문장도 그 그림의 것이다', async () => {
+  const named = (key: string): boolean => box.innerHTML.includes(say(key));
+  await show();
+  const lead = text('.today-lead');
+  act(() => useFrameStore.setState((s) => ({ range: 'week', day: { ...s.day, waiting: true } })));
+  await settle();
+  expect([named('ui:today.picture'), named('ui:today.picture-days'), text('.today-lead')]).toEqual([true, false, lead]);
+  const week = { ...day, range: 'week', hours: undefined, days: [{ day_start: NOW - DAY, weight: 40, rest: 40, sessions: 1 }] } as unknown as DayHours;
+  act(() => useFrameStore.setState((s) => ({ day: { ...s.day, value: week, waiting: false } })));
+  await settle();
+  expect(named('ui:today.picture-days')).toBe(true);
+});
+
 describe('처음 읽는 동안', () => {
   const computing = (): void => {
     const told = fetch as unknown as (url: string) => Promise<Response>;

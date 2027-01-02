@@ -70,7 +70,9 @@ export function TodayScreen(): ReactElement {
   const slim = useSlim();
   const place = todayPlace(pathname, search);
   const opened = place.kind !== 'picture';
-  const { range, pick, day, inset: frame } = useFrame('today', !opened);
+  const { range: chosen, pick, day, inset: frame } = useFrame('today', !opened);
+  // 고른 기간의 값이 올 때까지 그림은 앞 기간의 것이다. 손잡이, 누른 자리, 읽어 줄 문장도 그 그림의 것이어야 한다.
+  const range = day.value?.range ?? chosen;
   const blank = useNowStore((s) => s.blank);
   const stopped = useNowStore((s) => s.stopped);
   const { asking, ask: reconnect } = useReconnect();
@@ -106,7 +108,7 @@ export function TodayScreen(): ReactElement {
   const beside = usePanelsStore((s) => onPanels(s, 'today').map((p) => p.id).join());
   useUnderPanels(dock, [shown, beside, useNarrow(), opened].join());
 
-  const rewind = useRewind(range === 'day' && day.value?.range === 'day' && !opened && plain === null && stopped === null);
+  const rewind = useRewind(day.value?.range === 'day' && !opened && plain === null && stopped === null);
   const { until, shown: then, sum: thenSum, ask: thenAsk } = useRewindStore();
   /** 왼쪽 위에 「읽는 중」이 서나. 값은 왔는데 기록이 끊겼는지만 모르면 그 밑에 제 글이 보이지 않게 자리를 잡는다. */
   const filling = (reading || !filled) && stopped === null && plain !== 'cut' && !(until !== null && thenSum);
