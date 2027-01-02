@@ -81,12 +81,19 @@ const KEY_PIECE = new RegExp(`${HEAD}(?:${[
   String.raw`(?:glpat-|AIza|GOCSPX-|ya29\.|xapp-\d-)${piece(String.raw`[\w-]`)}`,
   String.raw`[sr]k_(?:live|test)_${piece('[A-Za-z0-9]')}`,
 ].join('|')})`, 'g');
+/** 그림 같은 긴 base64 덩이의 가운데인가. 「/」와 「+」 뒤에 우연히 머리글자와 같은 글자가 온다. 경로는 소문자가 길게 이어져 아니다. */
+function isInBase64(text: string, start: number, end: number): boolean {
+  if (!/[/+]/.test(text.charAt(start - 1))) return false;
+  const around = /[A-Za-z0-9+/]*$/.exec(text.slice(Math.max(0, start - 80), start))![0] + /^[A-Za-z0-9+/]*/.exec(text.slice(end, end + 80))![0];
+  const lower = around.match(/[a-z]+/g) ?? [];
+  return around.length >= 60 && lower.join('').length < lower.length * 3;
+}
 /** 코드의 이름에도 쓰는 머리글자(sk-learn, npm_token, SG.value). 이름처럼 읽히지 않을 때만 가린다. */
 const MAYBE_KEY = new RegExp(String.raw`${HEAD}(?:(?:sk-|SG\.)([\w-]{5,})|(?:npm|hf)_([A-Za-z0-9]{5,})(?!\w))`, 'g');
 /** 이름의 한 마디: learn, circle12, v1, SK */
 const NAME_PART = /^(?:[a-z]+\d{0,3}|[A-Z]{2}|\d{1,3}[a-z]?)$/;
 /** 객체의 속성: SG.value, SG.getItem, SG.user_id */
-const PROPERTY = /^(?:[a-z]{3,}(?:_[a-z]{2,})*|(?:is|to|on|by|in|[a-z]{3,})(?:[A-Z][a-z]{2,}|ID|JSON|URL)+)$/;
+const PROPERTY = /^(?:[a-z]{3,}(?:_[a-z]{2,})*|(?:is|to|on|by|in|[a-z]{3,})(?:[A-Z][a-z]{2,}|Id|On|To|By|ID|JSON|URL)+)$/;
 /** 소리 내어 읽을 수 없는 것: 자음이나 모음이 넷 이어진다. length, light, watch 는 읽힌다. */
 const isUnreadable = (value: string): boolean => /[b-df-hj-np-tv-xz]{4}|[aeiou]{4}/i.test(value.replace(/ngth|ght|tch/g, 'a'));
 const isName = (value: string, property: boolean): boolean => {
@@ -323,7 +330,7 @@ function hideWhole(text: string): string {
 function hidePieces(text: string): string {
   const noted = (whole: string, end: number): boolean => NOTED.test(whole.slice(end, end + 120));
   return text
-    .replace(KEY_PIECE, HIDDEN)
+    .replace(KEY_PIECE, (all, at: number, whole: string) => (isInBase64(whole, at, at + all.length) ? all : HIDDEN))
     .replace(MAYBE_KEY, (all, dashed: string | undefined, plain: string, at: number, whole: string) => {
       const sample = /^[a-z]+(?:-[a-z]+){2,}-*$/.test(dashed ?? ''); // sk-sample-not-real-…
       return isName(dashed ?? plain, all.startsWith('SG.')) && (sample || !noted(whole, at + all.length)) ? all : HIDDEN;

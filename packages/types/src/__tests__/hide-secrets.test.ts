@@ -98,6 +98,26 @@ describe('가운데에서 잘리고 뒤에 글이 이어진 키', () => {
     for (const after of ['"}', '\\"}"', '\\n다음', ' 다음']) expect(hideSecrets(`앞\n${head}gLMzAlOgAsMIsmqK${after}`)).toBe(`앞\n${head}${H}${after}`);
   });
 
+  const CUT_HEADS = ['AIzaQw7Er5Ty', 'AKIAQW7ER5TY', 'ASIAQW7ER5TY'];
+  /** 지어낸 base64. 진짜처럼 대소문자와 숫자가 섞이고 「/」와 「+」가 든다. */
+  const blob = (size: number, seed: number): string => Buffer.from(Uint8Array.from({ length: size }, (_, i) => (i * i * 31 + i * seed + (i >> 3) * 17) % 256)).toString('base64').replace(/=+$/, '');
+
+  it.each(CUT_HEADS)('긴 base64 덩이 가운데에 우연히 온 머리글자는 그대로 둔다: %s', (key) => {
+    for (const [before, after] of [['/', '/'], ['+', '+'], ['/', '+'], ['+', '/']]) {
+      for (const text of [
+        `${blob(60, 7)}${before}${key}${after}${blob(60, 11)}`, `data:image/png;base64,${blob(90, 5)}${before}${key}${after}${blob(300, 3)}`,
+        `{"data":"${blob(60, 13)}${before}${key}"}`, `{"data":"iVBO${before}${key}${after}${blob(90, 9)}"}`,
+      ]) expect(hideSecrets(text)).toBe(text);
+    }
+  });
+
+  it.each(CUT_HEADS)('보통 자리의 잘린 키는 가린다: %s', (key) => {
+    for (const [head, tail] of [
+      ['https://api.example.com/v1/maps?key=', ' 를 연다'], ['https://api.example.com/v1/', '/list 를'], ['files/', '/b.txt'], ['{"k":"', '","n":1}'], ['GOOGLE=', '\nB=1'], ["'", "' 다"], ["'a'+", "+'b'"], ['a+"', '"+b'],
+      ['/Users/kim/work/Projects/private/mapservice/packages/server/config/', '/b'], ['x '.repeat(50), ' y'],
+    ]) expect(hideSecrets(`${head}${key}${tail}`)).toBe(`${head}${H}${tail}`);
+  });
+
   it('대문자와 밑줄로 된 값도 설정에 적힌 것이면 가린다', () => {
     for (const text of ['API_KEY=QWZB_TKXR_MNPV', '{"secret": "QWZB_TKXR_MNPV"}', 'password: QWZB_TKXR_MNPV\nport: 1', 'token = "QWZB_TKXR_MNPV"']) expect(hideSecrets(text)).not.toContain('QWZB');
   });
@@ -114,7 +134,7 @@ describe('가운데에서 잘리고 뒤에 글이 이어진 키', () => {
 
   it.each([
     'sk-learn 을 쓴다', 'sk-circle12 { top: 0 }', '.sk-fading-circle .sk-circle3 {', 'lang="sk-SK"', '.sk-line--sm .sk-block--inline {', "['sk-or-v1-', 'sk-proj-', 'sk-admin-']", '`sk-sample-not-real-…` 처럼 적는다', 'npm_config_registry=x', 'value: "npm_xxxxxxxxxxxxxxxxxxxx" 로 적는다', 'npm_package_version 과 npm_token 을 본다', 'hf_hub_download(repo)', 'hf_gpt2 와 hf_model3 을 쓴다', 'SG.value, SG.getItem(x)', 'ASIAPACIFIC 지역', 'ASIAN 과 ASIA2024 를 본다', 'AKIA 로 시작한다',
-    'exports.adjustTokenSVGAttrs = adjustTokenSVGAttrs;', 'Bearer authentication… 을 본다', 'token: MAX_RETRY_COUNT, next', 'secret: DEFAULT_SESSION_SECRET_NAME }', 'Authorization: PROXY_AUTH_HEADER, x', 'sk-work-tree 와 sk-back-trace 를 쓴다', 'token: 12345 까지', 'token: parseJSONToken, secret: readXMLSecret }', 'password: getURLParams }', 'Bearer userAccessToken 을', 'const token = innerHTMLToken;', 'token: refreshing the page [see below]', 'login({ token: authStore.currentUserID })', 'const token = [...list];', 'secret: string, ...rest',
+    'exports.adjustTokenSVGAttrs = adjustTokenSVGAttrs;', 'Bearer authentication… 을 본다', 'SG.userId 와 SG.isOn 을 본다', 'token: MAX_RETRY_COUNT, next', 'secret: DEFAULT_SESSION_SECRET_NAME }', 'Authorization: PROXY_AUTH_HEADER, x', 'sk-work-tree 와 sk-back-trace 를 쓴다', 'token: 12345 까지', 'token: parseJSONToken, secret: readXMLSecret }', 'password: getURLParams }', 'Bearer userAccessToken 을', 'const token = innerHTMLToken;', 'token: refreshing the page [see below]', 'login({ token: authStore.currentUserID })', 'const token = [...list];', 'secret: string, ...rest',
   ])('이름과 코드는 그대로 둔다: %s', (text) => {
     for (const whole of [text, `앞\n${text}\n뒤`, JSON.stringify({ out: text })]) expect(hideSecrets(whole)).toBe(whole);
   });
