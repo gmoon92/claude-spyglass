@@ -68,7 +68,7 @@ export function specOf(trim: Trim, shown: ReadonlySet<string>, now: number, befo
   return { months, young: months < 2, limbs, shoots };
 }
 
-export type KeyName = 'leaf' | 'unused' | 'same' | 'tool' | 'hook' | 'both' | 'talk' | 'done' | 'calm';
+export type KeyName = 'leaf' | 'unused' | 'same' | 'tool' | 'hook' | 'both' | 'talk' | 'done' | 'calm' | 'calm-done' | 'calm-both';
 
 /** 그림에 있는 것만 풀어 적는다. */
 export function keysOf(spec: TreeSpec, trim: Trim): KeyName[] {
@@ -76,9 +76,10 @@ export function keysOf(spec: TreeSpec, trim: Trim): KeyName[] {
   const weighs = new Set(spec.limbs.flatMap((l) => l.twigs.filter((w) => w.look === 'heavy').map((w) => w.pick)));
   const has = (kind: TrimItem['kind']): boolean => [...trim.items, ...trim.done].some((i) => i.kind === kind && weighs.has(i.key));
   const heavy: KeyName | false = looks.has('heavy') && (has('unused-tool') ? (has('slow-hook') ? 'both' : 'tool') : 'hook');
+  const calm: KeyName | false = looks.has('bloom') ? (looks.has('grown') ? 'calm-both' : 'calm') : looks.has('grown') && 'calm-done';
   const names: Array<KeyName | false> = [
     spec.limbs.some((l) => l.twigs.some((w) => w.leaves > 0)) && 'leaf', looks.has('bare') && 'unused', looks.has('twist') && 'same', heavy,
-    spec.shoots.length > 0 && 'talk', (looks.has('cut') || looks.has('grown')) && 'done', (looks.has('grown') || looks.has('bloom')) && 'calm',
+    spec.shoots.length > 0 && 'talk', (looks.has('cut') || looks.has('grown')) && 'done', calm,
   ];
   return names.filter((n): n is KeyName => n !== false);
 }

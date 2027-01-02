@@ -38,7 +38,7 @@ export function TodoList({ trim, go }: { trim: Trim; go: Go }): ReactElement {
     <div className="kit trim-list kit-num">
       {items.length === 0 ? <p>{t(trim.waiting ? 'ui:docs-home.filling' : trim.unused_from !== null ? 'ui:trim.young' : 'ui:trim.none')}</p> : null}
       {rows.map((item) => <Card key={item.key} item={item} since={trim.since} open={item.key === open} go={go} />)}
-      {rest > 0 ? <button type="button" className="kit-btn text" onClick={() => useTrimStore.setState({ all: true })}>{t('ui:trim.rest', { n: rest, count: rest })}</button> : null}
+      {rest > 0 ? <button type="button" className="kit-btn plain trim-more" onClick={() => useTrimStore.setState({ all: true })}>{t('ui:trim.rest', { n: rest, count: rest })}</button> : null}
       <div className="trim-foot">
         {out !== null && out.total > 0 ? <LeftOut n={out.total} /> : null}
         {excluded.length > 0 ? <Fold name={t('ui:trim.excluded', { n: excluded.length })} open={excluded.some((i) => i.key === failed)}>{excluded.map((item) => <Excluded key={item.key} item={item} />)}</Fold> : null}

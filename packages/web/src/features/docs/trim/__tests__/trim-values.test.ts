@@ -59,7 +59,7 @@ describe('복사하는 글', () => {
 describe('까닭과 양', () => {
   it('재지 못한 것에는 양이 없다', () => {
     expect(gainOf(ko, trimUsual.items.find((i) => i.name === 'frost-watch')!)).toBeNull();
-    expect(gainOf(ko, item(trimUsual, 'unused-tool'))).toEqual({ value: '약 2,400 토큰', what: '요청마다 줄어드는 양' });
+    expect(gainOf(ko, item(trimUsual, 'unused-tool'))).toEqual({ value: '약 2,400 토큰', what: '요청마다 줄일 수 있는 양' });
   });
   it('겹친 문장의 까닭은 이 문서가 아닌 쪽을 가리킨다', () => {
     const rule = item(trimUsual, 'repeated-rule') as Extract<TrimItem, { kind: 'repeated-rule' }>;
@@ -76,6 +76,7 @@ describe('까닭과 양', () => {
     expect(askOf(ko, { ...item(trimUsual, 'unused-tool'), name: 'weather\n\nstation' })).toContain('weather station');
   });
   it('긴 대화는 컨텍스트 사용률, 대기하는 대화는 대기한 날과 메모리', () => {
+    expect(gainOf(ko, item(trimUsual, 'slow-hook'))?.value).toMatch(/^모두 3/);
     expect(gainOf(ko, item(trimUsual, 'long-talk'))?.value).toBe('컨텍스트 86% 사용');
     expect(whyOf(ko, open, item(trimUsual, 'idle-talk'), trimUsual.since)).toContain('3일째 대기 중');
     expect(gainOf(ko, item(trimUsual, 'idle-talk'))?.value).toContain('메모리');
@@ -101,12 +102,17 @@ describe('머리', () => {
   it.each([
     ['다시 찾은 것이 먼저다', trimWanted, '다시 필요해 보이는 것 1개'],
     ['다듬을 것', trimTwelve, '다듬을 것 12개'],
-    ['다듬을 것이 없고 다듬은 것이 있다', { ...trimAfter, items: [] }, '2,860 토큰 줄었습니다'],
+    ['다듬을 것이 없고 다듬은 것이 있다', { ...trimAfter, items: [] }, '약 2,860 토큰 줄었습니다'],
     ['줄어든 양을 모른다', { ...trimAfter, items: [], saved: null }, '다듬은 것 3개'],
     ['30일이 안 됐고 후보가 없다', { ...trimYoung, items: [] }, '기록을 모으는 중입니다'],
     ['세는 중에는 없다고 하지 않는다', { ...trimNone, waiting: true }, '지난 기록에서 찾는 중입니다'],
     ['없음', trimNone, '다듬을 것이 없습니다'],
   ])('%s', (_, trim, title) => expect(leadOf(ko, trim).title).toBe(title));
+  it('더한 것의 수에는 크기를 잰 것만 센다', () => {
+    const [first, ...rest] = trimAfter.done;
+    expect(leadOf(ko, { ...trimAfter, items: [] }).sub).toBe('다듬은 것 3개를 더한 양입니다');
+    expect(leadOf(ko, { ...trimAfter, items: [], done: [{ ...first, before: null }, ...rest] }).sub).toBe('다듬은 것 2개를 더한 양입니다');
+  });
 });
 
 describe('가지와 잎', () => {
@@ -138,6 +144,11 @@ describe('가지와 잎', () => {
     const leaves = (trim: Trim) => { const last = twigs(trim, 'skill').at(-1)!; return [last.rest, last.leaves]; };
     expect(leaves(many(() => 0))).toEqual([4, 0]);
     expect(leaves(many((i) => (i < 8 ? 30 : i)))).toEqual([4, 10]);
+  });
+  it('꽃의 풀이는 재발하지 않은 문제와 다시 찾지 않은 것을 가른다', () => {
+    const calm = (trim: Trim) => keysOf(specOf(trim, new Set(), NOW), trim).filter((k) => k.startsWith('calm'));
+    const noProblems = { ...trimAfter, branches: trimAfter.branches.filter((b) => b.kind !== 'problem') };
+    expect([trimUsual, noProblems, trimAfter].map(calm)).toEqual([['calm'], ['calm-done'], ['calm-both']]);
   });
   it('무거운 가지의 풀이는 그 가지가 가리키는 것만 말한다', () => {
     const items = trimUsual.items.filter((i) => i.kind === 'slow-hook');

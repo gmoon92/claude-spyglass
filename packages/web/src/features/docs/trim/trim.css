@@ -12,6 +12,8 @@
 .trim-lead dt { color: var(--sub); font-size: var(--text-tick); white-space: nowrap; }
 .trim-lead dd { font-weight: var(--w-mid); white-space: nowrap; }
 .trim-keys { position: absolute; bottom: var(--space-3); left: calc(var(--trim-left) + var(--space-2)); display: flex; flex-wrap: wrap; gap: var(--space-1) var(--space-4); box-sizing: border-box; max-width: calc(100% - var(--trim-left) - var(--trim-right) - var(--space-4)); margin: 0; padding: var(--space-2) var(--space-4); border-radius: var(--radius-card); background: var(--glass); backdrop-filter: var(--glass-blur); box-shadow: inset 0 0 0 1px var(--line); font-size: var(--text-tick); list-style: none; }
+/* 읽지 못했을 때는 땅의 높이만 잡는다 */
+.trim-keys:empty { visibility: hidden; }
 .trim-keys li { display: inline-flex; align-items: center; gap: var(--space-2); }
 .trim-keys i { flex: none; width: 12px; height: 12px; border-radius: 80% 0; }
 .trim-keys i[data-shape=line] { height: 3px; border-radius: var(--radius-bar); }
@@ -21,7 +23,7 @@
 .trim-limb, .trim .trim-mark, .trim-tip, .trim-half { position: absolute; box-sizing: border-box; white-space: nowrap; }
 .trim-limb { font-size: var(--text-small); line-height: 20px; font-weight: var(--w-mid); text-shadow: 0 0 8px var(--air-2), 0 0 3px var(--air-2); pointer-events: none; }
 .trim-limb small { color: var(--sub); font-size: inherit; font-weight: var(--w); }
-.trim .trim-mark { max-width: 180px; overflow: hidden; padding: 0 var(--space-2); border-radius: var(--radius-tag); background: var(--glass-on); box-shadow: inset 0 0 0 1px var(--line); font-size: var(--text-tick); line-height: 26px; font-weight: var(--w-mid); text-overflow: ellipsis; transition: background var(--quick); }
+.trim .trim-mark { max-width: 180px; overflow: hidden; padding: 0 var(--space-2); border-radius: var(--radius-tag); background: var(--face); box-shadow: inset 0 0 0 1px var(--line); font-size: var(--text-tick); line-height: 26px; font-weight: var(--w-mid); text-overflow: ellipsis; transition: background var(--quick); }
 .trim .trim-mark:hover { background: var(--lift); }
 .trim .trim-mark[data-look=on] { background: var(--ink); color: var(--face); }
 .trim .trim-mark[data-look=done] { background: var(--sprout); color: var(--brand-ink); }
@@ -36,6 +38,7 @@
   .trim { overflow: hidden auto; background: var(--soil-low); }
   .trim-stage { height: max(460px, calc(100% - 200px)); }
   .trim-under { display: grid; gap: var(--space-3); padding: 0 var(--space-3) var(--space-3) calc(var(--trim-left) + var(--space-2)); }
+  .trim .trim-under h2 { margin-bottom: var(--space-3); }
   .trim-under > section { min-width: 0; padding: var(--space-4); border-radius: var(--radius-card); background: var(--face); box-shadow: inset 0 0 0 1px var(--line); }
 }
 
@@ -53,8 +56,11 @@
 .trim-row > span { grid-column: 1 / -1; color: var(--sub); text-wrap: pretty; }
 .trim-card[data-open] .trim-row > span { color: var(--ink); }
 .trim-gain b { display: block; color: var(--ink); font-size: var(--text-title); line-height: 1.3; font-weight: var(--w-big); letter-spacing: -.03em; }
-.trim-do { display: flex; flex-wrap: wrap; gap: var(--space-2); }
+.trim-do { display: flex; flex-wrap: wrap; gap: var(--space-2) calc(var(--space-2) + var(--space-3)); }
 .kit .trim-list .kit-btn, .kit.trim-list .kit-btn { padding: 0 var(--space-3); font-size: var(--text-small); }
+/* 바탕이 없는 단추는 혼자 서거나 다음 줄로 내려가도 글이 위의 글과 한 줄에 선다 */
+.kit.trim-list .kit-btn.text { margin-inline-start: calc(-1 * var(--space-3)); }
+.trim-more { justify-self: start; }
 .trim-list details { width: 100%; min-width: 0; }
 .trim-list summary { color: var(--sub); cursor: default; }
 .trim-list summary:hover { color: var(--ink); }
@@ -70,5 +76,3 @@
 .trim-done .trim-pair { color: var(--ink); font-size: var(--text-body); }
 .trim-done[data-picked] .trim-pair > :first-child { text-decoration: underline; text-underline-offset: 3px; }
 .trim-need b { display: block; color: var(--call-text, var(--call)); }
-/* 패널의 첫 줄에는 제목 밑의 설명이 있어 금을 긋지 않는다 */
-.trim-under .trim-card:first-child { padding-top: 0; border-top: 0; }

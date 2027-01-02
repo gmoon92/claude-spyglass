@@ -1,7 +1,7 @@
 /**
  * features/docs/trim/TrimTree.tsx — 그림 칸: 하늘의 원, 땅, 나무 하나(견줄 때는 둘), 이름표
  *
- * 이름표는 단추라 키보드로 닿는다. 이름표가 없는 가지는 올리면 이름이 나오고, 「문서와 도구 모두 보기」에서 글로 읽는다.
+ * 이름표는 단추라 키보드로 닿는다. 이름표가 없는 가지는 올리면 이름이 나오고, 「문서, 도구, 대화 모두 보기」에서 글로 읽는다.
  * 움직이는 것은 없다. 칸의 크기, 테마, 값이 바뀔 때만 다시 그린다.
  */
 import { useRef, useState, type PointerEvent, type ReactElement } from 'react';
@@ -12,10 +12,11 @@ import { placeLabels, type Label, type Placed } from './place-labels';
 import type { TreeSpec } from './tree-spec';
 
 export interface TreeName { id: string; text: string; /** 큰 가지의 수. */ count?: number; look: 'limb' | 'todo' | 'done' | 'need' | 'on' }
-export interface TreeSide { spec: TreeSpec; title: string; value: string }
+export interface TreeSide { spec: TreeSpec; title: string; /** 재지 못했으면 null. */ value: string | null }
 
 export interface TrimTreeProps {
-  spec: TreeSpec;
+  /** 읽지 못했으면 null 이고, 하늘과 땅만 그린다. */
+  spec: TreeSpec | null;
   /** 견줄 때의 왼쪽(전)과 오른쪽(후)의 글. */
   pair: { before: TreeSide; after: TreeSide } | null;
   /** 놓는 차례. 앞의 것이 좋은 자리를 갖는다. */
@@ -37,7 +38,7 @@ const FAR = { mark: 130, limb: 110 } as const;
 const NEAR = 14;
 const HALF = { height: 62, gap: 20 } as const;
 
-interface Half { x: number; y: number; title: string; value: string }
+interface Half { x: number; y: number; title: string; value: string | null }
 
 export function TrimTree({ spec, pair, names, inset, lead, foot, look, dark, tipOf, onPick }: TrimTreeProps): ReactElement {
   const { t } = useTranslation();
@@ -86,9 +87,10 @@ export function TrimTree({ spec, pair, names, inset, lead, foot, look, dark, tip
       c.clearRect(0, 0, w, h);
       sides.forEach((_, i) => sky(c, color, middle(i) + 4, by - H * 0.58, H * 0.54));
       land(c, color, by, w, h);
-      return sides.map((s, i) => drawTree(c, color, s, { x: middle(i), y: by, h: H, k: H / 480 }, dark));
+      return sides.flatMap((s, i) => (s === null ? [] : [drawTree(c, color, s, { x: middle(i), y: by, h: H, k: H / 480 }, dark)]));
     };
     let drawn = scene();
+    if (drawn.length === 0) return;
     // 머리의 글에 닿지 않는 가장 큰 나무
     for (let i = 0; i < 12 && !pair && drawn[0].busy.some(([x, y]) => x < text.right + 10 && y < text.bottom + 10); i += 1) { H *= 0.94; drawn = scene(); }
     busy.current = drawn.flatMap((m) => m.busy);
@@ -134,8 +136,8 @@ export function TrimTree({ spec, pair, names, inset, lead, foot, look, dark, tip
   const said = tip && tipOf(tip.id);
   return (
     <>
-      <canvas ref={canvas} className="trim-canvas" role="img" aria-label={t('ui:trim.picture')} onPointerMove={move} onPointerLeave={() => setTip(null)} onPointerUp={(e) => { const id = nearest(e); if (id !== null) onPick(id); }} />
-      {halves.map((half, i) => <p key={i} className="trim-half" style={{ left: half.x, top: half.y }}><span>{half.title}</span><b>{half.value}</b></p>)}
+      <canvas ref={canvas} className="trim-canvas" {...(spec === null ? { 'aria-hidden': true } : { role: 'img', 'aria-label': t('ui:trim.picture') })} onPointerMove={move} onPointerLeave={() => setTip(null)} onPointerUp={(e) => { const id = nearest(e); if (id !== null) onPick(id); }} />
+      {halves.map((half, i) => <p key={i} className="trim-half" style={{ left: half.x, top: half.y }}><span>{half.title}</span>{half.value === null ? null : <b>{half.value}</b>}</p>)}
       {names.map(({ id, text, count, look: kind }) => {
         const spot = spots.get(id);
         const own = { 'data-name': id, 'data-look': kind, style: spot ? { left: spot.x, top: spot.y } : { visibility: 'hidden' as const } };
