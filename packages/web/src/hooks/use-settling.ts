@@ -71,7 +71,8 @@ function fade({ el, box, dim, scrolled, ground }: Seen, parent: Element, name: s
   rename(all);
   for (const n of all) {
     for (const mark of ['data-list-row', 'data-slides', 'data-panel', 'aria-current']) n.removeAttribute(mark);
-    if (n.style) n.style.animation = 'none';
+    // 새로 놓인 것이라 @starting-style 을 타면 속이 사라졌다 다시 나타난다.
+    if (n.style) Object.assign(n.style, { animation: 'none', transition: 'none' });
   }
   copy.setAttribute('aria-hidden', 'true');
   copy.setAttribute('inert', '');
@@ -200,7 +201,7 @@ function below(el: Element, until: string): HTMLElement[] {
 }
 
 /**
- * 접고 펴기. 누른 줄은 그대로 있고, 밑의 것이 옛 자리에서 미끄러지고, 속은 옅게 나타나고 사라진다.
+ * 접고 펴기. 누른 줄은 그대로 있고, 펴면 밑의 것이 옛 자리에서 미끄러지고 속은 옅게 나타난다. 접으면 바로 바뀐다.
  * @param fold 누르는 줄과 속을 함께 담은 칸. 속은 이 칸의 마지막 자식이다.
  * @param until 밑의 것을 어디까지 볼까. 함께 굴리는 칸의 선택자.
  */
@@ -213,7 +214,13 @@ export function useFoldSlide(fold: RefObject<HTMLElement>, open: boolean, until:
     const under = below(fold.current, until);
     names.current = new Map(under.map((el, i) => [el, String(i)]));
     return look([...under, ...inner()], nameOf, fold.current);
-  }, (was) => { if (fold.current) settle(was, [...names.current.keys()].filter((el) => el.isConnected).concat(inner()), nameOf, fold.current); });
+  }, (was) => {
+    if (!fold.current) return;
+    const els = [...names.current.keys()].filter((el) => el.isConnected).concat(inner());
+    // 접으면 패널의 테두리가 바로 줄어 미끄러지는 글이 밖에 보인다. 그래서 접을 때는 바로 바뀐다.
+    if (open) settle(was, els, nameOf, fold.current);
+    else els.forEach(stop);
+  });
 }
 
 const panelName = (el: HTMLElement): string => el.dataset.panel ?? '';

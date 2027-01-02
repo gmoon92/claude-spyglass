@@ -180,20 +180,26 @@ function Fold({ open }: { open: boolean }): ReactElement {
   useFoldSlide(fold, open, '.scroll');
   return <div className="scroll"><p data-at="up">위</p><div><div ref={fold}><button type="button" data-at="head">누른 줄</button>{open && <div data-at="in">속</div>}</div><p data-at="next">다음</p></div><p data-at="last">끝</p></div>;
 }
-it('펴면 속은 옅게 나타나고 밑의 것만 미끄러진다. 접으면 거꾸로다', async () => {
+it('펴면 속은 옅게 나타나고 밑의 것만 미끄러진다. 접으면 펴던 것까지 멈추고 바로 바뀐다', async () => {
   await show(<Fold open={false} />);
   const opened = await since(() => show(<Fold open />));
   expect(cameIn(opened)).toEqual(['속']);
   expect(slid(opened)).toEqual([['다음', 'translate(0px, -10px)'], ['끝', 'translate(0px, -10px)']]);
-  const shut = await since(() => show(<Fold open={false} />));
-  expect(wentOut(shut)).toEqual(['속']);
-  expect(slid(shut)).toEqual([['다음', 'translate(0px, 10px)'], ['끝', 'translate(0px, 10px)']]);
+  expect(await since(() => show(<Fold open={false} />))).toEqual([]);
+  expect(opened.filter((m) => m.el.isConnected).map((m) => [m.name, m.cancelled])).toEqual([['다음', true], ['끝', true]]);
+  expect(ghosts()).toEqual([]);
 });
 
 function Side({ scene, on }: { scene: string; on: string[] }): ReactElement | null {
   usePanelSlide(scene, on);
-  return on.length === 0 ? null : <div className="panels" style={{ overflowY: 'auto' }}>{on.map((id) => <p key={id} data-panel={id}>{id}</p>)}</div>;
+  return on.length === 0 ? null : <div className="panels" style={{ overflowY: 'auto' }}>{on.map((id) => <p key={id} data-panel={id}><b>{id}</b></p>)}</div>;
 }
+it('끈 패널의 속은 처음부터 또렷하다. 새로 놓인 것이라고 옅은 데서 다시 나타나지 않는다', async () => {
+  await show(<div className="panels"><Side scene="today" on={['a', 'b']} /></div>);
+  await show(<div className="panels"><Side scene="today" on={['b']} /></div>);
+  const [ghost] = ghosts();
+  expect([ghost, ...ghost.querySelectorAll<HTMLElement>('*')].map((n) => n.style.transition)).toEqual(['none', 'none']);
+});
 it('켠 패널만 오른쪽에서 들어오고, 장면을 옮기면 밀지 않는다', async () => {
   await show(<Side scene="today" on={['a']} />);
   const now = await since(() => show(<Side scene="today" on={['a', 'b']} />));
