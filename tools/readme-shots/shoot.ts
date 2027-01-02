@@ -16,6 +16,7 @@ import { copyCode } from './copy-code';
 import { strangeWords } from './language';
 import { early, MENUBAR, WORDS } from './page';
 import { LANGS, NOW, SCENES, WORK, type Lang, type Scene } from './scenes';
+import { freshWork, removeWork } from './work-folder';
 
 const HERE = import.meta.dir, REPO = resolve(HERE, '../..');
 const WIDTH = 1400, MAX_BYTES = 200_000, WINDOW = '1200x762', CORNER = 12;
@@ -36,7 +37,7 @@ if (!(port > 1024) || port === LIVE_PORT) throw new Error(`쓸 수 없는 포트
 if (!existsSync(join(REPO, 'packages/web/dist/index.html'))) throw new Error('화면이 없다. 먼저 bun run web:build');
 
 const origin = `http://127.0.0.1:${port}`;
-/** 지우는 것은 temp 와 WORK 둘뿐이다. 둘 다 이 도구만 쓴다. */
+/** 지우는 것은 temp 와 WORK 둘뿐이다. WORK 는 이 도구의 표시가 있을 때만 지운다(work-folder.ts). */
 const temp = mkdtempSync('/private/tmp/readme-shots-');
 const CODE = join(temp, 'code');
 const clock = join(temp, 'clock');
@@ -61,7 +62,7 @@ const answers = async (): Promise<boolean> => fetch(`${origin}/health`, { signal
 
 async function startServer(lang: Lang, asks: boolean): Promise<void> {
   const state = mkdtempSync(join(temp, `${lang}-`)), home = join(state, 'home');
-  rmSync(WORK, { recursive: true, force: true });
+  freshWork(WORK);
   const made = spawnSync('bun', [join(CODE, 'tools/readme-shots/record/day.ts'), state, CODE], { encoding: 'utf8', env: { ...process.env, SEED_LANG: lang, SEED_NOW: String(NOW), SEED_WORK: WORK, SEED_ASK: asks ? '1' : '0' } });
   if (made.status !== 0) throw new Error(`기록을 만들지 못했다: ${made.stderr}`);
   // 훅이 이어져 있지 않으면 첫 화면이 「기록이 들어오지 않습니다」가 된다.
@@ -149,6 +150,8 @@ function finish(lang: Lang, name: string, shots: Array<{ file: string; crop?: nu
 
 async function main(): Promise<void> {
   if (await answers() || spawnSync('lsof', ['-nP', `-iTCP:${port}`, '-sTCP:LISTEN', '-t']).stdout.length > 0) throw new Error(`포트 ${port} 를 이미 쓰고 있다. 끄지 않는다. --port 로 다른 것을 준다`);
+  // 남의 폴더가 있으면 창을 켜기 전에 멈춘다.
+  freshWork(WORK);
   mkdirSync(join(temp, 'shots'), { recursive: true });
   copyFileSync(join(HERE, 'finish.html'), join(temp, 'shots/finish.html'));
   await copyCode(REPO, CODE);
@@ -177,7 +180,7 @@ async function clean(): Promise<void> {
   cleaned = true;
   try { preview('--stop'); } catch { /* 떠 있지 않다 */ }
   await stopServer();
-  rmSync(WORK, { recursive: true, force: true });
+  removeWork(WORK);
   if (values.keep) console.log(`남겨 둠: ${temp}`); else rmSync(temp, { recursive: true, force: true });
 }
 for (const s of ['SIGINT', 'SIGTERM'] as const) process.on(s, () => void clean().then(() => process.exit(130)));
