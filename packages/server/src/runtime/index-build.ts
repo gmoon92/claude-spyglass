@@ -3,13 +3,14 @@
  *
  * 색인을 만드는 동안 훅 저장이 쓰기 잠금을 기다린다. 표가 디스크에 있으면 그 시간이 저장의 한도(busy_timeout 5초)를 넘어 기록이 빠진다.
  *   그래서 잠그지 않는 읽기로 표를 먼저 메모리에 올리고, 올라온 것을 확인한 뒤에만 만든다.
- * 만들지 못한 것은 다음에 켤 때 이어 만든다. 그동안 조회는 색인 없이 같은 값을 준다.
+ * 정리의 지우기처럼 오래 쓰는 일에 막히면 쉬었다 다시 한다. 그래도 만들지 못한 것은 다음에 켤 때 이어 만든다. 표가 메모리에 남지 않는 컴퓨터에서는 켤 때마다 큰 표를 읽지 않게 하루에 한 번만 해 본다. 그동안 조회는 색인 없이 같은 값을 준다.
  * 호출 흐름: lifecycle startServer → startIndexBuild → index-build-worker.ts → buildIndexes
  */
 import { statSync } from 'node:fs';
-import type { Database } from 'bun:sqlite';
+import type { Database, SQLiteError } from 'bun:sqlite';
 import {
-  createIndex, FIRST_SCREEN_INDEXES, getDiskFreeBytes, getDiskMinFreeBytes, hasIndex, logVerbose, readForIndex, type FirstScreenIndex,
+  createIndex, FIRST_SCREEN_INDEXES, getDiskFreeBytes, getDiskMinFreeBytes, getMetadata, hasIndex, logVerbose, readForIndex, setMetadata,
+  type FirstScreenIndex,
 } from '@spyglass/storage';
 import { runtimeWorkerSpec } from './worker-code';
 
@@ -21,15 +22,20 @@ const WARM_MS = 2_000;
 const GAIN = 0.8;
 /** 색인 여덟과, 만드는 동안 WAL 에 한 번 더 적히는 몫 — DB 크기에 견준 비율. */
 const ROOM = 0.05;
+/** 표가 메모리에 남지 않아 미룬 날(metadata). */
+const PUT_OFF_KEY = 'first_screen_indexes_put_off';
 /** 색인 사이에 쉬는 시간 — 기다리던 저장이 먼저 쓴다. */
 const PAUSE_MS = 200;
+/** 쓰기 잠금을 얻지 못했을 때 쉬는 시간과 다시 하는 횟수 — 그날의 첫 켜기에는 정리의 지우기와 겹친다. */
+const BUSY_MS = 30_000;
+const BUSY_RETRIES = 10;
 
 export interface IndexBuildIo {
   freeBytes(dbPath: string): number | null;
   /** 표를 읽는 데 걸린 시간(ms). */
   read(db: Database, index: FirstScreenIndex): number;
-  /** 색인 하나를 만든 뒤 쉰다. false 면 멈춘다. */
-  pause(): Promise<boolean>;
+  /** 색인 하나를 만들었거나 잠금을 얻지 못한 뒤 쉰다. false 면 멈춘다. */
+  pause(ms: number): Promise<boolean>;
 }
 
 export const realIo = {
@@ -43,16 +49,34 @@ export const realIo = {
 
 /** 없는 색인을 만든다. 미루면 까닭을, 다 만들었거나 멈추면 null 을 돌려준다. */
 export async function buildIndexes(db: Database, io: IndexBuildIo): Promise<string | null> {
+  const today = new Date().toDateString();
+  if (getMetadata(db, PUT_OFF_KEY) === today) return 'already tried today, the tables did not stay in memory';
+  let busy = 0;
   for (const index of FIRST_SCREEN_INDEXES) {
-    if (hasIndex(db, index.name)) continue;
-    const free = io.freeBytes(db.filename);
-    if (free !== null && free < getDiskMinFreeBytes() + statSync(db.filename).size * ROOM) return 'not enough free disk space';
-    if (!isWarm(db, index, io)) return `${index.table} does not stay in memory`;
-    createIndex(db, index);
-    db.run('PRAGMA wal_checkpoint(PASSIVE)'); // 안 하면 다음에 저장하는 훅이 이 색인을 본 파일로 옮긴다
-    if (!(await io.pause())) return null;
+    while (!hasIndex(db, index.name)) {
+      const free = io.freeBytes(db.filename);
+      if (free !== null && free < getDiskMinFreeBytes() + statSync(db.filename).size * ROOM) return 'not enough free disk space';
+      if (!isWarm(db, index, io)) {
+        setMetadata(db, PUT_OFF_KEY, today);
+        return `${index.table} does not stay in memory`;
+      }
+      const made = createUnlessBusy(db, index);
+      if (made) db.run('PRAGMA wal_checkpoint(PASSIVE)'); // 안 하면 다음에 저장하는 훅이 이 색인을 본 파일로 옮긴다
+      else if (++busy > BUSY_RETRIES) return 'the database stayed busy';
+      if (!(await io.pause(made ? PAUSE_MS : BUSY_MS))) return null;
+    }
   }
   return null;
+}
+
+function createUnlessBusy(db: Database, index: FirstScreenIndex): boolean {
+  try {
+    createIndex(db, index);
+    return true;
+  } catch (error) {
+    if (!(error as SQLiteError).code?.startsWith('SQLITE_BUSY')) throw error;
+    return false;
+  }
 }
 
 function isWarm(db: Database, index: FirstScreenIndex, io: IndexBuildIo): boolean {
@@ -104,8 +128,8 @@ export function startIndexBuild(db: Database, startMs = START_MS): () => void {
   };
 }
 
-/** 색인 사이에 쉬는 동안 닫으라는 말이 왔는지 본다. */
-export const pauseUnless = (closing: () => boolean) => async (): Promise<boolean> => {
-  await Bun.sleep(PAUSE_MS);
+/** 쉬다가 닫으라는 말이 오면 거기서 그친다. */
+export const pauseUnless = (closing: () => boolean) => async (ms: number): Promise<boolean> => {
+  for (let left = ms; left > 0 && !closing(); left -= PAUSE_MS) await Bun.sleep(PAUSE_MS);
   return !closing();
 };

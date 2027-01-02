@@ -312,6 +312,7 @@ export function startServer(options: {
   });
 
   console.log(`[Server] Running on http://${host}:${server.port ?? port}`);
+  graphStart.serving();
 
   // 실행 정보(run/server.json) — 셸 훅·claude() 스니펫·데스크톱 앱이 YAML 없이 지금 포트를 찾는다(runtime-info.ts).
   writeRuntimeInfo({ port: server.port ?? port, host });

@@ -1,12 +1,13 @@
 /**
  * 첫 화면의 색인을 서버가 도는 동안 만들기(index-build.ts) — 끝까지 만들고, 멈춘 데서 잇고, 미룰 때는 아무것도 바꾸지 않는가.
  */
-import { afterEach, beforeEach, describe, expect, it, spyOn } from 'bun:test';
+import { Database } from 'bun:sqlite';
+import { afterEach, beforeEach, describe, expect, it, setSystemTime, spyOn } from 'bun:test';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { createRequest, createSession, FIRST_SCREEN_INDEXES, hasIndex, SpyglassDatabase } from '@spyglass/storage';
-import { buildIndexes, startIndexBuild, type IndexBuildIo } from '../index-build';
+import { buildIndexes, pauseUnless, startIndexBuild, type IndexBuildIo } from '../index-build';
 
 const T0 = Date.UTC(2026, 5, 10, 12);
 const ALL = FIRST_SCREEN_INDEXES.map((index) => index.name);
@@ -28,6 +29,7 @@ beforeEach(() => {
 afterEach(() => {
   stop?.();
   stop = null;
+  setSystemTime();
   database.close();
   rmSync(dir, { recursive: true, force: true });
 });
@@ -70,6 +72,44 @@ describe('Worker', () => {
   });
 });
 
+describe('잠금에 걸렸을 때', () => {
+  let other: Database;
+  beforeEach(() => {
+    other = new Database(join(dir, 'test.db'));
+    db().run('PRAGMA busy_timeout = 0');
+    other.run('BEGIN IMMEDIATE');
+  });
+  afterEach(() => other.close());
+
+  it('쉬었다가 같은 켜기에서 이어 만든다', async () => {
+    const rests: number[] = [];
+    const pause = async (ms: number) => {
+      rests.push(ms);
+      if (rests.length === 3) other.run('ROLLBACK');
+      return true;
+    };
+    expect(await buildIndexes(db(), io({ pause }))).toBeNull();
+    expect(made()).toEqual(ALL);
+    expect(rests[0]).toBeGreaterThan(rests.at(-1)!); // 막혔을 때 더 오래 쉰다
+  });
+
+  it('끝내 풀리지 않으면 그치고, 그날 다시 켜면 또 해 본다', async () => {
+    let rests = 0;
+    expect(await buildIndexes(db(), io({ pause: async () => ++rests < 1_000 }))).toContain('busy');
+    expect(rests).toBeLessThan(100);
+    other.run('ROLLBACK');
+    expect(await buildIndexes(db(), io())).toBeNull();
+    expect(made()).toEqual(ALL);
+  });
+
+  it('쉬는 동안 닫으라는 말이 오면 바로 그친다', async () => {
+    let closing = false;
+    const rest = pauseUnless(() => closing)(60_000);
+    closing = true;
+    expect(await rest).toBe(false);
+  });
+});
+
 describe('미루기', () => {
   it('디스크 자리가 모자라면 하나도 만들지 않고, 자리가 생기면 만든다', async () => {
     expect(await buildIndexes(db(), io({ freeBytes: () => 0 }))).toContain('disk space');
@@ -80,9 +120,23 @@ describe('미루기', () => {
 
   it('읽을수록 빨라지면 다 올라올 때까지 읽고 만든다. 빨라지지 않으면 메모리에 안 남는 것이라 만들지 않는다', async () => {
     const reading = (times: number[]) => { let n = 0; return io({ read: () => times[Math.min(n++, times.length - 1)]! }); };
+    expect(await buildIndexes(db(), reading([12_000, 5_000, 3_000, 10]))).toBeNull();
+    expect(made()).toEqual(ALL);
+    for (const name of ALL) db().run(`DROP INDEX ${name}`);
     expect(await buildIndexes(db(), reading([12_000, 11_000]))).toContain('memory');
     expect(made()).toEqual([]);
-    expect(await buildIndexes(db(), reading([12_000, 5_000, 3_000, 10]))).toBeNull();
+  });
+
+  it('메모리에 안 남아 미뤘으면 그날은 다시 켜도 표를 읽지 않고, 다음 날 다시 해 본다', async () => {
+    let reads = 0;
+    const slow = io({ read: () => { reads++; return 12_000; } });
+    setSystemTime(T0);
+    await buildIndexes(db(), slow);
+    expect(reads).toBe(2);
+    expect(await buildIndexes(db(), slow)).toContain('already tried today');
+    expect(reads).toBe(2);
+    setSystemTime(T0 + 86_400_000);
+    expect(await buildIndexes(db(), io())).toBeNull();
     expect(made()).toEqual(ALL);
   });
 });

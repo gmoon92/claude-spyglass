@@ -8,6 +8,7 @@ const begin = (times: { quietMs: number; nobodyMs: number; latestMs: number }) =
   start = createGraphStart(times);
   opened = false;
   void start.ready.then((may) => { opened = may; });
+  start.serving();
 };
 afterEach(() => { start.stop(); setGraphStart(null); });
 
@@ -43,6 +44,16 @@ describe('그래프를 저절로 여는 때', () => {
     await start.ready;
     begin({ quietMs: 5_000, nobodyMs: 5_000, latestMs: 20 });
     start.watch(new Promise(() => {}));
+    await start.ready;
+  });
+
+  it('서버가 답하기 시작한 때부터 센다. 켜는 데 오래 걸려도 그 전에는 열지 않는다', async () => {
+    start = createGraphStart({ quietMs: 20, nobodyMs: 20, latestMs: 20 });
+    opened = false;
+    void start.ready.then((may) => { opened = may; });
+    await Bun.sleep(80);
+    expect(opened).toBe(false);
+    start.serving();
     await start.ready;
   });
 
