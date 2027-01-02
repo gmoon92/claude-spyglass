@@ -36,8 +36,8 @@ describe('content column registry', () => {
 
   test('checkContentColumnLimits 가 상한 초과와 retired 컬럼 잔존을 잡는다', () => {
     const db = freshDb();
-    db.run("INSERT INTO metadata (key, value) VALUES ('k', ?)", ['x'.repeat(40_000)]);
+    db.run("INSERT INTO metadata (key, value) VALUES ('k', ?)", ['x'.repeat(300_000)]);
     const v = checkContentColumnLimits(db);
-    expect(v).toContainEqual({ column: 'metadata.value', kind: 'over-limit', actual: 40_000, limit: 32_768 });
+    expect(v).toContainEqual({ column: 'metadata.value', kind: 'over-limit', actual: 300_000, limit: 262_144 });
   });
 });

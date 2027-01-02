@@ -9,6 +9,7 @@ import {
   backfillApiCalls, backfillDayTotals, backfillFindTexts, collectCodeEdits, countSaid, countTalkTools, countWalls, drainRecountQueue,
   isHookToolsAsked, keepTrimmedSums, keepUsualStep, RECOUNT_KINDS,
 } from '@spyglass/storage';
+import { backfillForkedSkills } from '../hook/forked-skills';
 import { countHookRuns } from '../hook-times/count';
 import { runtimeWorkerSpec } from './worker-code';
 
@@ -29,6 +30,7 @@ const BACKFILLS: Array<[what: string, step: (db: Database) => boolean]> = [
   ['api_calls backfill', backfillApiCalls],
   ['find_texts backfill', backfillFindTexts],
   ['day_totals backfill', (db) => backfillDayTotals(db)],
+  ['forked skills backfill', backfillForkedSkills],
   ['count of walls', countWalls], // 새로 들어온 것도 여기서 센다
   ['count of said', countSaid], // 새 말이 있으면 한 시간에 한 번까지
   // 아래 둘은 그 패널을 처음 본 때부터, 1분에 한 번까지

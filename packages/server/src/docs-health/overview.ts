@@ -25,7 +25,7 @@ import {
   docKey, getInterruptSourceSince, getMetaDocLastCalls, getMetaDocTurnStats, getSubagentUsage, listMetaDocsWithUsage,
 } from '@spyglass/storage';
 import { buildSourceRootExistsCache, groupMetaDocsByName, makeRealpathOf } from '../routes/meta-docs';
-import { docCopyRules, latestContentHashes } from './doc-copies';
+import { docCopyRules, latestContentHashes, type DocCopyRules } from './doc-copies';
 
 const DAY_MS = 86_400_000;
 /** 정리 후보 기준 — 이 기간 동안 한 번도 안 불렸고, 생긴 지도 이만큼 넘은 문서(최종본 HR7 "90일 동안 한 번도 안 불린 문서"). */
@@ -159,12 +159,16 @@ function hasDescription(d: string | null): boolean {
 }
 
 /** 이름을 견줄 때의 종류 — 스킬은 `/이름` 으로도 불려 명령으로 남을 수 있다(등록이 지워지면 어느 쪽인지 모른다). */
-const nameKey = (kind: string, name: string): string => docKey(kind === 'command' ? 'skill' : kind, name);
+export const nameKey = (kind: string, name: string): string => docKey(kind === 'command' ? 'skill' : kind, name);
 
 /** 지워진 등록 행. */
 function listDeletedRows(db: Database): Array<{ type: string; name: string; source: string; source_root: string | null }> {
   return db.query('SELECT type, name, source, source_root FROM meta_documents WHERE deleted_at IS NOT NULL').all() as ReturnType<typeof listDeletedRows>;
 }
+
+/** 지운 문서의 이름(nameKey). 워크트리에서만 시험한 이름은 등록이 지워진 것이 아니다. */
+export const listDeletedNames = (db: Database, isWorkCopy: DocCopyRules['isWorkCopy']): Set<string> =>
+  new Set(listDeletedRows(db).filter((r) => !isWorkCopy(r)).map((r) => nameKey(r.type, r.name)));
 
 const projectOf = (root: string | null): string | null => (root ? basename(root) : null);
 
@@ -198,10 +202,7 @@ export function buildDocsOverview(db: Database, args: DocsOverviewArgs, now: num
   const docs: DocHealthRow[] = [];
   const ghost: GhostCall[] = [];
   const unregistered: GhostCall[] = [];
-  const deletedNames = new Set<string>();
-  for (const r of listDeletedRows(db)) {
-    if (!isWorkCopy(r)) deletedNames.add(nameKey(r.type, r.name)); // 워크트리에서만 시험한 이름은 등록이 지워진 것이 아니다
-  }
+  const deletedNames = listDeletedNames(db, isWorkCopy);
   // 등록된 적 없는데 `플러그인:이름` 으로도 불린 이름은 그 플러그인 문서를 짧게 부른 것이다. 기간 밖에서 불렸어도 안다(365일 요약).
   //   이름에 ':' 가 든 사용자 문서(등록된 이름)는 플러그인이 아니다.
   const registered = new Set(folded.filter((r) => r.id != null).map((r) => docKey(r.type, r.name)));

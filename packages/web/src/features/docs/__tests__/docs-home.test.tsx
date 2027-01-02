@@ -15,6 +15,7 @@ import { DocsScreen } from '../DocsScreen';
 import { AGAIN_ASK_OPENERS } from '../../../../../types/src/again';
 import { docRequest } from '../doc-request';
 import { docPlaces } from '../again/doc-places';
+import { firstLook } from '../docs-sift';
 import { sidesOf, weaveOf, type WeaveRow } from '../docs-weave';
 
 const at = (day: string): number => new Date(`${day}T10:00:00`).getTime();
@@ -32,8 +33,12 @@ const DAYS = { from: '2027-03-01', to: '2027-03-30', docs: [
   { name: 'single', kind: 'agent', days: [{ date: '2027-03-09', calls: 1 }], edited: [] },
 ] };
 const doc = (id: number, name: string, kind = 'skill', over = {}) => ({ id, name, kind, real_path: `/w/${name}.md`, locations: [], has_description: true, calls: 3, auto_invocable: true, ...over });
-const HEALTH = { range: { from: 0, to: 1 }, rule_summary: {}, summary: {}, rules: [], rule_hits: [], copy_only_docs: [], docs: [
-  doc(7, 'report', 'skill', { rule: { called_turns: 6, manual_turns: 4, held_turns: 0, hit_rate: 0.6, broad: false } }), doc(8, 'single', 'agent'), doc(9, 'idle', 'command', { calls: 0 }),
+const use = (name: string, state: string, last_used: string | null, kind = 'skill', renamed_to: string | null = null) => ({ kind, name, state, last_used, renamed_to });
+const HEALTH = { range: { from: 0, to: 1 }, rule_summary: {}, summary: {}, rules: [], rule_hits: [], copy_only_docs: [], uses: [
+  use('report', 'used', '2027-03-05'), use('single', 'used', '2027-03-09', 'agent'), use('idle', 'unused', '2027-01-20', 'command'),
+  use('unread', 'unused', null), use('hazy', 'unsure', null), use('gone', 'gone', '2027-03-06'), use('was-single', 'gone', '2027-03-02', 'agent', 'single'),
+], docs: [
+  doc(7, 'report', 'skill', { rule: { called_turns: 6, manual_turns: 4, held_turns: 0, hit_rate: 0.6, broad: false } }), doc(8, 'single', 'agent'), doc(9, 'idle', 'command', { calls: 0 }), doc(10, 'unread', 'skill', { calls: 0 }), doc(11, 'hazy', 'skill', { calls: 0 }),
 ] };
 
 const ask = (turnId: string, day: string, said: string | null) => ({ sessionId: 's', turnId, at: at(day), project: null, text: said });
@@ -47,6 +52,7 @@ let sent: string[];
 let answers: Record<string, unknown>;
 const all = (s: string): HTMLElement[] => [...document.querySelectorAll<HTMLElement>(s)];
 const text = (s: string): string => all(s).map((e) => e.textContent).join('|');
+const names = (): Array<string | null> => all('.docs-row').map((e) => e.firstElementChild!.textContent);
 const settle = (ms = 10): Promise<void> => act(async () => { await new Promise((r) => setTimeout(r, ms)); });
 const click = async (s: string, has?: string): Promise<void> => {
   await act(async () => { all(s).find((e) => !has || e.textContent!.includes(has))!.click(); });
@@ -94,7 +100,8 @@ it('아직 모르는 것, 없는 것, 못 읽은 것을 가른다', async () => 
   answers['/api/again?'] = feed([], { filling: true });
   await act(async () => useSSEStore.getState().markAgainMoved());
   await settle();
-  expect(text('.docs-top')).toBe('ui:first.again-filling');
+  expect(text('.docs-top h1')).toBe('ui:first.again-filling');
+  expect(text('.docs-top p:not(.docs-count)')).toBe('');
   answers['/api/again?'] = feed([]);
   await act(async () => useSSEStore.getState().markAgainMoved());
   await settle();
@@ -231,14 +238,257 @@ it('결 — 지금 없는 문서는 이름만 보이고, 고칠 것이 먼저, �
   answers['/api/again?'] = feed([]);
   await open('/docs');
   await settle();
-  expect(all('.docs-row').map((e) => e.firstElementChild!.textContent)).toEqual(['report', 'gone']);
+  expect(names()).toEqual(['report']);
   expect(all('.docs-row')[0].dataset.fix).toBe('true');
-  expect(text('.docs-gone')).toBe('gone');
   await click('.docs-fold', 'docs-home.once');
-  await click('.docs-fold', 'docs-home.unused');
-  expect(text('.docs-names')).toBe('idle');
+  expect(names()).toEqual(['report', 'single']);
+  for (let n = 0; n < 3; n++) await click('.docs-fold[aria-expanded=false]');
+  expect(names()).toEqual(['report', 'single', 'idle', 'unread', 'hazy', 'gone', 'was-single']);
+  expect(text('.docs-gone')).toBe('gone|was-single');
   await click('.docs-open', 'report');
   expect(here).toBe('/docs/7');
+});
+
+it('부를 일이 있었는데 한 번도 안 불린 문서는 접지 않고 고칠 것에 선다. 접은 줄의 두 수를 더하면 거르기의 수다', async () => {
+  const words = (key: string, vars: Record<string, unknown> = {}): string => (key.startsWith('ui:docs-home.fold') ? `${key} ${vars.name} ${vars.n}+${vars.up}` : key);
+  (globalThis as unknown as { __setTestT: (t: typeof words) => void }).__setTestT(words);
+  const rule = { called_turns: 0, manual_turns: 6, held_turns: 0, hit_rate: 0, broad: false };
+  answers['/api/docs-health?'] = { ...HEALTH, docs: HEALTH.docs.map((d) => (['idle', 'gone'].includes(d.name) ? { ...d, rule } : d)) };
+  answers['/api/again?'] = feed([]);
+  await open('/docs');
+  await settle();
+  expect(names()).toEqual(['idle', 'report']);
+  expect(all('.docs-row').map((e) => e.dataset.fix)).toEqual(['true', 'true']);
+  expect(all('.docs-fold').map((e) => e.textContent)).toContain('ui:docs-home.fold-up ui:docs-home.show-unused 1+1');
+  await click('.docs-find button', 'docs-home.sift');
+  expect(all('[role=menuitemradio]').find((e) => e.textContent!.includes('show-unused'))!.textContent).toContain('2');
+});
+
+it('고칠 것은 안 불린 때가 많은 것부터이고, 같으면 한 번도 안 불린 것이 먼저다. 지운 문서는 들지 않는다', () => {
+  const row = (name: string, state: WeaveRow['state'], days: number, n: number): WeaveRow => ({ key: `skill:${name}`, name, id: 1, path: null, cells: [], days, missed: { of: n + days, n }, missedCells: null, state, calls: days, last: null, renamed: null, edited: [] });
+  const look = firstLook([row('used', 'used', 3, 4), row('never', 'unused', 0, 4), row('most', 'used', 1, 9), row('hazy', 'unsure', 0, 1), row('left', 'gone', 0, 8), row('fine', 'unused', 0, 0)]);
+  expect(look.fix.map((r) => r.name)).toEqual(['most', 'never', 'used', 'hazy']);
+  expect([look.rest, look.once, look.unused, look.unsure, look.gone].map((l) => l.map((r) => r.name))).toEqual([[], [], ['fine'], [], ['left']]);
+});
+
+it('창을 켜 둔 채 자정이 지나면 칸과 안 사용된 횟수와 그때의 요청을 함께 다시 읽는다', async () => {
+  const asked = (key: string): number => vi.mocked(fetch).mock.calls.filter(([u]) => `${String(u)}?`.startsWith(key)).length;
+  const keys = ['/api/picture/docs', '/api/docs-health?', '/api/docs-health/docs/7/asks'];
+  vi.useFakeTimers({ toFake: ['Date'], now: new Date('2027-03-30T23:58:00') });
+  try {
+    await open('/docs/7');
+    const before = keys.map(asked);
+    await act(async () => { window.dispatchEvent(new Event('focus')); });
+    await settle();
+    expect(keys.map(asked)).toEqual(before);
+    vi.setSystemTime(new Date('2027-03-31T00:01:00'));
+    await act(async () => { window.dispatchEvent(new Event('focus')); });
+    await settle();
+    expect(keys.map(asked)).toEqual(before.map((n) => n + 1));
+  } finally {
+    vi.useRealTimers();
+  }
+});
+
+const pickSift = async (...keys: string[]): Promise<void> => {
+  await click('.docs-sift [aria-haspopup]');
+  for (const key of keys) await click('[role=menuitemradio]', `docs-home.${key}`);
+  await click('.docs-sift [aria-haspopup]');
+};
+
+it('거르기 — 판의 수를 더하면 모두와 같고, 고른 수와 나온 줄의 수가 같고, 고른 뒤에도 판이 남는다', async () => {
+  answers['/api/again?'] = feed([]);
+  await open('/docs');
+  await click('.docs-sift [aria-haspopup]');
+  expect(all('[role=group]').map((g) => g.getAttribute('aria-label'))).toEqual(['ui:docs-home.show', 'ui:docs-home.order']);
+  const counts = all('[role=menuitemradio] small').map((e) => Number(e.textContent));
+  expect(counts).toEqual([7, 2, 2, 1, 2]);
+  for (const [i, show] of ['show-used', 'show-unused', 'show-unsure', 'show-gone', 'show-all'].entries()) {
+    await click('[role=menuitemradio]', `docs-home.${show}`);
+    if (show !== 'show-all') expect(names()).toHaveLength(counts[i + 1]);
+  }
+  expect(all('[role=menu]')).toHaveLength(1);
+});
+
+it('정렬 — 고른 차례를 그대로 따르고 줄 안의 칸은 같다. 많은 순이면 줄 끝이 그 수다', async () => {
+  answers['/api/again?'] = feed([]);
+  await open('/docs');
+  const cells = (name: string): string => all('.docs-row').find((e) => e.firstElementChild!.textContent === name)!.querySelector('.docs-cells')!.outerHTML;
+  const before = cells('report');
+  await pickSift('order-name');
+  expect(names()).toEqual(['gone', 'hazy', 'idle', 'report', 'single', 'unread', 'was-single']);
+  expect(cells('report')).toBe(before);
+  await pickSift('order-most');
+  expect(names().slice(0, 3)).toEqual(['report', 'gone', 'single']);
+  expect(all('.docs-tail').slice(0, 3).map((e) => e.textContent)).toEqual(['ui:docs-home.cellui:docs-home.cell-missed', 'ui:docs-home.tail-gone', 'ui:panels.times']);
+  await pickSift('show-unused');
+  expect(text('.docs-tail')).toBe('ui:docs-home.last|ui:docs-home.no-record');
+  await pickSift('show-unsure');
+  expect(text('.docs-tail')).toBe('ui:docs-home.tail-unsure');
+  await pickSift('show-gone');
+  expect(text('.docs-tail')).toBe('ui:docs-home.tail-gone|ui:docs-home.tail-renamed');
+});
+
+it('고른 것은 다시 열어도 그대로고 [초기화] 한 번에 처음으로 돌아간다. 모르는 값이면 처음 모습이다', async () => {
+  answers['/api/again?'] = feed([]);
+  const again = async (): Promise<void> => { await act(async () => root.unmount()); root = createRoot(container); await open('/docs'); };
+  await open('/docs');
+  await pickSift('show-unused', 'order-name');
+  await again();
+  expect(text('.docs-sift [aria-haspopup]')).toBe('ui:docs-home.show-unused · ui:docs-home.order-name');
+  expect(names()).toEqual(['idle', 'unread']);
+  await click('.docs-sift button', 'docs-home.reset');
+  expect(names()).toEqual(['report']);
+  await again();
+  expect(names()).toEqual(['report']);
+  localStorage.setItem('spyglass:docs-sift', 'never,loud');
+  await again();
+  expect(text('.docs-sift button')).toBe('ui:docs-home.sift');
+});
+
+it('맞는 것이 없으면 무엇으로 걸렀는지 적고, [모두 보기]는 찾는 말과 종류까지 처음으로 돌린다', async () => {
+  answers['/api/again?'] = feed([]);
+  localStorage.setItem('spyglass:docs-kind', 'agent');
+  await open('/docs');
+  await pickSift('show-used');
+  await act(async () => {
+    const input = all('.docs-find input')[0] as HTMLInputElement;
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(input, 'zzz');
+    input.dispatchEvent(new Event('input', { bubbles: true }));
+  });
+  expect(text('.docs-empty')).toContain('ui:docs-home.why-word · ui:docs-home.kind-agent · ui:docs-home.show-used');
+  await click('.docs-empty button');
+  expect(names()).toEqual(['report']);
+  expect((all('.docs-find input')[0] as HTMLInputElement).value).toBe('');
+});
+
+it('어느 쪽인지 세는 동안에는 줄도 수도 내지 않고, 다 세면 채운다. 못 읽으면 사용된 문서만 보이고 거르지 않는다', async () => {
+  answers['/api/again?'] = feed([]);
+  const plain = vi.mocked(fetch).getMockImplementation()!;
+  let counting = true;
+  vi.mocked(fetch).mockImplementation(async (u, init) => (counting && String(u).startsWith('/api/docs-health?')
+    ? new Response(JSON.stringify({ success: true, status: 'computing', retry_after_ms: 500 }), { status: 202 }) : plain(u, init)));
+  await open('/docs');
+  await settle(320);
+  expect(text('.docs-weave [role=status]')).toBe('ui:docs-home.filling');
+  expect(names()).toEqual([]);
+  expect(text('.docs-count')).toBe('');
+  counting = false;
+  await settle(600);
+  expect(names()).toEqual(['report']);
+  expect(text('.docs-count')).toBe('ui:docs-home.called · ui:docs-home.never');
+
+  await act(async () => root.unmount());
+  useViewStore.setState({ views: new Map() });
+  answers['/api/docs-health?'] = null;
+  root = createRoot(container);
+  await open('/docs');
+  expect(names()).toEqual(['gone', 'report']);
+  expect(all('.docs-sift')).toHaveLength(0);
+});
+
+/** 세는 중이라고 답하다가, done() 뒤에는 다 센 값을 준다. */
+const countLong = (list: unknown): { done: () => void } => {
+  const words = (key: string, vars: Record<string, unknown> = {}): string => (/fold|once/.test(key) ? [key.replace('ui:docs-home.', ''), vars.name, vars.up ? `${vars.n}+${vars.up}` : vars.n].filter(Boolean).join(' ') : key);
+  (globalThis as unknown as { __setTestT: (t: typeof words) => void }).__setTestT(words);
+  answers['/api/again?'] = feed([]);
+  const plain = vi.mocked(fetch).getMockImplementation()!;
+  let counting = true;
+  vi.mocked(fetch).mockImplementation(async (u, init) => (counting && String(u).startsWith('/api/docs-health?')
+    ? new Response(JSON.stringify({ success: true, status: 'computing', retry_after_ms: 500, list }), { status: 202 }) : plain(u, init)));
+  return { done: () => { counting = false; } };
+};
+/** 선 줄과 접은 줄, 위에서부터. 고칠 것으로 높게 선 줄은 * 이 붙는다. */
+const lines = (): string[] => all('.docs-weave .docs-row, .docs-weave .docs-fold').map((e) => (e.classList.contains('docs-fold') ? `+${e.textContent}` : `${e.firstElementChild!.textContent}${e.dataset.fix ? '*' : ''}`));
+const again = async (): Promise<void> => { await act(async () => root.unmount()); root = createRoot(container); await open('/docs'); };
+
+it('세는 데 오래 걸리면 지난 목록을 곧바로 세운다. 새 값이 와도 줄의 차례와 높이는 그대로고 글만 바뀌며, 다시 열면 새 차례다', async () => {
+  const ruled = (id: number, name: string, n: number) => doc(id, name, 'skill', { rule: { called_turns: 2, manual_turns: n, broad: false } });
+  const list = { uses: [use('report', 'used', '2027-03-05'), use('gone', 'used', '2027-03-06'), use('idle', 'unused', null, 'command')], docs: [ruled(7, 'report', 0), ruled(12, 'gone', 3), doc(9, 'idle', 'command')], rule_hits: [] };
+  answers['/api/docs-health?'] = { ...HEALTH, uses: [...HEALTH.uses, use('followed', 'used', '2027-03-20')] };
+  const { done } = countLong(list);
+  await open('/docs');
+  const stood = ['gone*', 'report', '+once 1', '+fold ui:docs-home.show-unused 1'];
+  expect(lines()).toEqual(stood);
+  done();
+  await settle(600);
+  expect(lines()).toEqual([...stood.slice(0, 3), '+fold ui:docs-home.show-unused 2', '+fold ui:docs-home.show-unsure 1', '+fold-up ui:docs-home.show-gone 1+1', '+ui:docs-home.more']);
+  expect(all('.docs-row').map((e) => e.lastElementChild!.textContent)).toEqual(['ui:docs-home.tail-gone', 'ui:docs-home.missed']);
+  await again();
+  expect(lines().slice(0, 3)).toEqual(['report*', 'followed', '+once 1']);
+});
+
+it('걸러 두었으면 새 값에서 그 쪽이 아닌 줄은 빠지고, 새로 그 쪽이 된 줄은 [더 보기] 뒤에 든다', async () => {
+  localStorage.setItem('spyglass:docs-sift', 'unused,name');
+  const rest = ['alpha', 'zeta'].map((name) => use(name, 'unused', null, 'command'));
+  const docs = ['alpha', 'idle', 'aged', 'zeta'].map((name, i) => doc(20 + i, name, 'command'));
+  const turned = (idle: string, aged: string) => ({ uses: [...rest, use('idle', idle, null, 'command'), use('aged', aged, null, 'command')], docs, rule_hits: [] });
+  answers['/api/docs-health?'] = { ...HEALTH, ...turned('used', 'unused') };
+  const { done } = countLong(turned('unused', 'used'));
+  await open('/docs');
+  expect(names()).toEqual(['alpha', 'idle', 'zeta']);
+  done();
+  await settle(600);
+  expect(lines()).toEqual(['alpha', 'zeta', '+ui:docs-home.more']);
+  await click('.docs-weave > .docs-fold');
+  expect(names()).toEqual(['alpha', 'zeta', 'aged']);
+});
+
+it('접은 줄도 새 값에서 쪽이 바뀌면 그쪽 접은 줄로 옮긴다. 접은 것과 위에 선 것을 더하면 그 쪽의 수다', async () => {
+  const docs = [doc(7, 'report'), doc(21, 'idle', 'command'), doc(22, 'aged', 'command')];
+  const turned = (idle: string, aged: string) => ({ uses: [use('report', 'used', '2027-03-05'), use('idle', idle, null, 'command'), use('aged', aged, null, 'command')], docs, rule_hits: [] });
+  answers['/api/docs-health?'] = { ...HEALTH, ...turned('unsure', 'unused') };
+  const { done } = countLong(turned('unused', 'unused'));
+  await open('/docs');
+  expect(lines()).toContain('+fold ui:docs-home.show-unused 2');
+  done();
+  await settle(600);
+  expect(lines()).toContain('+fold ui:docs-home.show-unused 1');
+  expect(lines()).toContain('+fold ui:docs-home.show-unsure 1');
+});
+
+it('지난 목록도 없으면 불린 문서의 줄을 1초 안에 세우고, 늦게 안 것은 줄 끝과 접은 줄에만 든다', async () => {
+  const { done } = countLong(null);
+  await open('/docs');
+  expect(names()).toEqual([]);
+  await settle(650);
+  const stood = ['gone', 'report', '+once 1'];
+  expect(lines()).toEqual(stood);
+  expect(text('.docs-find [role=status]')).toBe('ui:docs-home.filling');
+  expect(text('.docs-count')).toBe('');
+  expect(all('.docs-open')).toHaveLength(0);
+  await click('.docs-sift [aria-haspopup]');
+  expect(all('[role=menuitemradio][aria-disabled=true]')).toHaveLength(3);
+  await click('.docs-sift [aria-haspopup]');
+  done();
+  await settle(600);
+  expect(lines().slice(0, 3)).toEqual(stood);
+  expect(lines().slice(3).every((l) => l.startsWith('+'))).toBe(true);
+  expect(all('.docs-open').map((e) => e.textContent)).toEqual(['report']);
+  expect(text('.docs-find [role=status]')).toBe('');
+  await pickSift('order-name', 'order-recent');
+  expect(lines()[0]).toBe('report*');
+});
+
+it('어느 쪽인지로 걸러 두었는데 지난 목록도 없으면, 맞지 않는 줄을 세우지 않고 기다린다', async () => {
+  localStorage.setItem('spyglass:docs-sift', 'unused,name');
+  const { done } = countLong(null);
+  await open('/docs');
+  await settle(650);
+  expect(names()).toEqual([]);
+  expect(text('.docs-weave [role=status]')).toBe('ui:docs-home.filling');
+  done();
+  await settle(600);
+  expect(names()).toEqual(['idle', 'unread']);
+});
+
+it('서버가 센 뒤에 막 부른 문서는 사용된 것이다. 글이 실려 있어 따른 것만 있으면 칸 없이 사용된 것이고 마지막 날을 적는다', () => {
+  const health = { rule_hits: [], overview: { docs: [], uses: [use('fresh', 'unused', null), use('followed', 'used', '2027-03-20'), use('left', 'gone', '2027-03-01')] } } as never;
+  const days = { from: '2027-03-01', to: '2027-03-30', docs: [{ name: 'fresh', kind: 'skill', days: [{ date: '2027-03-30', calls: 1 }], edited: [] }] } as never;
+  const rows = weaveOf(days, health, 0);
+  expect(rows.map((r) => [r.name, r.state, r.calls, r.last])).toEqual([['fresh', 'used', 1, '2027-03-30'], ['followed', 'used', 0, '2027-03-20'], ['left', 'gone', 0, '2027-03-01']]);
+  const look = firstLook(rows);
+  expect([look.once, look.rest, look.gone].map((l) => l.map((r) => r.name))).toEqual([['fresh'], ['followed'], ['left']]);
 });
 
 it('고른 종류는 화면을 새로 열어도 그대로다. 모르는 값이면 모든 종류다', async () => {
@@ -255,16 +505,16 @@ it('고른 종류는 화면을 새로 열어도 그대로다. 모르는 값이�
   await click('.docs-find button', 'docs-home.kind-all');
   await click('[role=menuitemradio]', 'docs-home.kind-agent');
   await again();
-  expect(text('.docs-find button')).toBe('ui:docs-home.kind-agent');
+  expect(text('.docs-find button')).toBe('ui:docs-home.kind-agent|ui:docs-home.sift');
   expect(text('.docs-row')).toBe('');
-  expect(text('.docs-fold')).toBe('ui:docs-home.once');
+  expect(text('.docs-fold')).toBe('ui:docs-home.once|ui:docs-home.fold');
   localStorage.setItem('spyglass:docs-kind', 'rule');
   await again();
-  expect(text('.docs-find button')).toBe('ui:docs-home.kind-all');
+  expect(text('.docs-find button')).toBe('ui:docs-home.kind-all|ui:docs-home.sift');
 });
 
 it('결의 칸 — 기록이 시작되기 전은 모르는 날이다', () => {
-  expect(weaveOf(DAYS as never, null, 1).rest[0].cells.slice(0, 5)).toEqual([null, 2, 0, 0, 0]);
+  expect(weaveOf(DAYS as never, null, 1).find((r) => r.name === 'gone')!.cells.slice(0, 5)).toEqual([null, 2, 0, 0, 0]);
 });
 
 // ── 문서 하나 ──
@@ -364,7 +614,7 @@ it('고쳐 달라는 글에 경로와 지금 설명과 안 불린 부탁이 있�
 });
 
 it('앞뒤 7일은 뒤가 다 찬 마지막 고친 날로 견주고, 앞에 쓴 일이 적으면 견주지 않는다', () => {
-  const weave = (edited: number[], cells: Array<number | null> = Array(30).fill(1)): WeaveRow => ({ key: 'skill:a', name: 'a', id: 1, path: null, cells, days: 30, missed: null, missedCells: null, edited });
+  const weave = (edited: number[], cells: Array<number | null> = Array(30).fill(1)): WeaveRow => ({ key: 'skill:a', name: 'a', id: 1, path: null, cells, days: 30, missed: null, missedCells: null, state: 'used', calls: 0, last: null, renamed: null, edited });
   expect(sidesOf(weave([]))).toBeNull();
   expect(sidesOf(weave([10, 27]))).toMatchObject({ cell: 10, state: 'ready', of: 'calls', before: 7, after: 7 });
   expect(sidesOf(weave([27]))).toMatchObject({ cell: 27, state: 'soon' });
@@ -396,9 +646,8 @@ it('막힌 것은 어느 대화였는지와 그다음에 됐는지가 먼저고,
 it('오른쪽 클릭으로 문서의 줄은 경로를, 요청의 줄은 번호를 복사한다. 가리는 중에는 없다', async () => {
   const copies = (s: string): Array<string | undefined> => all(s).map((e) => e.dataset.copyPath ?? e.dataset.copyId);
   await openDoc('/docs');
-  await click('.docs-fold', 'docs-home.unused');
-  expect(copies('.docs-row')).toEqual(['/w/report.md', undefined]);
-  expect(copies('.docs-names button')).toEqual(['/w/idle.md']);
+  await click('.docs-fold', 'docs-home.fold');
+  expect(copies('.docs-row')).toEqual(['/w/report.md', '/w/idle.md', '/w/unread.md']);
   await click('.docs-open', 'report');
   expect(copies('.again-hit')).toEqual(['m1', 'm2']);
   await act(async () => setPrivacyMask(true));

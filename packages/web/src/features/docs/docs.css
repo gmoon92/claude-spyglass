@@ -2,9 +2,11 @@
    --today 는 오늘이 놓이는 자리(%)다. 「또」의 길은 오늘 뒤의 14칸을 함께 그리고, 문서의 칸은 오늘까지만 그린다. */
 .docs { container-type: inline-size; min-width: 0; min-height: 0; height: 100%; box-sizing: border-box; padding: var(--space-5) var(--space-6) var(--space-7); overflow: auto; background: var(--face); }
 .docs code, .docs pre { font-family: var(--mono); }
-.docs-top { margin-bottom: var(--space-4); }
+.docs-top { position: relative; margin-bottom: var(--space-4); padding-inline-end: 40%; }
 .docs-top > p { margin-top: 0; }
 .docs-top > .kit-btn { margin-top: var(--space-3); }
+/* 늦게 와도 아래가 밀리지 않게 머리의 높이에 들지 않는다 */
+.docs-top > .docs-count { position: absolute; inset-block-start: 0; inset-inline-end: 0; max-width: 38%; text-align: end; text-wrap: balance; }
 
 /* ── 한 줄: 이름 | 길 | 끝 ── */
 .again-axis, .again-row, .docs-row { display: grid; grid-template-columns: 236px minmax(0, 1fr) 236px; gap: var(--space-5); align-items: center; }
@@ -47,8 +49,11 @@
 
 /* ── 문서의 결 ── */
 .docs-weave { margin-top: var(--space-6); }
-.docs-find { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-3); margin-bottom: var(--space-3); }
+.docs-find { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-3); min-height: var(--ctl-h); margin-bottom: var(--space-3); }
 .docs-find > p { flex: 1; }
+.docs-sift { display: flex; align-items: center; min-width: 0; }
+.docs .docs-sift .kit-btn.docs-chosen { box-shadow: inset 0 0 0 2px var(--brand-mark); }
+.docs-empty { display: grid; justify-items: start; gap: var(--space-3); padding: var(--space-5) 0; border-top: 1px solid var(--line); }
 .docs-row { min-height: 26px; font-size: var(--text-small); }
 .docs-row[data-fix] { min-height: 60px; border-top: 1px solid var(--line); font-weight: var(--w-mid); }
 .docs-row:not([data-fix]) { color: var(--sub); }
@@ -69,8 +74,7 @@
 .docs-cells s { align-self: start; border-radius: var(--radius-bar); background: var(--call); }
 .docs-cells [data-on] { outline: 1px solid var(--brand-mark); outline-offset: 1px; }
 .docs-tail { text-align: end; font-weight: var(--w-mid); }
-.docs-row[data-fix] .docs-tail { color: var(--call); }
-.docs-names { display: flex; flex-wrap: wrap; padding: var(--space-2) 0; }
+.docs-tail[data-bad] { color: var(--call); }
 
 /* ── 「또」 하나 ── */
 .docs-head { display: flex; align-items: center; justify-content: space-between; gap: var(--space-4); }
@@ -138,4 +142,7 @@
   .again-end, .docs-tail { grid-area: 1 / 2; }
   .again-row { row-gap: var(--space-3); padding-block: var(--space-3); }
   .docs-row:not(.docs-band) { padding-block: var(--space-1); }
+  /* 수가 첫 줄에 서고 찾는 칸과 단추가 그 아래 한 줄에 선다 */
+  .docs-find > p { flex-basis: 70%; }
+  .docs-find > .kit-field { flex: 1; }
 }

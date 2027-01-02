@@ -34,6 +34,24 @@ export function countHumanTurnsByProject(db: Database, range: DocEffectRange): M
   return new Map(rows.map((r) => [r.project, r.n]));
 }
 
+/** 15분 칸. 어느 시간대의 자정도 칸의 경계다. */
+const QUARTER_MS = 15 * 60_000;
+
+/** 프로젝트(대표 이름)마다 사람이 요청을 보낸 날(이 Mac 의 날짜). 프로젝트를 모르는 대화는 '' 에 든다. */
+export function humanDaysByProject(db: Database, range: DocEffectRange): Map<string, Set<string>> {
+  const rows = db.query(
+    `SELECT DISTINCT COALESCE(${canonicalProjectNameExpr(db, 's.project_name')}, '') AS project, r.timestamp / ${QUARTER_MS} AS quarter
+       FROM requests r JOIN sessions s ON s.id = r.session_id
+      WHERE r.type = 'prompt' AND r.prompt_origin = 'human' AND r.timestamp >= ? AND r.timestamp < ?`,
+  ).all(range.fromTs, range.toTs) as Array<{ project: string; quarter: number }>;
+  const days = new Map<string, Set<string>>();
+  for (const { project, quarter } of rows) {
+    const date = new Date(quarter * QUARTER_MS).toLocaleDateString('en-CA');
+    days.set(project, (days.get(project) ?? new Set()).add(date));
+  }
+  return days;
+}
+
 export interface DocVerdictCount {
   project: string;
   verdict: TurnHitSummaryRow['verdict'];

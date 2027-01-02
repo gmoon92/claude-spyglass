@@ -146,7 +146,7 @@ export interface DocEffect {
 }
 
 export interface ProjectCompareRow {
-  /** 프로젝트 이름(원문 — 화면은 project_alias_no 로 가린다). */
+  /** 프로젝트 이름(원문 — 화면은 project_alias_no 로 가린다). 프로젝트를 모르는 대화의 것은 '' 이다. */
   project: string;
   called: number;
   rule_miss: number;
@@ -285,7 +285,7 @@ export function parseDocEffect(raw: unknown): DocEffect | null {
 
 export function parseDocProjects(raw: unknown): ProjectCompareRow[] | null {
   if (!isObj(raw) || !Array.isArray(raw.rows)) return null;
-  return rows(raw.rows, (r) => (typeof r.project === 'string' && r.project
+  return rows(raw.rows, (r) => (typeof r.project === 'string'
     ? {
         project: r.project,
         called: num(r.called),

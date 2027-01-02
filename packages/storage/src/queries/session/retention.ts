@@ -214,7 +214,7 @@ export function proxyArtifactRefsSql(where: string): string {
          ) GROUP BY id`;
 }
 
-/** 요약 보존 기간을 따르는 테이블 — 새 요약 테이블은 여기에만 추가한다. */
+/** 요약 보존 기간을 따르고 hour_ts(초)로 자르는 테이블. */
 const SUMMARY_TABLES = ['stats_meta_usage_hourly', 'turn_hit_summary', 'miss_judgments'] as const; // turn_hit_summary: Migration 080(E4), miss_judgments: Migration 083(HR3a 판정)
 
 /**
@@ -233,6 +233,7 @@ export function pruneSummaryTables(db: Database, nowMs: number, days = getSummar
   for (const t of ['usage_by_session_hour', 'tool_runs_by_hour']) {
     out[t] = Number(db.run(`DELETE FROM ${t} WHERE hour < ?`, [cutoffHourTs * 1000]).changes ?? 0);
   }
+  out.forked_skill_calls = Number(db.run('DELETE FROM forked_skill_calls WHERE called_at < ?', [cutoffHourTs * 1000]).changes ?? 0);
   return out;
 }
 

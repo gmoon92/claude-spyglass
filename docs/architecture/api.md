@@ -93,6 +93,7 @@
 |---|---|---|
 | `usage_by_session_hour` (Migration 094) | 쓰기 Worker(`runtime/usage-worker.ts`)가 `api_calls` 에서 더한다 | `/api/stats/sessions/daily`, `/api/stats/proxy`, `/api/sessions/*/summary`, `/api/conversations?fields=summary` |
 | `stats_meta_usage_hourly` (Migration 073) | 호출: `requests` 트리거(pre_tool → tool 확정 시). 실패: `events.ts` 가 `PostToolUseFailure`(Skill/Agent, 중단 제외)를 받을 때 + 서버 기동 시 1회 백필 | `/api/meta-docs/usage/daily` |
+| `forked_skill_calls` (Migration 106) | 갈라 실행된(forked) 스킬. 도구 훅이 오지 않아 `events.ts` 가 `PostToolBatch` 의 결과 글에서 적고, 지난 30일은 쓰기 Worker 가 한 번 채운다. 같은 호출이 `requests` 에도 들어오면 트리거가 표시해 한 번만 센다 | 문서의 부른 수와 사용된 날(걸린 시간, 도구 횟수, 실패율에는 넣지 않는다) |
 
 **도구 집계용 좁은 사본** — `tool_calls`(Migration 092)는 합계가 아니라 끝난 도구 행(`requests` 의 `event_type='tool'` 등)에서 집계에 쓰는 열만 옮긴 사본이다. 원본이 지워지면 함께 지워진다. `requests` 트리거 3개가 맞추고, 092 이전 행은 서버가 뒤에서 최신부터 채운다(`runtime/tool-calls-sync.ts`). 어디까지 채웠는지는 `metadata.tool_calls_covered_from`(0 = 전부)에 있고, 채우지 않은 기간은 조회가 `requests` 에서 세므로 값은 같다. 하루 한 번 최근 하루와 지난 하루를 원본과 견줘 다르면 고치고, 건수를 `metadata.tool_calls_checked` 에 남긴다. 쓰는 곳: `/api/dashboard`, 도구 탭, `/api/metrics/tool-categories`, `/api/home/summary`.
 

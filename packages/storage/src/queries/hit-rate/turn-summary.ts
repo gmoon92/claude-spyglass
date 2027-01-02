@@ -22,15 +22,17 @@ export interface TurnHitSummaryRow {
   verdict: 'called' | 'guided' | 'direct' | 'manual' | 'held';
   /** 보류한 까닭(Migration 105). verdict 가 held 일 때만 뜻이 있다. 'broad' 는 settleOldMisses 만 적는다. */
   held_why?: 'compacted' | 'broad' | null;
+  /** called 가 갈라 실행된(forked) 것뿐이다(Migration 106). */
+  forked?: boolean;
   excerpt: string | null;
 }
 
 const SQL_UPSERT = `
-  INSERT INTO turn_hit_summary (session_id, turn_id, turn_at, hour_ts, origin, doc, kind, verdict, held_why, excerpt, computed_at)
-  VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+  INSERT INTO turn_hit_summary (session_id, turn_id, turn_at, hour_ts, origin, doc, kind, verdict, held_why, forked, excerpt, computed_at)
+  VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
   ON CONFLICT(session_id, turn_id, kind, doc) DO UPDATE SET
     turn_at = excluded.turn_at, hour_ts = excluded.hour_ts, origin = excluded.origin,
-    verdict = excluded.verdict, held_why = excluded.held_why, excerpt = excluded.excerpt, computed_at = excluded.computed_at
+    verdict = excluded.verdict, held_why = excluded.held_why, forked = excluded.forked, excerpt = excluded.excerpt, computed_at = excluded.computed_at
 `;
 
 /** 규칙과 엮이지 않은 묶음을 뜻하는 행(doc '') — 다시 판정해 문서 행이 생긴 묶음에는 맞지 않는다. */
@@ -45,12 +47,19 @@ export function upsertTurnHitSummary(db: Database, rows: ReadonlyArray<TurnHitSu
     for (const r of rows) {
       const hourTs = Math.floor(r.turn_at / 1000 / 3600) * 3600;
       const excerpt = r.excerpt == null ? null : r.excerpt.slice(0, TURN_EXCERPT_MAX);
-      stmt.run(r.session_id, r.turn_id, r.turn_at, hourTs, r.origin, r.doc, r.kind, r.verdict, r.held_why ?? null, excerpt, computedAt);
+      stmt.run(r.session_id, r.turn_id, r.turn_at, hourTs, r.origin, r.doc, r.kind, r.verdict, r.held_why ?? null, r.forked ? 1 : 0, excerpt, computedAt);
       if (r.doc !== '') dropUnruled.run(r.session_id, r.turn_id);
     }
   })();
   return rows.length;
 }
+
+/** 그 차례부터 대화에 글이 실려 있었다는 판정. 갈라 부른 것은 글이 그 대화에 실리지 않는다. */
+export const TEXT_LOADED = "verdict IN ('called', 'direct', 'guided') AND forked IS NOT 1";
+
+/** 다음 정리 때 원본이 남은 기간을 모두 다시 판정하게 한다. */
+export const judgeAllAgain = (db: Database): void =>
+  void db.query("DELETE FROM metadata WHERE key IN ('turn_hit_summary.backfilled_at', 'turn_hit_summary.snapshot_to')").run();
 
 export const hasTurnHits = (db: Database): boolean => db.query('SELECT 1 FROM turn_hit_summary LIMIT 1').get() !== null;
 
@@ -67,7 +76,7 @@ export function settleOldMisses(db: Database, judgedAt: number, broad: readonly 
       WHERE verdict = 'manual' AND doc IN (SELECT value FROM json_each(?))`).run(JSON.stringify(broad));
     db.query(`UPDATE turn_hit_summary AS t SET verdict = 'held', held_why = 'compacted'
       WHERE verdict = 'manual' AND computed_at < ? AND EXISTS (SELECT 1 FROM turn_hit_summary p
-        WHERE p.session_id = t.session_id AND p.kind = t.kind AND p.doc = t.doc AND p.turn_at < t.turn_at AND p.verdict IN ('called', 'direct', 'guided'))`).run(judgedAt);
+        WHERE p.session_id = t.session_id AND p.kind = t.kind AND p.doc = t.doc AND p.turn_at < t.turn_at AND ${TEXT_LOADED})`).run(judgedAt);
   })();
 }
 
@@ -80,6 +89,21 @@ export function listTurnHitSummary(db: Database, range: { fromTs: number; toTs: 
       ORDER BY turn_at, session_id, turn_id, doc`,
   ).all(range.fromTs, range.toTs) as TurnHitSummaryRow[];
 }
+
+export type DocTurnUse = Pick<TurnHitSummaryRow, 'session_id' | 'turn_id' | 'turn_at' | 'doc' | 'kind' | 'verdict' | 'held_why'>;
+
+/**
+ * 사용된 날을 가리는 데 쓰는 판정. 글이 실려 있어 그대로 따른 것, 「/이름」으로 부른 것, 사용했는지 모르는 것(보류)이다.
+ * 보류 가운데 broad 는 글이 실려 있지 않았던 것이라 사용이 아닌 줄 안다.
+ * 도구로 부른 것(called)은 부른 시각까지 적힌 stats_meta_usage_hourly 에서 읽는다. 여기에는 요청을 보낸 시각뿐이다.
+ */
+export const tellsUse = (r: Pick<TurnHitSummaryRow, 'doc' | 'verdict' | 'held_why'>): boolean =>
+  r.doc !== '' && (r.verdict === 'guided' || r.verdict === 'direct' || (r.verdict === 'held' && r.held_why !== 'broad'));
+
+/** 저장된 판정 가운데 tellsUse 인 것 모두(365일). */
+export const listDocTurnUses = (db: Database): DocTurnUse[] =>
+  db.query(`SELECT session_id, turn_id, turn_at, doc, kind, verdict, held_why FROM turn_hit_summary
+    WHERE doc <> '' AND (verdict IN ('guided', 'direct') OR (verdict = 'held' AND held_why IS NOT 'broad'))`).all() as DocTurnUse[];
 
 /** 세션 하나의 규칙 기반 놓침 행 — 판정 'manual' 만(묶음 행 doc '' 은 보류 표시라 빠진다). */
 export interface SessionTurnMissRow {

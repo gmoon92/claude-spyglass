@@ -29,7 +29,7 @@ export interface ClaudeEvent {
 }
 
 /** 도구 묶음 하나가 끝났을 때의 이벤트 — 도구 호출마다 결과를 한 벌 더 담는다. */
-const BATCH_EVENT = 'PostToolBatch';
+export const BATCH_EVENT = 'PostToolBatch';
 
 /** 읽은 행들의 payload를 payload_algo 분기로 복호(평문/암호문 혼재 대응)하고, 저장할 때 뺀 도구 결과를 채운다. */
 function decodeEventRows(db: Database, rows: ClaudeEvent[]): ClaudeEvent[] {
