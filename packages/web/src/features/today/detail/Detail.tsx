@@ -6,7 +6,7 @@
  *
  * 호출 흐름: TodayScreen(주소) → <Detail/> → /api/picture/asks.
  */
-import { useCallback, useMemo, useState, type ReactElement } from 'react';
+import { useCallback, useMemo, useRef, useState, type ReactElement, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { AskSum, DayAsk, DayAsks } from '@spyglass/types';
 import { sharesOf } from '../../../components/frame/shares';
@@ -15,6 +15,8 @@ import { useTopToday } from '../../../components/frame/use-day';
 import { dayName, hourName, usedName } from '../../../components/picture/words';
 import { modelChipLabel } from '../../../components/render/model-classify';
 import { LoadFailed } from '../../../components/LoadFailed';
+import { useAwaited, usePhase } from '../../../components/one-piece';
+import { useBeforePaint } from '../../../hooks/use-before-paint';
 import { usePrivacyAlias } from '../../../lib/privacy-alias';
 import { useLate } from '../../../lib/use-late';
 import { useLiveRead } from '../../../lib/use-live-read';
@@ -60,6 +62,8 @@ export function Detail({ place, onShut, onRead }: DetailProps): ReactElement {
   const all = useLiveRead<DayAsks>(path);
   const inHour = useLiveRead<DayAsks>(talk === null ? null : asksPath({ from, to }, { talk, project: null }));
   const late = useLate(all.waiting || !path ? 'asks' : null);
+  // 시각으로 좁힌 모습까지 정해져야 줄이 두 번 바뀌지 않는다.
+  useAwaited((!all.value && !all.failed) || (talk !== null && !inHour.value && !inHour.failed), true);
 
   const [only, setOnly] = useState<Only | null>(talk === null ? null : { by: 'hour' });
   /** 바쁜 날에 고른 대화. */
@@ -133,9 +137,9 @@ export function Detail({ place, onShut, onRead }: DetailProps): ReactElement {
   );
 
   if (!data) {
-    return <section className="detail">{head}{all.failed ? <LoadFailed onRetry={all.again} /> : <p className="detail-none" role="status">{late ? t('ui:panels.reading') : null}</p>}</section>;
+    return <Piece>{head}{all.failed ? <LoadFailed onRetry={all.again} /> : <p className="detail-none" role="status">{late ? t('ui:panels.reading') : null}</p>}</Piece>;
   }
-  if (data.weight === 0) return <section className="detail">{head}<p className="detail-none">{t('ui:today.nothing')}</p></section>;
+  if (data.weight === 0) return <Piece>{head}<p className="detail-none">{t('ui:today.nothing')}</p></Piece>;
 
   const rows = list ? (inside ? list.rows : list.rows.filter(isKept)) : [];
   const own = inside === null && narrowed !== null;
@@ -144,7 +148,7 @@ export function Detail({ place, onShut, onRead }: DetailProps): ReactElement {
       : narrowed.by === 'model' ? modelName(narrowed.value) ?? t('ui:today.unknown')
         : alias.project(data.whole?.projects.find((p) => p.name === narrowed.value)?.alias_no, narrowed.value) || t('ui:today.unknown');
   return (
-    <section className="detail">
+    <Piece>
       {head}
       <div className="detail-cols">
         <div className="detail-left">
@@ -179,8 +183,18 @@ export function Detail({ place, onShut, onRead }: DetailProps): ReactElement {
           </aside>
         )}
       </div>
-    </section>
+    </Piece>
   );
+}
+
+/** 상세의 칸. 앞 상세의 것과 새 상세의 것이 잠깐 함께 있다. */
+function Piece({ children }: { children: ReactNode }): ReactElement {
+  const phase = usePhase();
+  const box = useRef<HTMLElement>(null);
+  const came = useRef(phase === 'coming').current;
+  // 앞 상세를 굴려 둔 자리에서 시작하지 않는다.
+  useBeforePaint(() => { if (came && phase === 'shown' && box.current?.parentElement) box.current.parentElement.scrollTop = 0; }, [came, phase]);
+  return <section ref={box} className="detail" data-phase={phase === 'shown' ? undefined : phase} data-came={came || undefined} {...(phase === 'shown' ? {} : { inert: '' })}>{children}</section>;
 }
 
 const modelName = (model: string | null): string | null => (model === null ? null : modelChipLabel(model, ''));
