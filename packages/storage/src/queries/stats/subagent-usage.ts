@@ -78,14 +78,14 @@ function tokensTotal(r: { tokens_input: number; tokens_output: number; cache_cre
  * 서브에이전트 실행(agent_id) 단위 CTE — calls·sub·runs·run_model. 실행의 모델·토큰 판정의 단일 출처.
  *   1) sub: where 에 맞는 서브에이전트 행. columns = 호출자가 더 쓰는 열
  *   2) runs: 실행 단위 → 대표 agent_type·훅 기록 모델·시각 범위
- *   3) calls: 실행이 부른 모델 호출(agentCalls). 첫 인자로 callsParam 을 묶는다
+ *   3) calls: 실행이 부른 모델 호출(agentCalls)을 실행·모델·추정마다 더한 것. n 이 호출 수다. 첫 인자로 callsParam 을 묶는다
  *   4) run_model: 실행의 모델 = proxy 모델 중 가장 많이 쓰인 것(없으면 호출자가 훅 기록 모델로), 토큰 합
  * 호출자: getSubagentUsage(종류 × 모델 집계), getSessionSubagentRuns(세션의 실행별 값).
  */
 function runCtes(where: string, columns = ''): string {
   return `    WITH calls AS MATERIALIZED (
       SELECT value ->> 0 AS agent_id, value ->> 1 AS model, value ->> 2 AS estimated,
-             value ->> 3 AS ti, value ->> 4 AS t_out, value ->> 5 AS tcc, value ->> 6 AS tcr
+             value ->> 3 AS ti, value ->> 4 AS t_out, value ->> 5 AS tcc, value ->> 6 AS tcr, value ->> 7 AS n
         FROM json_each(?)
     ),
     sub AS (
@@ -109,13 +109,24 @@ function runCtes(where: string, columns = ''): string {
       SELECT t.agent_id,
              (SELECT c2.model FROM calls c2
                WHERE c2.agent_id = t.agent_id AND c2.estimated = 0 AND c2.model <> ''
-               GROUP BY c2.model ORDER BY COUNT(*) DESC LIMIT 1) AS proxy_model,
-             COUNT(*) AS api_requests, SUM(ti) AS ti, SUM(t_out) AS t_out, SUM(tcc) AS tcc, SUM(tcr) AS tcr
+               ORDER BY c2.n DESC, c2.model LIMIT 1) AS proxy_model,
+             SUM(n) AS api_requests, SUM(ti) AS ti, SUM(t_out) AS t_out, SUM(tcc) AS tcc, SUM(tcr) AS tcr
         FROM calls t
        GROUP BY t.agent_id
     )`;
 }
-const callsParam = (calls: AgentCall[]): string => JSON.stringify(calls.map((c) => [c.agent_id, c.model, c.estimated, c.i, c.o, c.cc, c.cr]));
+
+/** 실행·모델·추정마다 먼저 더해 넘긴다. 호출을 하나씩 넘기면 많이 맡긴 기간에 SQL 이 몇 초를 쓴다. */
+function callsParam(calls: AgentCall[]): string {
+  const sums = new Map<string, [string, string, number, number, number, number, number, number]>();
+  for (const c of calls) {
+    const key = `${c.agent_id} ${c.estimated} ${c.model}`;
+    const sum = sums.get(key);
+    if (!sum) { sums.set(key, [c.agent_id, c.model, c.estimated, c.i, c.o, c.cc, c.cr, 1]); continue; }
+    for (const [i, n] of [c.i, c.o, c.cc, c.cr, 1].entries()) (sum[i + 3] as number) += n;
+  }
+  return JSON.stringify([...sums.values()]);
+}
 
 /**
  * 서브에이전트 사용량을 (agent_type, model) 로 집계한다. runs 내림차순.
