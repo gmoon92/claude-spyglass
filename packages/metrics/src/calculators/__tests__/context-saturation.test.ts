@@ -51,6 +51,7 @@ function createTestDb(): Database {
       request_preview TEXT
     );
   `);
+  db.run('CREATE TABLE talk_versions (session_id TEXT, from_ts INTEGER, version TEXT)');
   // claude_events — 압축 이벤트(PreCompact / SessionStart source=compact) 입력.
   db.run(`
     CREATE TABLE claude_events (

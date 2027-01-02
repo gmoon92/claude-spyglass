@@ -172,6 +172,7 @@ function parseAssistantMessage(bytes: Buffer): Record<string, unknown> | null {
 
 interface AssistantEntry {
   timestamp?: string;
+  version?: unknown;
   message: Record<string, unknown>;
 }
 
@@ -180,7 +181,7 @@ function parseAssistantEntry(bytes: Buffer): AssistantEntry | null {
   try {
     const entry = JSON.parse(bytes.toString('utf-8')) as (Partial<AssistantEntry> & { type?: string }) | null;
     if (entry?.type !== 'assistant' || !entry.message) return null;
-    return { timestamp: entry.timestamp, message: entry.message };
+    return { timestamp: entry.timestamp, version: entry.version, message: entry.message };
   } catch {
     return null;
   }
@@ -342,6 +343,8 @@ export interface AssistantTextEntry {
   text: string;
   timestampMs: number;
   model: string;
+  /** 이 줄을 적은 Claude Code 의 버전. 없으면 null. */
+  version: string | null;
   tokensInput: number;
   tokensOutput: number;
   cacheCreationTokens: number;
@@ -378,6 +381,7 @@ export function parseAssistantTextLine(bytes: Buffer): AssistantTextEntry | null
     text,
     timestampMs: Number.isFinite(timestampMs) ? timestampMs : Date.now(),
     model: (message.model as string) ?? '',
+    version: typeof entry.version === 'string' ? entry.version : null,
     tokensInput: (usage.input_tokens as number) ?? 0,
     tokensOutput: (usage.output_tokens as number) ?? 0,
     cacheCreationTokens: (usage.cache_creation_input_tokens as number) ?? 0,

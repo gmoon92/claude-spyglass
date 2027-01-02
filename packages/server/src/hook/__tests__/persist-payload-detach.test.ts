@@ -157,6 +157,7 @@ describe('persist payload-detach (Migration 063)', () => {
       text: '응답 본문 — assistant intermediate text 🙂',
       timestampMs: now + 500,
       model: 'claude-sonnet',
+      version: null,
       tokensInput: 3,
       tokensOutput: 7,
       cacheCreationTokens: 0,

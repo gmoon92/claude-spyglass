@@ -11,13 +11,14 @@ import { basisOf, claudeVersion } from '../../domain/context-basis';
 import { getModelMaxTokens, getModelOwnLimit } from '../../domain/model-limits';
 import { compactRules } from '../../runtime/compact-rules';
 import { getCompactionCuts } from '../event';
+import { talkVersionReader } from '../talk-versions';
 import { mainCallReader } from './talk-calls';
 
 export interface BasisCall {
   at: number;
   model: string | null;
   beta: string | null;
-  /** 그때의 Claude Code 버전. 사용량 수집의 이름표 그대로여도 된다. */
+  /** 그때의 Claude Code 버전. 사용량 수집의 이름표 그대로여도 된다. 모르면 대화 기록 파일에서 적어 둔 것을 쓴다. */
   version: string | null;
   tokens: number;
 }
@@ -33,6 +34,7 @@ export function talkBasis(db: Database, sessionId: string): TalkBasis {
   let rules: ReturnType<typeof compactRules> | undefined;
   const over = new Map<number, number[]>();
   let cuts: number[] | undefined;
+  let versionAt: ReturnType<typeof talkVersionReader> | undefined;
 
   /** 이 기준을 넘긴 본체 호출의 때. 좁은 표에서 이 대화의 행만 읽고, 넘긴 것만 본체인지 묻는다. */
   const passedAt = (max: number): number[] => {
@@ -54,7 +56,7 @@ export function talkBasis(db: Database, sessionId: string): TalkBasis {
   const of = ({ at, model, beta, version, tokens }: BasisCall): ContextBasis => {
     const full = Math.max(getModelMaxTokens(db, model, beta), tokens);
     const basis = basisOf(
-      { model: model ?? '', version: claudeVersion(version) },
+      { model: model ?? '', version: claudeVersion(version) ?? (versionAt ??= talkVersionReader(db, sessionId))(at) },
       { own: getModelOwnLimit(db, model ?? '', beta), full },
       rules ??= rulesOf(db, sessionId),
     );

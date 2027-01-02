@@ -176,6 +176,7 @@ export { getHookFile, markHookRunsFilled, putHookRuns, talkPaths } from './queri
 export { isHookToolsAsked, markHookToolsAsked } from './queries/hook-tools/asked';
 export { countTalkTools } from './queries/hook-tools/talk-tools';
 export { getHookTools, TOKENS_PER_WORD } from './queries/hook-tools/read';
+export { noteTalkVersion } from './queries/talk-versions';
 export { listTrimExcluded, listTrimSeen, saveTrimSeen, setTrimExcluded, type TrimSeen } from './queries/trim-seen';
 export { docDeletedAt, firstCallsByProject, listDocFiles, recordedSince, serverGoneSince, serverUseDays, talksByInstruction, talksWithServer, tokensAtStart, wantedAgain, type Wanted } from './queries/trim-sizes';
 export { localDay } from './queries/find';

@@ -93,7 +93,7 @@ const proxy = (id: string, turn: string | undefined, at: number, more = {}) => c
   tools_count: 20, messages_count: 5, cache_read_tokens: 1_000 + at, ...tokens(3), ...more,
 } as never);
 const text = (messageId: string, at: number) => ({
-  messageId, text: `답 ${messageId}`, timestampMs: T0 + at, model: MODEL, tokensInput: 5, tokensOutput: 6, cacheCreationTokens: 0, cacheReadTokens: 7,
+  messageId, text: `답 ${messageId}`, timestampMs: T0 + at, model: MODEL, version: null, tokensInput: 5, tokensOutput: 6, cacheCreationTokens: 0, cacheReadTokens: 7,
 });
 const child = (toolUseId: string, at: number, parentToolUseId: string | null = null) => ({
   toolUseId, toolName: 'Read', toolInput: { file_path: '/Users/someone/a.md' }, timestampMs: T0 + at, model: MODEL,

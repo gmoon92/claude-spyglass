@@ -42,7 +42,7 @@ function legacyTextEntries(path: string): AssistantTextEntry[] {
     if (!text) continue;
     const usage = message.usage ?? {};
     result.push({
-      messageId: message.id, text, timestampMs: Date.parse(entry.timestamp), model: message.model ?? '',
+      messageId: message.id, text, timestampMs: Date.parse(entry.timestamp), model: message.model ?? '', version: entry.version ?? null,
       tokensInput: usage.input_tokens ?? 0, tokensOutput: usage.output_tokens ?? 0,
       cacheCreationTokens: usage.cache_creation_input_tokens ?? 0, cacheReadTokens: usage.cache_read_input_tokens ?? 0,
     });

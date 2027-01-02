@@ -10,6 +10,7 @@ import { currentBasis, detectCurrentContext } from '@spyglass/metrics';
 import { createEvent, createProxyRequest, createRequest, createSession, drainRecountQueue, getTalk, RECOUNT_KINDS, runMigrations } from '@spyglass/storage';
 import type { TalkShape } from '@spyglass/types';
 import { apiRouter } from '../api';
+import { syncAssistantTexts } from '../hook/assistant-text-sync';
 import { readAlertFacts } from '../alerts/facts';
 
 const BASE = Date.now() - 3_600_000;
@@ -51,6 +52,7 @@ const shape = async (id: string): Promise<TalkShape> => ((await (await apiRouter
 
 beforeAll(() => {
   db = new Database(':memory:');
+  db.run('PRAGMA foreign_keys = ON'); // 실제 연결과 같게
   runMigrations(db);
   for (const id of ['output', 'shrunk', 'helped', 'moved', 'big', 'passed', 'after', 'dipped', 'nameless', 'old', 'own']) talk(id);
 
@@ -92,6 +94,46 @@ describe('지금 찬 몫', () => {
     ['그 대화의 설정 폴더를 읽는다', 'own', { pct: 60, max: 200_000, why: 'set' }],
   ];
   for (const [name, id, want] of cases) it(name, () => expect(now(id)).toEqual(want));
+});
+
+describe('사용량 수집을 켜지 않은 대화', () => {
+  const answer = (at: number, version: string | null, tokens: number): string => JSON.stringify({
+    type: 'assistant', timestamp: new Date(BASE + at * SEC).toISOString(), ...(version && { version }),
+    message: { id: `msg-${n++}`, model: OPUS, content: [{ type: 'text', text: '지어낸 답' }], usage: { input_tokens: 0, output_tokens: 1, cache_read_input_tokens: tokens } },
+  });
+  const ask = (id: string, turn: number, at: number): unknown => createRequest(db, { id: `t${n++}`, session_id: id, timestamp: BASE + at * SEC, type: 'prompt', event_type: 'prompt', turn_id: `${id}-${turn}`, preview: '지어낸 부탁', prompt_origin: 'human' } as Parameters<typeof createRequest>[1]);
+  const read = (id: string, lines: string[]): void => {
+    const path = join(folder, `${id}.jsonl`);
+    writeFileSync(path, `${lines.join('\n')}\n`);
+    syncAssistantTexts(db, path, { sessionId: id, projectName: '가나' });
+    while (drainRecountQueue(db, RECOUNT_KINDS, 2000) > 0);
+  };
+
+  it('대화 기록 파일의 버전으로 나누고, 이어 열어 버전이 바뀌면 그 차례부터 바뀐다', async () => {
+    talk('unproxied');
+    ask('unproxied', 2, 10);
+    read('unproxied', [answer(5, '2.1.335', 120_000), answer(12, '2.1.358', 160_000), answer(13, '2.1.358', 200_000)]);
+    const { cells } = await shape('unproxied');
+    expect(cells.map((c) => [c.peak, c.window_max, c.window_why])).toEqual([[120_000, 1_000_000, 'model'], [200_000, 400_000, 'default']]);
+    expect(db.query("SELECT from_ts - ? AS at, version FROM talk_versions WHERE session_id = 'unproxied'").all(BASE)).toEqual([{ at: 0, version: '2.1.335' }, { at: 10 * SEC, version: '2.1.358' }]);
+  });
+
+  it('이미 저장한 지난 답의 버전은 채우지 않는다. 모르던 대화가 한꺼번에 아는 대화가 되면 알림이 몰린다', () => {
+    talk('stored');
+    const line = answer(5, '2.1.358', 900_000);
+    const id = `resp-msg-${(JSON.parse(line) as { message: { id: string } }).message.id}`;
+    createRequest(db, { id, session_id: 'stored', timestamp: BASE + 5 * SEC, type: 'response', turn_id: 'stored-1' } as Parameters<typeof createRequest>[1]);
+    read('stored', [line]);
+    expect(db.query("SELECT COUNT(*) AS n FROM talk_versions WHERE session_id = 'stored'").get()).toEqual({ n: 0 });
+  });
+
+  it('파일에도 버전이 없으면 모르는 것으로 두고, 대화를 지우면 적어 둔 것도 지운다', async () => {
+    talk('bare');
+    read('bare', [answer(5, null, 120_000)]);
+    expect((await shape('bare')).cells[0]).toMatchObject({ window_max: 1_000_000, window_why: 'unknown' });
+    db.run("DELETE FROM sessions WHERE id = 'unproxied'");
+    expect(db.query('SELECT COUNT(*) AS n FROM talk_versions').get()).toEqual({ n: 0 });
+  });
 });
 
 it('그림의 칸은 몫이 가장 큰 호출의 것이고 나눈 값을 함께 준다', async () => {

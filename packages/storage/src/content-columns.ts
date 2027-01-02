@@ -128,6 +128,7 @@ const ID_COLUMNS = [
   'again_groups.kind', 'again_groups.sort', 'again_groups.key', 'again_groups.tool', 'again_groups.explain', // Migration 101
   'again_groups.text_algo', 'again_groups.sample_algo', 'again_days.day', 'again_days.session_id',
   'again_marks.key', 'again_marks.how', 'again_marks.line_algo', 'again_marks.prints_algo',
+  'talk_versions.session_id', 'talk_versions.version', // Migration 108
   'code_edits.request_id', 'code_edits.kind', 'code_edits.marks', // Migration 103 — marks 는 줄마다 6바이트 지문
   'hook_names.key', 'hook_names.event', 'hook_names.tool', 'hook_names.command_algo', // Migration 104
   'hook_runs.day', 'hook_runs.session_id', 'hook_waits.day', 'hook_waits.session_id',
