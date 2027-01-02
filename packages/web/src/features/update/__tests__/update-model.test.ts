@@ -40,6 +40,10 @@ describe('mergeDesktop', () => {
   it('앱 다리의 새 모양이 서버보다 우선', () => {
     expect(mergeDesktop({ ...base, state: 'none' }, { ...base, action: 'app', version: 'v5.0.0' })).toMatchObject({ action: 'app', version: 'v5.0.0' });
   });
+  it('끝난 것은 서버만 안다. 앱이 비워 보낸 값이 지우지 않는다', () => {
+    const done = { from: 'v5.8.2', to: 'v5.9.0', at: 1 };
+    expect(mergeDesktop({ ...base, state: 'none', done }, { ...base, state: 'none' }).done).toEqual(done);
+  });
   it('옛 모양: installing·available', () => {
     expect(mergeDesktop(base, { available: false, version: '5.0.0', installing: true })).toMatchObject({ state: 'installing', phase: 'install', version: 'v5.0.0' });
     expect(mergeDesktop({ ...base, state: 'none' }, { available: true, version: 'v5.0.0', installing: false })).toMatchObject({ state: 'available', action: 'app' });

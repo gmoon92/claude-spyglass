@@ -13,6 +13,7 @@ import { LANG_LABELS } from '../../components/LangSwitcher';
 import type { PrivacyAlias } from '../../lib/privacy-alias';
 import { findStatusItem, type StatusPayload } from '../../lib/status-api';
 import type { Summon } from '../../lib/summon';
+import { openRepo } from '../../lib/star';
 import { THEME_NAME_KEYS } from '../../themes/ThemePicker';
 import { alertText, KIND_KEYS, type AlertKind } from '../alerts/alert-text';
 import type { FixResult } from './fix-actions';
@@ -343,6 +344,11 @@ export function settingsWords(input: SettingsWordsInput): (row: SettingsRowId) =
           action: { label: t(copied ? `${V}.copied` : `${V}.help.copy`), run: () => share && act.copy(share), disabled: copied || share === null },
           more: share === null ? undefined : { lead: t(`${V}.help.lead`), code: share },
         },
+      };
+      case 'github': return {
+        name: 'GitHub',
+        why: t('ui:star.on-github'),
+        detail: { head: t('ui:star.source'), action: { label: t('ui:star.on-github'), run: openRepo } },
       };
     }
   };

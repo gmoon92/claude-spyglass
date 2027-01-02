@@ -50,6 +50,11 @@ export function backfillDayTotals(db: Database, now = Date.now()): boolean {
   return after >= today;
 }
 
+/** 기록이 있는 날의 수. 끝난 날만 세어 둔 표라 오늘은 들지 않는다. */
+export function countRecordDays(db: Database): number {
+  return (db.query("SELECT COUNT(*) AS n FROM day_totals WHERE project_name = ''").get() as { n: number }).n;
+}
+
 /** 세는 기록이 사는 곳과 그 시각(ms). 모두 그 시각으로 시작하는 색인이 있다. */
 const DATED = [
   ['usage_by_session_hour', 'hour', 1], ['tool_runs_by_hour', 'hour', 1], ['stats_meta_usage_hourly', 'hour_ts', 1000], ['turn_hit_summary', 'hour_ts', 1000],

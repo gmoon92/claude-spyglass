@@ -201,12 +201,11 @@ button.top-badge { cursor: pointer; }
 .top-badge.masking { background: var(--l3-raised); }
 .top-badge:focus-visible { outline: 2px solid var(--brand); outline-offset: 2px; }
 
-/* ── 화면 칸 맨 위 띠: 다시 시작 중 · 업데이트 완료(U-2) — 시안 layout.css .notice ── */
+/* ── 띠: 첫 기록, 주간 요약 ── */
 .product-view > .notice { margin: var(--space-4) var(--space-4) 0; }
 .notice { display: flex; align-items: center; gap: 10px; padding: 8px 12px; border: 1px solid var(--line); border-radius: var(--radius-m); background: var(--l2-card); color: var(--text-2); font-size: var(--fs-body); flex: none; }
-/* 업데이트를 마친 띠와 주간 요약 띠는 늦게 떴다 사라진다 — 화면을 밀었다 되돌리지 않게 아래에 겹쳐 띄운다. */
+/* 주간 요약 띠는 늦게 떴다 사라진다 — 화면을 밀었다 되돌리지 않게 아래에 겹쳐 띄운다. */
 .product-view { position: relative; }
-.notice[data-band="done"] { position: absolute; left: var(--space-4); right: var(--space-4); bottom: var(--space-4); z-index: 20; background: linear-gradient(var(--ok-soft), var(--ok-soft)), var(--l2-card); }
 /* 저절로 닫히지 않으므로 화면을 덜 가리게 글만큼만 차지한다. */
 .notice[data-band="weekly"] { position: absolute; left: var(--space-4); bottom: var(--space-4); z-index: 20; max-width: calc(100% - 2 * var(--space-4)); border-color: var(--line-strong); }
 /* 알림 패널이 띠를 덮으면 닫기 단추만 옆으로 나온다 — 패널이 열린 동안 띠를 감추고, 닫으면 다시 보인다. */
@@ -215,8 +214,6 @@ body:has(.alerts-fly) .notice[data-band="weekly"] { visibility: hidden; }
 .notice small { color: var(--text-3); font-size: var(--fs-small); }
 .notice.good { background: var(--ok-soft); border-color: var(--ok-soft); }
 .notice.good > .icon { color: var(--ok); }
-.notice.info { background: var(--info-soft); border-color: var(--info-soft); }
-.notice.info > .icon { color: var(--info); }
 .notice-link { color: var(--text-2); text-decoration: underline; text-underline-offset: 2px; font-size: var(--fs-small); }
 .notice-close { margin-left: auto; display: inline-grid; place-content: center; width: 28px; height: 28px; border: 0; border-radius: var(--radius-s); background: none; color: var(--text-2); cursor: pointer; }
 .notice-close:hover { background: var(--l3-raised); }

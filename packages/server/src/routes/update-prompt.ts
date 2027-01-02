@@ -1,11 +1,11 @@
 /**
- * routes/update-prompt.ts — 업데이트 확인 창이 쓰는 기록·바뀐 점 (update-flow-plan 5-3·5-4, 결정 1·2·5·9).
+ * routes/update-prompt.ts — 업데이트 안내가 쓰는 기록·배포 글의 표시 (update-flow-plan 5-3·5-4, 결정 1·2·5·9).
  *
  * 책임:
  *  - GET  /api/update/prompt : { promptedVersion, doneSeenVersion } — 확인 창을 자동으로 연 버전, 완료 띠를 본 버전.
  *  - POST /api/update/prompt : 위 둘 중 받은 것만 기록. 웹 탭 여러 개·데스크톱 앱이 같은 버전을 두 번 묻지 않게
  *    서버 DB metadata 에 둔다(사용자 설정 키가 아니다 — 내재화 원칙).
- *  - GET  /api/update/notes?tag=v4.16.2&lang=ko : 바뀐 점 앞 3줄 + 릴리스 페이지(update/release-notes).
+ *  - GET  /api/update/notes?tag=v4.16.2&lang=ko : 처음 열 때 오래 걸리는 판인지(update/release-notes).
  *
  * 의존성: @spyglass/storage getMetadata/setMetadata, ../update/release-notes.
  * 호출 흐름: api.ts dispatchApi → updatePromptRouter. /api/update(POST 설치)·/api/version 은 routes/version.ts 소관.
