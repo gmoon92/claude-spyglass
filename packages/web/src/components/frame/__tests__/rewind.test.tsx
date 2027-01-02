@@ -190,7 +190,7 @@ describe('손잡이', () => {
   });
   it('그 무렵의 부탁은 「또」가 있던 자리에만 선다. 새로 서면 시각 줄과 손잡이를 덮는다', async () => {
     const again = { id: 'x', kind: 'said', name: '표로 보여 줘', times: 4, talks: 3, days: 4, hits: [], door: null, goal: null, ahead: 0, most: 1 } as unknown as AgainRow;
-    const dock = (row: AgainRow | null) => act(async () => { root.render(<Dock place={{ current: null }} again={row} cards={[]} minis={null} names={false} away={false} then={<p className="then" />} onAgain={() => undefined} onCard={() => undefined} />); });
+    const dock = (row: AgainRow | null) => act(async () => { root.render(<Dock place={{ current: null }} unsure={{ again: false, cards: false }} again={row} cards={[]} minis={null} names={false} away={false} then={<p className="then" />} onAgain={() => undefined} onCard={() => undefined} />); });
     await dock(again);
     expect([box.querySelectorAll('.then').length, box.querySelectorAll('.today-strip').length]).toEqual([1, 0]);
     await dock(null);

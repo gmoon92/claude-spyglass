@@ -23,7 +23,7 @@
 .today-reading { min-height: 148px; }
 .today-reading[data-ask] { min-height: 198px; }
 .today-reading p { color: var(--sub); font-size: var(--text-head); font-weight: var(--w-mid); animation: today-in var(--grow) var(--ease) 1s backwards; }
-.today[data-first] > :is(.today-lead:not(.today-reading), .today-limits), .today[data-first] .today-dock > * { animation: today-in var(--grow) var(--ease); }
+.today[data-first] > :is(.today-lead:not(.today-reading, [data-hold]), .today-limits), .today[data-first] .today-dock > * { animation: today-in var(--grow) var(--ease); }
 @keyframes today-in { from { opacity: 0; } }
 @media (prefers-reduced-motion: reduce) { .today :is(.today-lead, .today-limits, .today-reading p, .today-dock > *) { animation-duration: 1ms; } }
 
@@ -96,6 +96,8 @@
 .today-dock:empty { display: none; }
 /* 처음 여는 동안: 크기를 정하는 답이 다 올 때까지 자리에만 있다(use-stand.ts) */
 .today-dock[data-waiting] { visibility: hidden; }
+/* 답이 오기 전에 그림이 먼저 설 때 비워 두는 자리(Lead.tsx, Dock.tsx) */
+.today :is(.today-lead, .today-strip, .today-cards)[data-hold] { visibility: hidden; }
 .today .today-wait { position: absolute; bottom: var(--space-3); left: calc(var(--left) + var(--space-2)); color: var(--sub); font-size: var(--text-small); text-shadow: 0 1px 12px var(--bg); }
 /* 사용량 상위의 줄이 올 자리. 밑의 .top-talk 와 같은 높이다 */
 .today-names { height: 28px; }

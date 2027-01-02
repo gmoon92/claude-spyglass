@@ -91,9 +91,11 @@ export function TodayScreen(): ReactElement {
   // 기록이 없을 뿐이면 풍경은 산이 없는 하늘과 물을 깐다. 다른 테마의 빈 그림은 가운데의 글과 겹치고, 못 읽은 것은 없는 것이 아니라 그리지 않는다.
   const sky = theme === 'landscape' && (plain === 'first' || plain === 'ready');
   const asked = glance.asks.length > 0;
-  const reading = !plain && stopped === null && !(day.value && glance.sum && blank !== undefined);
-  const shown = [theme, opened, plain, stopped, reading, asked, !!glance.again, glance.cards.length, slim, i18n.language].join();
-  const measured = useRoom({ lead, dock, blank: middle }, frame, { shown, round, asked });
+  const filled = !!day.value && !!glance.sum;
+  const reading = !plain && stopped === null && !(filled && blank !== undefined);
+  const shown = [theme, opened, plain, stopped, reading, filled, asked, !!glance.again, glance.cards.length, slim, i18n.language].join();
+  const docked = glance.sized ? [opened, !!glance.again, glance.cards.length, slim].join() : null;
+  const measured = useRoom({ lead, dock, blank: middle }, frame, { shown, round, asked, docked, drawn: day.value !== null });
 
   const up = useStand(opened || bare || stopped !== null || glance.sized);
   const late = useLate(up || reading ? null : 'dock');
@@ -102,6 +104,8 @@ export function TodayScreen(): ReactElement {
 
   const rewind = useRewind(range === 'day' && day.value?.range === 'day' && !opened && plain === null && stopped === null);
   const { until, shown: then, sum: thenSum, ask: thenAsk } = useRewindStore();
+  /** 왼쪽 위에 「읽는 중」이 서나. 값은 왔는데 기록이 끊겼는지만 모르면 그 밑에 제 글이 보이지 않게 자리를 잡는다. */
+  const filling = (reading || !filled) && stopped === null && plain !== 'cut' && !(until !== null && thenSum);
   const fresh = useFirst(opened || until !== null);
   // 글의 높이가 달라져도 끄는 동안 그림은 제자리에 있다.
   const before = useRef(measured);
@@ -152,13 +156,14 @@ export function TodayScreen(): ReactElement {
             <CutLead place={lead} asks={glance.asks} stopped={stopped} onFix={() => (stopped === null ? navigate(HOOKS_PATH) : reconnect())} asking={asking} onRead={onAsk} onMore={onMore} />
           ) : until !== null && thenSum ? (
             <RewindLead place={lead} until={until} sum={thenSum} round={round} />
-          ) : reading || !day.value || !glance.sum ? (
-            <div className="today-lead today-reading" data-ask={asked || undefined} ref={lead} role="status"><p>{t('ui:talks.filling')}</p></div>
-          ) : (
+          ) : day.value && glance.sum && (
             <Lead
-              place={lead} day={day.value} sum={glance.sum} asks={glance.asks} away={away} came={glance.came} round={round} limit={nearLimit(limits, now)}
+              place={lead} hold={reading} day={day.value} sum={glance.sum} asks={glance.asks} away={away} came={glance.came} round={round} limit={nearLimit(limits, now)}
               onRead={onAsk} onMore={onMore}
             />
+          )}
+          {filling && (
+            <div className="today-lead today-reading" data-ask={asked || undefined} ref={filled ? undefined : lead} role="status"><p>{t('ui:talks.filling')}</p></div>
           )}
           {round && plain === null && until === null && !reading && !!glance.sum?.used && (
             <div className="today-round" style={{ top: room.top, right: room.right, bottom: room.bottom, left: room.left }}>
@@ -168,7 +173,7 @@ export function TodayScreen(): ReactElement {
           <LimitLine limits={limits} now={now} />
           {late && <p className="today-wait" role="status">{t('ui:panels.reading')}</p>}
           <Dock
-            place={dock} waiting={!up} again={glance.again} cards={glance.cards} minis={glance.minis} names={slim} away={away !== null}
+            place={dock} waiting={!up} unsure={glance.unsure} again={glance.again} cards={glance.cards} minis={glance.minis} names={slim} away={away !== null}
             then={then && <RewindAskLine ask={thenAsk} day={then} onOpen={(a) => leave(historyPath(a.talkId, a.turnId))} />}
             onAgain={(row) => leave(againPath(row.id))} onCard={(c) => leave(historyPath(c.sessionId, c.kind === 'finished' ? c.turnId : null))}
           />

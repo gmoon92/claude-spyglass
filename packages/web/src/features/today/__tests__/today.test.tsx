@@ -183,7 +183,7 @@ describe('큰 자리', () => {
     expect(nearLimit(limits, NOW + 2 * DAY)).toBeNull();
     expect(nearLimit({ ...limits, week: { ...limits.week!, pct: 84 } }, NOW)).toBeNull();
     const sum = { used: 400, usual: 250, ratio: 1.6, asks: 52, tokens: day.used.tokens, daysLeft: 0, first: false } as Sum;
-    act(() => root.render(<Lead place={{ current: null }} day={day} sum={sum} asks={[]} away={null} came={null} round={false} limit={nearLimit(limits, NOW)} onRead={() => undefined} onMore={() => undefined} />));
+    act(() => root.render(<Lead place={{ current: null }} hold={false} day={day} sum={sum} asks={[]} away={null} came={null} round={false} limit={nearLimit(limits, NOW)} onRead={() => undefined} onMore={() => undefined} />));
     expect(text('.today-lead > p')).toContain(`${say('ui:panels.limit-seven')} 91%`);
     expect(text('.today-lead > p')).not.toContain('검색 화면 정리');
   });

@@ -15,6 +15,8 @@ import { Used } from './Used';
 
 export interface LeadProps {
   place: RefObject<HTMLDivElement>;
+  /** 기록이 끊겼는지 아직 몰라 보이지 않게 자리만 잡나. 그림이 먼저 선 뒤에 글이 서면 산의 높이가 바뀐다. */
+  hold: boolean;
   day: DayPicture;
   sum: Sum;
   /** 나를 기다리는 일, 오래된 것부터. */
@@ -31,7 +33,7 @@ export interface LeadProps {
   onMore: () => void;
 }
 
-export function Lead({ place, day, sum, asks, away, came, round, limit, onRead, onMore }: LeadProps): ReactElement {
+export function Lead({ place, hold, day, sum, asks, away, came, round, limit, onRead, onMore }: LeadProps): ReactElement {
   const { t } = useTranslation();
   const ratio = sum.ratio === null ? null : t('ui:today.ratio', { n: timesName(sum.ratio) });
   const usual = sum.usual === null ? null : { name: t(day.range === 'day' ? 'ui:today.sofar' : 'ui:today.usual'), value: usedName(sum.usual) };
@@ -39,7 +41,7 @@ export function Lead({ place, day, sum, asks, away, came, round, limit, onRead, 
 
   if (asks.length > 0) {
     return (
-      <div className="today-lead" data-ask ref={place}>
+      <div className="today-lead" data-ask data-hold={hold || undefined} ref={place}>
         <AskLead asks={asks} onRead={onRead} onMore={onMore} />
         <p className="today-line">
           {ratio && <b>{ratio}</b>}
@@ -53,7 +55,7 @@ export function Lead({ place, day, sum, asks, away, came, round, limit, onRead, 
   // 견줄 평소가 없으면 사용량이 큰 글이다. 밑에 또 적지 않는다.
   const isBig = !away && !round && ratio === null && !(day.range === 'day' && sum.used === 0);
   return (
-    <div className="today-lead" ref={place}>
+    <div className="today-lead" data-hold={hold || undefined} ref={place}>
       {away ? <AwayWords away={away} came={came} /> : <BigWords day={day} sum={sum} ratio={ratio} round={round} limit={limit} />}
       <dl className="today-nums">
         {!round && !isBig && <div><dt>{t('ui:today.used')}</dt><dd><Used tokens={sum.tokens}>{usedName(sum.used)}</Used></dd></div>}
