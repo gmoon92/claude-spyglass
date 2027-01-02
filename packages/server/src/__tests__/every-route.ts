@@ -153,7 +153,7 @@ export const ROUTES: Record<string, Make | Skip> = {
   '/api/trim': plain, '/api/trim/records': plain, '/api/trim/excluded': WRITES,
   '/api/this-computer': OUTSIDE, '/api/this-computer/pid': OUTSIDE,
   '/api/this-computer/talks': ({ talks }) => [`?ids=${talks.join(',')}`],
-  '/api/tool-stats': plain, '/api/tool-stats/turns': ({ talks: _ }) => ['?tool=Bash'], '/api/tool-stats/errors': ({ talks: _ }) => ['?tool=run'],
+  '/api/tool-stats': plain, '/api/tool-stats/turns': ({ talks: _ }) => ['?tool=Bash'], '/api/tool-stats/error-counts': plain, '/api/tool-stats/errors': ({ talks: _ }) => ['?tool=run'],
   '/api/update': WRITES, '/api/update/notes': OUTSIDE, '/api/update/prompt': WRITES, '/api/notice/star': WRITES, '/api/version': OUTSIDE,
   '/api/usage/limits': SETTINGS, '/api/usage/limits/week': plain, '/api/usage/today': plain, '/api/usage/week': plain, '/api/usage/long-talks': plain,
   '/api/usage/tool-calls': () => ['', '&failed=1', '&tool=Bash'].map((more) => `?${week()}${more}`),

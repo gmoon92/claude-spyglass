@@ -60,6 +60,7 @@ import {
   type TurnItem,
   type TurnRef,
   getModelMaxTokens,
+  readFailureCounts,
   talkToolKey,
   type ToolTurnRef,
 } from '@spyglass/storage';
@@ -71,7 +72,7 @@ import { pickFirstHumanPrompt } from '../domain/session-title';
 import { turnOrigin, turnOriginMap } from '../domain/turn-origin';
 import { hideBody } from '../domain/hide-body';
 import { changedTurns } from '../domain/turn-versions';
-import { keepNewReminderBlocks, type ToolErrors, type ToolTurn } from '@spyglass/types';
+import { keepNewReminderBlocks, type ToolErrorCounts, type ToolErrors, type ToolTurn } from '@spyglass/types';
 
 const TOOL_TURNS = 50;
 const TOOL_TURNS_WINDOW_MS = 30 * 24 * 60 * 60_000;
@@ -560,6 +561,12 @@ const helperFallthrough: RouteHandler = (_req, db, url, path, method) => {
     if (!tool) return jsonResponse({ success: false, error: 'tool is required' }, 400);
     const turns = listToolTurns(db, { tool, failed: url.searchParams.get('failed') === '1', fromTs: Date.now() - TOOL_TURNS_WINDOW_MS, limit: TOOL_TURNS });
     return jsonResponse({ success: true, data: withAsks(db, turns) });
+  }
+
+  // GET /api/tool-stats/error-counts — 도구(TalkTool.key)마다 최근 30일에 실패한 횟수. 시간마다 세어 둔 수를 읽는다. 실패가 없는 도구는 없다.
+  if (path === '/api/tool-stats/error-counts' && method === 'GET') {
+    const counts = readFailureCounts(db, { fromTs: Date.now() - TOOL_TURNS_WINDOW_MS, sourceOnly: true }, talkToolKey);
+    return jsonResponse({ success: true, data: Object.fromEntries(counts) satisfies ToolErrorCounts });
   }
 
   // GET /api/tool-stats/errors?tool= — 「대화」에서 누른 도구가 최근 30일에 실패한 횟수와 그 요청들. tool 은 TalkTool.key 다.

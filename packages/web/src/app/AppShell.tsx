@@ -62,8 +62,8 @@ import { useVersionStore } from '../stores/version-store';
 import { useHelpStore } from '../stores/help-store';
 import { copyToClipboard } from '../lib/clipboard';
 
-// 도구를 누르기 전에는 쓰지 않는다.
-const ToolErrorsFold = later(() => import('../features/docs/panels/ToolErrorsFold').then((m) => m.ToolErrorsFold));
+// 누른 도구의 오류 줄을 펴기 전에는 쓰지 않는다.
+const ToolErrorsList = later(() => import('../features/docs/panels/ToolErrorsList').then((m) => m.ToolErrorsList));
 
 /** shallow warning dismiss 영속 키 — version-check.js SHALLOW_DISMISS_KEY(:50) 1:1. */
 const SHALLOW_DISMISS_KEY = 'spyglass:shallow-warning-dismissed';
@@ -175,7 +175,7 @@ export function AppShell({ children }: { children: ReactNode }): ReactElement {
   const place = useMemo<PanelPlace>(() => {
     // 온 대화를 모르는 파일의 이력에서는 전에 보던 대화도 넘기지 않는다.
     const talkId = scene === 'talk' ? openTalk ?? (under === null ? null : shownTalk) : undefined;
-    return { talkId, turnId: openTurn, turnPath: (turn) => historyPath(talkId ?? '', turn), toolErrors: (tool) => <ToolErrorsFold tool={tool} />, project: project ?? undefined };
+    return { talkId, turnId: openTurn, turnPath: (turn) => historyPath(talkId ?? '', turn), toolErrors: (tool, onCount) => <ToolErrorsList tool={tool} onCount={onCount} />, project: project ?? undefined };
   }, [scene, openTalk, openTurn, under, shownTalk, project]);
 
   // shallow dismiss 로컬 상태 — 초기값은 localStorage 영속분 반영(원본 applyShallowWarning dismiss 판정).

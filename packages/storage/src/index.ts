@@ -192,6 +192,7 @@ export { getAskWhy, getDayAsks } from './queries/picture-asks';
 export { getDocDays } from './queries/picture-docs';
 export { getTalkReads } from './queries/talk-reads';
 export { getTalkTools, getTalkToolTurns, talkToolKey } from './queries/talk-tools';
+export { readFailureCounts } from './queries/request/tool-hours';
 export { getTalkSubagents, hasSubagents } from './queries/talk-subagents';
 export { getDocRuns } from './queries/doc-runs';
 export { getTalkTurn, kindOf, nameOfInput, type TurnInput } from './queries/talk-turn';

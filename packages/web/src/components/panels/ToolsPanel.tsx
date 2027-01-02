@@ -2,23 +2,25 @@
  * components/panels/ToolsPanel.tsx — 도구와 걸린 시간(K17), 도구로 거르기
  *
  * 이 대화가 무엇을 많이 했고 무엇이 오래 걸렸나. 막대는 잰 시간 가운데 그 도구의 몫이다. 누르면 가운데의 그림과 목록에 그 요청만 남는다(talk-sift).
- * 누른 도구가 모든 대화에서 최근 30일에 낸 오류가 있으면 그 밑에 한 줄이 선다.
+ * 누른 도구가 모든 대화에서 최근 30일에 낸 오류가 있으면 그 밑에 한 줄이 선다. 그 수는 패널을 열 때 모든 도구의 것을 미리 받는다.
  * 스킬, 맡긴 일, 물음은 걸린 시간을 모르므로 막대를 그리지 않는다. 요청이 하나면 거를 것이 없어 누르지 못한다.
  */
 import { useState, type ReactElement } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router-dom';
-import type { TalkTool, TalkTools } from '@spyglass/types';
+import type { TalkTool, TalkTools, ToolErrorCounts } from '@spyglass/types';
 import { sessionTurnPath } from '../../app/browse-route';
 import { useBeforePaint } from '../../hooks/use-before-paint';
 import { timeText, type TimeUnit } from '../../lib/duration';
 import { PLAIN_FIELD } from '../../lib/plain-field';
 import { usePrivacyAlias } from '../../lib/privacy-alias';
+import { useLiveRead, type LiveRead } from '../../lib/use-live-read';
 import { useKept, viewKey } from '../../stores/view-store';
 import { Icon } from '../kit/Icon';
 import { PanelRead } from './PanelRead';
 import { unfoldPanels, useNarrow } from './panels-store';
 import { groupName, groupOf, TOOL_GROUPS, toggleSift, toolName, useSift } from './talk-sift';
+import { ToolErrorsLine } from './ToolErrorsLine';
 import type { PanelPlace } from './types';
 
 /** 처음에 보이는 줄. 나머지는 펼친다. */
@@ -36,15 +38,16 @@ export function tookName(ms: number): string {
 export function ToolsPanel({ place }: { place: PanelPlace }): ReactElement | null {
   const { t } = useTranslation();
   const id = place.talkId;
+  const errors = useLiveRead<ToolErrorCounts>(id && place.toolErrors ? '/api/tool-stats/error-counts' : null);
   if (!id) return <p className="panel-say">{t('ui:panels.pick')}</p>;
   return (
     <PanelRead<TalkTools> key={id} path={`/api/talks/tools?id=${encodeURIComponent(id)}`} live={id} empty={t('ui:panels.tool-none')}>
-      {(value) => (value.tools.length > 0 ? <Tools value={value} talkId={id} errorsOf={place.toolErrors} /> : null)}
+      {(value) => (value.tools.length > 0 ? <Tools value={value} talkId={id} errors={errors} errorsOf={place.toolErrors} /> : null)}
     </PanelRead>
   );
 }
 
-function Tools({ value, talkId, errorsOf }: { value: TalkTools; talkId: string; errorsOf: PanelPlace['toolErrors'] }): ReactElement {
+function Tools({ value, talkId, errors, errorsOf }: { value: TalkTools; talkId: string; errors: LiveRead<ToolErrorCounts>; errorsOf: PanelPlace['toolErrors'] }): ReactElement {
   const { t } = useTranslation();
   const { masked } = usePrivacyAlias();
   const narrow = useNarrow();
@@ -101,7 +104,7 @@ function Tools({ value, talkId, errorsOf }: { value: TalkTools; talkId: string; 
         {shown.map((tool) => (
           <li key={tool.key}>
             {canSift && tool.turns.length > 0 ? <button type="button" aria-pressed={tool === picked} onClick={() => choose(tool)}>{row(tool)}</button> : <div>{row(tool)}</div>}
-            {tool === picked && errorsOf?.(tool.key)}
+            {tool === picked && errorsOf && <ToolErrorsLine tool={tool.key} count={errors.failed ? null : errors.value?.[tool.key] ?? 0} onRetry={errors.again} listOf={errorsOf} />}
           </li>
         ))}
       </ul>

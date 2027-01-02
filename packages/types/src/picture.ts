@@ -327,6 +327,9 @@ export interface ToolTurn {
   times?: number;
 }
 
+/** GET /api/tool-stats/error-counts — 도구(TalkTool.key)마다 최근 30일에 실패한 횟수. 모든 대화의 것이고, 실패가 없는 도구는 없다. */
+export type ToolErrorCounts = Record<string, number>;
+
 /** GET /api/tool-stats/errors?tool= — 최근 30일에 그 도구(TalkTool.key)가 실패한 횟수와 그 요청들. 모든 대화의 것이다. */
 export interface ToolErrors {
   /** turns 가 잘리지 않았으면 그 times 를 모두 더한 것과 같다. */

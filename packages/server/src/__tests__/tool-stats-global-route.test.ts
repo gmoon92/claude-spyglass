@@ -11,7 +11,7 @@
  */
 import { afterEach, beforeEach, describe, expect, it } from 'bun:test';
 import { Database } from 'bun:sqlite';
-import { createEvent, createRequest, createSession, getTalkTools, runMigrations } from '@spyglass/storage';
+import { createEvent, createRequest, createSession, drainRecountQueue, getTalkTools, RECOUNT_KINDS, runMigrations } from '@spyglass/storage';
 import type { ToolErrors } from '@spyglass/types';
 import { sessionsRouter } from '../routes/sessions';
 import { apiRouter } from '../api';
@@ -152,6 +152,26 @@ describe('GET /api/tool-stats/turns — 도구 하나를 쓴 요청', () => {
     for (let i = 0; i < 52; i++) { ask(`p${i}`, `t${i}`, now - 900_000 + i * 1000, `요청 ${i}`); failed(`f${i}`, 'Bash', now - 900_000 + i * 1000 + 1); }
     const { count, turns } = await errorsOf('run');
     expect([count, turns.length, turns[0]!.turnId]).toEqual([52, 50, 't51']);
+  });
+
+  it('50개가 찬 뒤에 나온 실패도 목록에 든 요청의 것이면 그 횟수에 더한다', async () => {
+    for (let i = 0; i < 52; i++) { ask(`p${i}`, `t${i}`, now - 900_000 + i * 1000, `요청 ${i}`); failed(`f${i}`, 'Bash', now - 900_000 + i * 1000 + 1); failed(`g${i}`, 'Bash', now - 900_000 + i * 1000 + 2); }
+    const { count, turns } = await errorsOf('run');
+    expect([count, turns.length, turns.at(-1)!.turnId, new Set(turns.map((r) => r.times))]).toEqual([104, 50, 't2', new Set([2])]);
+  });
+
+  it('미리 받는 도구마다의 수는 그 도구를 펼친 목록의 수와 같다. 실패가 없는 도구는 없다', async () => {
+    ask('p1', 't1', now - 50_000, '장바구니 고쳐 줘');
+    for (const [i, tool] of ['Edit', 'NotebookEdit', 'Bash', 'mcp__shop__find_item'].entries()) failed(`f${i}`, tool, now - 40_000 + i);
+    failed('f8', 'Bash', now - 30_000, { is_interrupt: true });
+    failed('f9', 'Bash', now - 31 * 86_400_000);
+    // 몇 시간 전의 것은 시간마다 세어 둔 줄에서 읽는다.
+    failed('fa', 'Edit', now - 5 * 3_600_000);
+    while (drainRecountQueue(db, RECOUNT_KINDS) > 0);
+    const url = new URL('http://localhost/api/tool-stats/error-counts');
+    const { data } = (await (sessionsRouter(new Request(url), db, url, url.pathname, 'GET') as Response).json()) as { data: Record<string, number> };
+    expect(data).toEqual({ edit: 3, run: 1, 'use shop find_item': 1 });
+    for (const [key, n] of Object.entries(data)) expect((await errorsOf(key)).count).toBe(n);
   });
 
   it('누른 도구의 key 는 「대화」의 패널이 쓰는 것과 같다', async () => {

@@ -33,13 +33,16 @@ export function listFailedTurns(db: Database, { fits, fromTs, limit }: { fits: (
   const turnAt = db.query(`SELECT turn_id FROM requests WHERE session_id = ? AND timestamp <= ? AND turn_id IS NOT NULL ORDER BY timestamp DESC LIMIT 1`);
   const failures = getToolFailures(db, { fromTs }).filter(fits);
   const turns = new Map<string, ToolTurnRef & { times: number }>();
+  const talks = new Set<string>();
   for (const { session_id, at } of failures) {
+    // 목록이 찬 뒤에는 든 요청의 횟수만 는다. 다른 대화의 실패는 요청을 찾을 까닭이 없다.
+    if (turns.size >= limit && !talks.has(session_id)) continue;
     const one = { session_id, turn_id: (turnAt.get(session_id, at) as { turn_id: string } | null)?.turn_id ?? null, at, times: 1 };
     const seen = turns.get(turnKey(one));
     if (seen) seen.times++;
-    else turns.set(turnKey(one), one);
+    else if (turns.size < limit) { turns.set(turnKey(one), one); talks.add(session_id); }
   }
-  return { count: failures.length, turns: [...turns.values()].slice(0, limit) };
+  return { count: failures.length, turns: [...turns.values()] };
 }
 
 export function listToolTurns(db: Database, { tool, failed, fromTs, limit }: { tool: string; failed: boolean; fromTs: number; limit: number }): ToolTurnRef[] {
