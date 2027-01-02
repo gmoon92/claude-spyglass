@@ -127,14 +127,32 @@ describe('미루기', () => {
     expect(made()).toEqual([]);
   });
 
+  it('메모리가 잠깐 빠듯했으면 쉬었다가 같은 켜기에서 이어 만들고, 그날을 미루지 않는다', async () => {
+    let tight = false;
+    let rests = 0;
+    const pause = async () => {
+      tight = ++rests === 3; // 셋을 만든 뒤 빠듯해졌다가, 한 번 쉬면 풀린다
+      return true;
+    };
+    expect(await buildIndexes(db(), io({ read: () => (tight ? 12_000 : 0), pause }))).toBeNull();
+    expect(made()).toEqual(ALL);
+    expect(rests).toBe(ALL.length + 1);
+    db().run(`DROP INDEX ${ALL[0]}`);
+    expect(await buildIndexes(db(), io())).toBeNull();
+    expect(made()).toEqual(ALL);
+  });
+
   it('메모리에 안 남아 미뤘으면 그날은 다시 켜도 표를 읽지 않고, 다음 날 다시 해 본다', async () => {
     let reads = 0;
     const slow = io({ read: () => { reads++; return 12_000; } });
     setSystemTime(T0);
-    await buildIndexes(db(), slow);
-    expect(reads).toBe(2);
+    const rests: number[] = [];
+    const why = await buildIndexes(db(), { ...slow, pause: async (ms) => { rests.push(ms); return true; } });
+    expect(why).toContain('12000'); // 얼마나 걸렸는지 로그에 남는다
+    expect(rests).toHaveLength(2); // 세 번 해 본다
+    const tried = reads;
     expect(await buildIndexes(db(), slow)).toContain('already tried today');
-    expect(reads).toBe(2);
+    expect(reads).toBe(tried);
     setSystemTime(T0 + 86_400_000);
     expect(await buildIndexes(db(), io())).toBeNull();
     expect(made()).toEqual(ALL);

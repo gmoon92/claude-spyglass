@@ -3,7 +3,7 @@
  *
  * 색인을 만드는 동안 훅 저장이 쓰기 잠금을 기다린다. 표가 디스크에 있으면 그 시간이 저장의 한도(busy_timeout 5초)를 넘어 기록이 빠진다.
  *   그래서 잠그지 않는 읽기로 표를 먼저 메모리에 올리고, 올라온 것을 확인한 뒤에만 만든다.
- * 정리의 지우기처럼 오래 쓰는 일에 막히면 쉬었다 다시 한다. 그래도 만들지 못한 것은 다음에 켤 때 이어 만든다. 표가 메모리에 남지 않는 컴퓨터에서는 켤 때마다 큰 표를 읽지 않게 하루에 한 번만 해 본다. 그동안 조회는 색인 없이 같은 값을 준다.
+ * 정리의 지우기처럼 오래 쓰는 일에 막히거나 메모리가 잠깐 빠듯하면 쉬었다 다시 한다. 그래도 만들지 못한 것은 다음에 켤 때 이어 만든다. 표가 메모리에 남지 않는 컴퓨터에서는 켤 때마다 큰 표를 읽지 않게 하루에 한 번만 해 본다. 그동안 조회는 색인 없이 같은 값을 준다.
  * 호출 흐름: lifecycle startServer → startIndexBuild → index-build-worker.ts → buildIndexes
  */
 import { statSync } from 'node:fs';
@@ -29,12 +29,15 @@ const PAUSE_MS = 200;
 /** 쓰기 잠금을 얻지 못했을 때 쉬는 시간과 다시 하는 횟수 — 그날의 첫 켜기에는 정리의 지우기와 겹친다. */
 const BUSY_MS = 30_000;
 const BUSY_RETRIES = 10;
+/** 표가 메모리에 남지 않을 때 쉬는 시간과 다시 하는 횟수 — 다른 앱이 잠깐 많이 쓴 것일 수 있다. 할 때마다 큰 표를 두 번 넘게 읽어 적게 둔다. */
+const COLD_MS = 90_000;
+const COLD_RETRIES = 2;
 
 export interface IndexBuildIo {
   freeBytes(dbPath: string): number | null;
   /** 표를 읽는 데 걸린 시간(ms). */
   read(db: Database, index: FirstScreenIndex): number;
-  /** 색인 하나를 만들었거나 잠금을 얻지 못한 뒤 쉰다. false 면 멈춘다. */
+  /** 색인 하나를 만들었거나 만들지 못한 뒤 쉰다. false 면 멈춘다. */
   pause(ms: number): Promise<boolean>;
 }
 
@@ -52,18 +55,27 @@ export async function buildIndexes(db: Database, io: IndexBuildIo): Promise<stri
   const today = new Date().toDateString();
   if (getMetadata(db, PUT_OFF_KEY) === today) return 'already tried today, the tables did not stay in memory';
   let busy = 0;
+  const coldReads: string[] = [];
   for (const index of FIRST_SCREEN_INDEXES) {
     while (!hasIndex(db, index.name)) {
       const free = io.freeBytes(db.filename);
       if (free !== null && free < getDiskMinFreeBytes() + statSync(db.filename).size * ROOM) return 'not enough free disk space';
-      if (!isWarm(db, index, io)) {
-        setMetadata(db, PUT_OFF_KEY, today);
-        return `${index.table} does not stay in memory`;
+      const reads = readUntilWarm(db, index, io);
+      let rest = PAUSE_MS;
+      if (reads.at(-1)! > WARM_MS) {
+        coldReads.push(reads.map(Math.round).join(' '));
+        if (coldReads.length > COLD_RETRIES) {
+          setMetadata(db, PUT_OFF_KEY, today);
+          return `${index.table} does not stay in memory (reads took ${coldReads.join(' / ')} ms)`;
+        }
+        rest = COLD_MS;
+      } else if (createUnlessBusy(db, index)) {
+        db.run('PRAGMA wal_checkpoint(PASSIVE)'); // 안 하면 다음에 저장하는 훅이 이 색인을 본 파일로 옮긴다
+      } else {
+        if (++busy > BUSY_RETRIES) return 'the database stayed busy';
+        rest = BUSY_MS;
       }
-      const made = createUnlessBusy(db, index);
-      if (made) db.run('PRAGMA wal_checkpoint(PASSIVE)'); // 안 하면 다음에 저장하는 훅이 이 색인을 본 파일로 옮긴다
-      else if (++busy > BUSY_RETRIES) return 'the database stayed busy';
-      if (!(await io.pause(made ? PAUSE_MS : BUSY_MS))) return null;
+      if (!(await io.pause(rest))) return null;
     }
   }
   return null;
@@ -79,14 +91,15 @@ function createUnlessBusy(db: Database, index: FirstScreenIndex): boolean {
   }
 }
 
-function isWarm(db: Database, index: FirstScreenIndex, io: IndexBuildIo): boolean {
-  let before = Infinity;
-  for (;;) {
-    const ms = io.read(db, index);
-    if (ms <= WARM_MS) return true;
-    if (ms > before * GAIN) return false;
-    before = ms;
+/** 표가 메모리에 다 올라왔거나 더 읽어도 빨라지지 않을 때까지 읽고, 읽을 때마다 걸린 시간을 돌려준다. */
+function readUntilWarm(db: Database, index: FirstScreenIndex, io: IndexBuildIo): number[] {
+  const reads = [io.read(db, index)];
+  while (reads.at(-1)! > WARM_MS) {
+    const before = reads.at(-1)!;
+    reads.push(io.read(db, index));
+    if (reads.at(-1)! > before * GAIN) break;
   }
+  return reads;
 }
 
 /** 켠 뒤에 없는 색인을 만들기 시작하고, 멈추는 함수를 돌려준다. 실패해도 이번에는 다시 하지 않는다. */
