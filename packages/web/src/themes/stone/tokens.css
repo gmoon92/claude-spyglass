@@ -27,3 +27,9 @@
 /* 그림 위에 바로 놓이는 왼쪽 위의 작은 글. 어느 시각의 하늘과 그늘 위에서도 대비 4.5 를 넘게 한 단 또렷하다 */
 [data-theme=stone] .today-lead { --sub: var(--lead-sub); }
 [data-theme=stone] .today-lead[data-ask] > p { --call: var(--lead-call); }
+/* 안내 카드의 그림(components/notice/NoticeView.tsx). 늘 밤이라 밝기로 가르지 않는다. 뒤의 것과 앞의 땅은 264×114 칸의 모양이다 */
+[data-theme=stone] {
+  --view-high: #17142a; --view-low: #3a2f4d; --view-far: #5bb089; --view-land: #241f33;
+  --view-far-shape: path(evenodd, "M130.5 118A75.5 39.5 0 1 1 281.5 118A75.5 39.5 0 1 1 130.5 118ZM133.5 118A72.5 36.5 0 1 1 278.5 118A72.5 36.5 0 1 1 133.5 118ZM144.5 118A61.5 30.5 0 1 1 267.5 118A61.5 30.5 0 1 1 144.5 118ZM147.5 118A58.5 27.5 0 1 1 264.5 118A58.5 27.5 0 1 1 147.5 118ZM159.5 118A46.5 21.5 0 1 1 252.5 118A46.5 21.5 0 1 1 159.5 118ZM162.5 118A43.5 18.5 0 1 1 249.5 118A43.5 18.5 0 1 1 162.5 118Z");
+  --view-land-shape: path("M0 104Q66 90 132 102T264 100V114H0Z");
+}

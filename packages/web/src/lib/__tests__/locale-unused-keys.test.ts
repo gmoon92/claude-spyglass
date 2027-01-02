@@ -145,6 +145,9 @@ export function dynamicValues(src: string): Record<string, string[]> {
     // lib/anomaly-field.ts: stage warn|critical(+ awaiting) → anomaly-badges.tsx 가 .label/.tooltip/.modal(awaiting 은 modal 없음).
     'ui:anomaly.bloated-sys.': cross(['warn', 'critical'], ['label', 'tooltip', 'modal']),
     'ui:anomaly.context-saturation.': [...cross(['warn', 'critical'], ['label', 'tooltip', 'modal']), ...cross(['awaiting'], ['label', 'tooltip'])],
+    // features/update/update-notice.ts: 실패의 까닭(UpdateFailReason), 메뉴에서 직접 확인한 결과(UpdateFound)
+    'ui:update.failed.reason.': ['local-changes', 'pull-failed', 'install-failed', 'brew-failed', 'restart-timeout', 'other'],
+    'ui:update.found.': ['latest', 'not-ready', 'not-ready-say', 'failed', 'failed-say'],
     // app/window/WindowHead.tsx: 기간(FRAME_RANGES)
     'ui:frame.': ['day', 'week', 'month'],
     // components/panels/talk-sift.ts: 도구의 종류(TOOL_GROUPS)

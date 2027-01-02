@@ -542,7 +542,6 @@ tr[data-type="tool_call"] td.cell-msg .prompt-preview {
 /* `.type-filter-task` 셀렉터는 ADR-007 R4 (2026-05-12)로 필터 버튼 미노출 — 부활 시
    `--sub-type-task-{color,border,bg}-active`로 active/hover 한 줄씩 부활하면 됨. */
 
-
 /* ── MODEL CHIP (ADR-data-trust-visual-001) ─────────────────────────────── */
 .model-chip {
   display: inline-flex;
@@ -680,427 +679,7 @@ tr.row-trust-unknown:hover { opacity: 0.95; }
 .turn-row[data-trust="synthetic"]:hover,
 .turn-row[data-trust="unknown"]:hover { opacity: 0.95; }
 
-/* ── UPDATE SPIN ── 업데이트 확인 창 진행 아이콘(.update-dialog-spin). 사이드바 버전 배지는 주 화면 v4 에서 상단 줄로 옮기며 없앴다. */
-@keyframes update-spin {
-  to { transform: rotate(360deg); }
-}
-@media (prefers-reduced-motion: reduce) {
-  .update-dialog-spin { animation: none; }
-}
-
-/* ── UPDATE MODAL ─────────────────────────────────────────────────────────── */
-.update-modal-overlay {
-  position: fixed;
-  inset: 0;
-  z-index: 10000;
-  background: rgb(var(--veil) / .5);
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  padding: 20px;
-  opacity: 0;
-  pointer-events: none;
-  transition: opacity var(--dur-fast) var(--ease);
-}
-.update-modal-overlay.open {
-  opacity: 1;
-  pointer-events: auto;
-}
-.update-modal {
-  position: relative;
-  background: var(--surface);
-  border: 1px solid var(--border);
-  border-radius: var(--radius-lg);
-  padding: 24px;
-  max-width: 440px;
-  width: 100%;
-  box-shadow: var(--shadow-floating);
-  transform: translateY(8px);
-  transition: transform var(--dur-fast) var(--ease);
-}
-/* 창의 색 이름을 고른 테마의 값에 잇는다(shell.css 의 .fix-dialog 와 같은 방법). 단추와 글꼴은 kit.css 다 */
-.update-modal[data-theme]:not([data-theme='']) {
-  --surface: var(--lift); --surface-alt: var(--face); --border: var(--line); --text: var(--ink); --text-1: var(--ink); --text-2: var(--sub); --text-muted: var(--sub); --text-dim: var(--dim); --accent: var(--ink);
-  --radius-sm: var(--radius-tag); --radius-lg: var(--radius-card); --font-meta: var(--text-small); --font-data: var(--mono);
-}
-.update-dialog .update-modal-close {
-  position: absolute;
-  top: var(--space-2);
-  right: var(--space-2);
-  width: 24px;
-  height: 24px;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  background: transparent;
-  border: none;
-  color: var(--text-dim);
-  cursor: pointer;
-  border-radius: var(--radius-sm);
-  transition: background var(--dur-fast) var(--ease), color var(--dur-fast) var(--ease);
-}
-.update-modal-close:hover { background: var(--surface-alt); color: var(--text); }
-.update-modal-overlay.open .update-modal {
-  transform: translateY(0);
-}
-.update-modal-title {
-  padding-right: var(--space-5);
-  font-size: var(--text-head);
-  font-weight: var(--w-mid);
-  line-height: 1.35;
-  text-wrap: balance;
-  color: var(--text-1);
-  margin-bottom: 12px;
-}
-.update-modal-body {
-  font-size: var(--text-body);
-  color: var(--text-2);
-  line-height: 1.6;
-  margin-bottom: 20px;
-}
-.update-version-compare {
-  display: flex;
-  align-items: flex-end;
-  justify-content: center;
-  gap: var(--space-4);
-  padding: var(--space-3) 0;
-}
-.update-version-cell {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 2px;
-}
-.update-version-num {
-  font-size: 20px;
-  font-weight: var(--weight-strong);
-  color: var(--text);
-  font-variant-numeric: tabular-nums;
-  letter-spacing: -0.01em;
-}
-.update-version-cell--new .update-version-num { color: var(--accent); }
-.update-version-label {
-  font-size: 10px;
-  color: var(--text-dim);
-  text-transform: lowercase;
-}
-.update-version-arrow {
-  font-size: 18px;
-  color: var(--text-dim);
-  line-height: 20px;
-  padding-bottom: 14px;
-}
-.update-modal-note {
-  margin: 0;
-  text-align: center;
-  font-size: var(--font-meta);
-  color: var(--text-dim);
-}
-.update-modal-actions {
-  display: flex;
-  justify-content: flex-end;
-  gap: 8px;
-}
-.update-modal-error {
-  margin-top: 12px;
-  padding: 8px 12px;
-  border-radius: var(--radius-sm);
-  background: var(--badge-grad-error);
-  color: var(--red-text);
-  font-size: var(--text-small);
-  font-weight: 500;
-}
-.update-modal-warn {
-  margin-top: 12px;
-  padding: 8px 12px;
-  border-radius: var(--radius-sm);
-  background: var(--badge-grad-warn);
-  color: var(--warn);
-  font-size: var(--text-small);
-  font-weight: 500;
-}
-.update-modal-success {
-  margin-top: 12px;
-  padding: 8px 12px;
-  border-radius: var(--radius-sm);
-  background: var(--badge-grad-success);
-  color: var(--green-text);
-  font-size: var(--text-small);
-  font-weight: 500;
-}
-.update-modal-spinner {
-  display: inline-block;
-  width: 14px;
-  height: 14px;
-  border: 2px solid var(--border);
-  border-top-color: var(--accent);
-  border-radius: 50%;
-  animation: update-modal-spin 0.8s linear infinite;
-  vertical-align: middle;
-  margin-right: 6px;
-}
-@keyframes update-modal-spin {
-  to { transform: rotate(360deg); }
-}
-
-/* ── UPDATE MODAL · MIGRATION RESULT (T-08, ADR-004) ──────────────────────
-   3분기 시각화 영역:
-   - data-state="empty"   → 중립 톤, 작은 dot 글리프, 'No schema changes'
-   - data-state="success" → success 톤(green), check 글리프, 'N migrations applied' + 파일 토글
-   - data-state="failed"  → danger 톤(red), alert 글리프, 실패 파일명 + 가이드
-   ds-badge SSoT 정신을 따라 색은 토큰만, 비-색상 신호(글리프·border)를 동시 적용. */
-.update-modal-migration {
-  margin-top: var(--space-3);
-  padding: var(--space-2) var(--space-3);
-  border-radius: var(--radius-md);
-  border: 1px solid var(--border);
-  background: var(--surface-alt);
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-2);
-  font-size: var(--font-meta);
-  /* 좌측 인서트 stripe — 색상에 의존하지 않는 비-색상 신호 (ADR-007 정신) */
-  box-shadow: inset 2px 0 0 var(--border);
-  transition: box-shadow var(--dur-fast) var(--ease), background var(--dur-fast) var(--ease);
-}
-.update-modal-migration[hidden] { display: none; }
-
-.update-modal-migration-head {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--space-2);
-  min-width: 0;
-}
-.update-modal-migration-glyph {
-  flex-shrink: 0;
-  width: 14px;
-  height: 14px;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  font-family: var(--font-ui);
-  font-size: 11px;
-  line-height: 1;
-  font-weight: var(--weight-strong);
-  border-radius: 50%;
-  border: 1px solid currentColor;
-  color: var(--text-dim);
-}
-.update-modal-migration-label {
-  flex: 1 1 auto;
-  min-width: 0;
-  color: var(--text);
-  font-weight: var(--weight-strong);
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-.update-modal-migration-duration {
-  flex-shrink: 0;
-  font-variant-numeric: tabular-nums;
-  color: var(--text-dim);
-  font-size: var(--text-small);
-  padding: 1px var(--space-2);
-  border-radius: var(--radius-sm);
-  background: var(--surface);
-  border: 1px solid var(--border);
-}
-.update-modal-migration-detail {
-  margin: 0;
-  color: var(--text-muted);
-  font-size: var(--text-small);
-  line-height: 1.5;
-}
-
-/* 분기 1 · empty (변경 없음) — 중립, 작은 dot.
-   본 분기는 base `.update-modal-migration` 톤을 그대로 사용 →
-   `[data-state="empty"]` 컨테이너 룰셋 없음(emptyRules 경고 방지). 글리프만 분기. */
-.update-modal-migration[data-state="empty"] .update-modal-migration-glyph {
-  color: var(--text-dim);
-  border-color: transparent;
-  background: radial-gradient(circle at center, currentColor 0 2px, transparent 2.5px);
-}
-
-/* 분기 2 · success (N건 적용) — green 톤 + check */
-.update-modal-migration[data-state="success"] {
-  border-color: color-mix(in srgb, var(--green) 32%, transparent);
-  background: color-mix(in srgb, var(--green) 6%, transparent);
-  box-shadow: inset 2px 0 0 var(--green);
-}
-.update-modal-migration[data-state="success"] .update-modal-migration-glyph {
-  color: var(--green);
-  border-color: var(--green);
-  background: transparent;
-}
-.update-modal-migration[data-state="success"] .update-modal-migration-glyph::before {
-  content: "✓";
-  font-size: 10px;
-  line-height: 1;
-}
-
-/* 분기 3 · failed — danger 톤 + ! 글리프 + 미세 점멸 */
-.update-modal-migration[data-state="failed"] {
-  border-color: var(--color-danger-soft);
-  background: color-mix(in srgb, var(--error) 6%, transparent);
-  box-shadow: inset 2px 0 0 var(--color-danger);
-}
-.update-modal-migration[data-state="failed"] .update-modal-migration-glyph {
-  color: var(--color-danger);
-  border-color: var(--color-danger);
-  background: transparent;
-  animation: update-modal-migration-alert 1.6s ease-in-out infinite;
-}
-.update-modal-migration[data-state="failed"] .update-modal-migration-glyph::before {
-  content: "!";
-  font-size: 10px;
-  line-height: 1;
-}
-.update-modal-migration[data-state="failed"] .update-modal-migration-label {
-  color: var(--color-danger);
-}
-@keyframes update-modal-migration-alert {
-  0%, 100% { opacity: 1; transform: scale(1); }
-  50%      { opacity: 0.72; transform: scale(0.92); }
-}
-
-/* 파일 리스트 토글 (success 분기 전용) */
-.update-modal-migration-files {
-  margin-top: var(--space-1);
-  font-size: var(--text-small);
-}
-.update-modal-migration-files[hidden] { display: none; }
-.update-modal-migration-files-summary {
-  list-style: none;
-  cursor: pointer;
-  color: var(--text-muted);
-  display: inline-flex;
-  align-items: center;
-  gap: var(--space-1);
-  padding: 2px 0;
-  border-radius: var(--radius-sm);
-  transition: color var(--dur-fast) var(--ease);
-}
-.update-modal-migration-files-summary::-webkit-details-marker { display: none; }
-.update-modal-migration-files-summary:hover { color: var(--text); }
-.update-modal-migration-files-summary:focus-visible {
-  outline: 1px solid var(--border-strong);
-  outline-offset: 2px;
-}
-.update-modal-migration-files-list {
-  list-style: none;
-  margin: var(--space-1) 0 0;
-  padding: 0;
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-  font-family: var(--font-mono, ui-monospace, SFMono-Regular, monospace);
-  color: var(--text);
-  max-height: 140px;
-  overflow-y: auto;
-}
-.update-modal-migration-file {
-  padding: 2px var(--space-2);
-  border-radius: var(--radius-sm);
-  background: var(--surface);
-  border: 1px solid var(--border);
-  font-size: 10.5px;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-
-/* ── UPDATE MODAL · LOCAL CHANGES GUARD (T-09, ADR-007) ───────────────────
-   /api/update 409 응답 시 actions 영역을 대체하여 안내 패널 노출.
-   tone: warn (block 동작이지만 사용자가 즉시 해결 가능 → error 아닌 warn). */
-.update-modal-local-changes {
-  margin-top: var(--space-3);
-  padding: var(--space-3);
-  border-radius: var(--radius-md);
-  border: 1px solid var(--color-warn-soft);
-  background: color-mix(in srgb, var(--warn) 6%, transparent);
-  box-shadow: inset 2px 0 0 var(--color-warn);
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-2);
-}
-.update-modal-local-changes[hidden] { display: none; }
-
-.update-modal-local-changes-head {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--space-2);
-}
-.update-modal-local-changes-glyph {
-  flex-shrink: 0;
-  width: 16px;
-  height: 16px;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  border-radius: 50%;
-  color: var(--color-warn);
-  border: 1.5px solid var(--color-warn);
-  font-family: var(--font-ui);
-  font-weight: var(--weight-strong);
-  font-size: 11px;
-  line-height: 1;
-}
-.update-modal-local-changes-glyph::before { content: "!"; }
-.update-modal-local-changes-title {
-  font-family: var(--font-ui);
-  font-size: var(--text-body);
-  font-weight: var(--weight-strong);
-  color: var(--text);
-}
-.update-modal-local-changes-body {
-  margin: 0;
-  color: var(--text-muted);
-  font-size: var(--text-small);
-  line-height: 1.55;
-}
-
-.update-modal-local-changes-files {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-}
-.update-modal-local-changes-files[hidden] { display: none; }
-.update-modal-local-changes-filelist {
-  list-style: none;
-  margin: 0;
-  padding: 0;
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-  font-family: var(--font-mono, ui-monospace, SFMono-Regular, monospace);
-  font-size: 10.5px;
-  max-height: 96px;
-  overflow-y: auto;
-}
-.update-modal-local-changes-file {
-  padding: 2px var(--space-2);
-  border-radius: var(--radius-sm);
-  background: var(--surface);
-  border: 1px solid var(--border);
-  color: var(--text);
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-.update-modal-local-changes-file.is-more {
-  background: transparent;
-  border-color: transparent;
-  color: var(--text-dim);
-  font-style: italic;
-}
-
-/* 공통: 명령 코드 블록 (T-09 모달 + T-10 dashboard warning) */
-.update-modal-cmd-block {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-}
-.update-modal-cmd-label,
+/* ── 명령 한 줄과 복사 단추(DashboardWarning) ── */
 .dashboard-warning-cmd-label {
   font-family: var(--font-ui);
   font-size: var(--text-small);
@@ -1109,7 +688,6 @@ tr.row-trust-unknown:hover { opacity: 0.95; }
   text-transform: uppercase;
   letter-spacing: 0.04em;
 }
-.update-modal-cmd-row,
 .dashboard-warning-cmd-row {
   display: flex;
   align-items: center;
@@ -1119,7 +697,6 @@ tr.row-trust-unknown:hover { opacity: 0.95; }
   background: var(--surface);
   border: 1px solid var(--border);
 }
-.update-modal-cmd,
 .dashboard-warning-cmd {
   flex: 1 1 auto;
   min-width: 0;
@@ -1129,7 +706,6 @@ tr.row-trust-unknown:hover { opacity: 0.95; }
   white-space: nowrap;
   overflow-x: auto;
 }
-.update-modal-cmd-copy,
 .dashboard-warning-cmd-copy {
   flex-shrink: 0;
   width: 20px;
@@ -1144,18 +720,15 @@ tr.row-trust-unknown:hover { opacity: 0.95; }
   border-radius: var(--radius-sm);
   transition: background var(--dur-fast) var(--ease), color var(--dur-fast) var(--ease), border-color var(--dur-fast) var(--ease);
 }
-.update-modal-cmd-copy:hover,
 .dashboard-warning-cmd-copy:hover {
   background: var(--surface-alt);
   color: var(--text);
   border-color: var(--border);
 }
-.update-modal-cmd-copy:focus-visible,
 .dashboard-warning-cmd-copy:focus-visible {
   outline: 1px solid var(--accent-border);
   outline-offset: 1px;
 }
-.update-modal-cmd-copy.is-copied,
 .dashboard-warning-cmd-copy.is-copied {
   color: var(--green);
   border-color: color-mix(in srgb, var(--green) 32%, transparent);
@@ -1254,9 +827,6 @@ tr.row-trust-unknown:hover { opacity: 0.95; }
 }
 
 /* prefers-reduced-motion — 점멸·트랜지션 비활성 */
-@media (prefers-reduced-motion: reduce) {
-  .update-modal-migration[data-state="failed"] .update-modal-migration-glyph { animation: none; }
-}
 
 /* 미리보기가 있는 요청 행은 어느 셀을 눌러도 펼친다(X8, RequestRow onRowClick) — 손가락 커서로 알린다. */
 tr:has(> td.cell-msg .prompt-preview) { cursor: pointer; }
@@ -1276,105 +846,4 @@ tr:has(> td.cell-msg .prompt-preview) { cursor: pointer; }
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-}
-
-/* ── 업데이트 확인 창(UpdateDialog, update-flow-plan 5절) ─────────────────────
-   틀(.update-modal*)은 그대로 쓰고, 확인·진행·실패 화면에만 필요한 조각을 덧붙인다. 색·여백은 토큰만. */
-.update-dialog .update-dialog-versions {
-  margin: 0 0 var(--space-3);
-  color: var(--text-2);
-  font-variant-numeric: tabular-nums;
-}
-.update-dialog-notes {
-  margin: 0 0 var(--space-3);
-  padding: var(--space-2) var(--space-3);
-  border: 1px solid var(--border);
-  border-radius: var(--radius-sm);
-  background: var(--surface-alt);
-}
-.update-dialog-notes-head {
-  font-size: var(--font-meta);
-  font-weight: var(--weight-strong);
-  color: var(--text-muted);
-  margin-bottom: var(--space-1);
-}
-.update-dialog-notes-list {
-  margin: 0;
-  padding-left: var(--space-4);
-  font-size: var(--text-small);
-  color: var(--text-2);
-}
-/* 긴 항목은 두 줄까지만 — 창이 바뀐 점 목록으로 길어지지 않게(전체는 링크). */
-.update-dialog-notes-list li {
-  display: -webkit-box;
-  -webkit-line-clamp: 2;
-  -webkit-box-orient: vertical;
-  overflow: hidden;
-  overflow-wrap: anywhere;
-}
-.update-dialog-notes-link {
-  display: inline-block;
-  margin-top: var(--space-1);
-  font-size: var(--font-meta);
-  color: var(--accent);
-  text-decoration: underline;
-  text-underline-offset: 4px;
-}
-.update-dialog .update-modal-note { text-align: left; margin-top: var(--space-2); }
-.update-dialog .update-modal-warn {
-  display: flex;
-  align-items: flex-start;
-  gap: var(--space-2);
-}
-.update-dialog .update-modal-warn svg { flex-shrink: 0; margin-top: 2px; }
-.update-dialog .update-dialog-hint {
-  margin: var(--space-2) 0 0;
-  text-align: right;
-  font-size: var(--font-meta);
-  color: var(--text-dim);
-}
-.update-dialog-steps {
-  list-style: none;
-  margin: 0;
-  padding: 0;
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-2);
-}
-.update-dialog-step {
-  display: flex;
-  align-items: center;
-  gap: var(--space-2);
-  color: var(--text-dim);
-}
-.update-dialog-step[data-state="done"] { color: var(--green); }
-.update-dialog-step[data-state="done"] span { color: var(--text-2); }
-.update-dialog-step[data-state="current"] { color: var(--accent); font-weight: var(--weight-strong); }
-.update-dialog-spin { animation: update-spin 1.2s linear infinite; }
-.update-dialog-failed-body { margin: 0; }
-.update-dialog-details { margin-top: var(--space-2); font-size: var(--font-meta); }
-.update-dialog-details summary { cursor: pointer; color: var(--text-muted); list-style: none; display: inline-flex; align-items: center; gap: var(--space-1); }
-.update-dialog-details summary::-webkit-details-marker { display: none; }
-/* 접힘 표시는 공용 Chevron(5.0.0 #8) — 열리면 아래로. */
-.update-dialog-chevron { flex-shrink: 0; transition: transform var(--dur-fast) ease; }
-.update-dialog-details[open] > summary .update-dialog-chevron { transform: rotate(90deg); }
-.update-dialog-details pre {
-  margin: var(--space-1) 0 0;
-  max-height: 160px;
-  overflow: auto;
-  padding: var(--space-2);
-  border-radius: var(--radius-sm);
-  background: var(--surface-alt);
-  font-family: var(--font-data);
-  font-size: var(--font-meta);
-  white-space: pre-wrap;
-  overflow-wrap: anywhere;
-}
-
-/* ── 업데이트 띠(UpdateBands) — .ds-banner[data-variant=info] 위에 링크·닫기만 ── */
-.update-band svg { flex-shrink: 0; }
-.update-band-link {
-  color: inherit;
-  font-weight: var(--weight-strong);
-  text-decoration: underline;
 }

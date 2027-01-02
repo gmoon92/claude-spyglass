@@ -3,26 +3,26 @@
  *
  * 책임:
  *  - 서버 판정(version-store view.update)과 데스크톱 앱 다리를 합쳐 최종 UpdateInfo 를 스토어에 둔다(배지·창·설정이 읽음).
- *  - 처음 발견한 버전이면 확인 창을 한 번 자동으로 연다 — 기록은 서버(/api/update/prompt)라 탭·앱이 같은 버전을 두 번 묻지 않는다.
+ *  - 처음 발견한 버전이면 안내를 한 번 자동으로 연다 — 기록은 서버(/api/update/prompt)라 탭·앱이 같은 버전을 두 번 묻지 않는다.
  *  - [지금 업데이트]: 설치 방식(action)에 맞게 서버 POST·앱 apply·명령 복사·다운로드 페이지.
  *  - 진행 중에는 2초 간격으로 /api/version 을 다시 받아, 실행 중 버전이 바뀌면 새로고침한다(다시 연결).
  *    90초 타임아웃은 서버가 판정한다(failure restart-timeout) — 화면은 자체 타이머 없이 서버 값을 따른다.
- *  - 띠: 다시 시작하는 동안 "다시 시작하는 중", 끝난 뒤 한 번 "v… 로 업데이트했습니다"(닫으면 서버에 본 버전 기록).
+ *  - 끝난 뒤의 안내는 닫으면 서버에 본 버전을 기록해 다시 나오지 않는다.
  *
  * 의존성: update-model(판정), update-api(서버), lib/desktop-update(앱 다리), stores/version-store.
- * 호출 흐름: AppShell → useUpdateFlow({ refresh }) → UpdateDialog·UpdateBands props.
+ * 호출 흐름: AppShell → useUpdateFlow({ refresh }) → update-notice.ts → 메뉴의 안내 카드.
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { UpdateFailReason, UpdateInfo } from '@spyglass/types';
 import { useVersionStore } from '../../stores/version-store';
 import type { VersionPayload } from '../dashboard/version-check-controller';
-import { useDesktopUpdate } from '../../lib/desktop-update';
+import { useDesktopUpdate, type UpdateFound } from '../../lib/desktop-update';
 import { reloadPage } from '../../lib/reconnect';
 import { fetchStatus, hasNoRecordsYet } from '../../lib/status-api';
 import {
   doneToShow, mergeDesktop, primaryKind, resolveUpdateInfo, sameVersion, shouldAutoOpen, type PrimaryKind,
 } from './update-model';
-import { fetchNotes, fetchPrompt, savePrompt, startUpdate, type PromptRecord, type ReleaseNotes } from './update-api';
+import { isSlowFirstOpen, fetchPrompt, savePrompt, startUpdate, type PromptRecord } from './update-api';
 
 /** 진행 중 다시 받기 간격(plan 5-4: 2초). */
 export const RECONNECT_POLL_MS = 2000;
@@ -32,8 +32,6 @@ const COPIED_MS = 1800;
 export interface UseUpdateFlowOptions {
   /** 한 번 받기(useVersionCheck refresh). 받지 못하면 null. */
   refresh: () => Promise<VersionPayload | null>;
-  /** 화면 언어(바뀐 점 절 고르기). */
-  lang: string;
   /** 테스트 주입. */
   reload?: () => void;
   copy?: (text: string) => Promise<void>;
@@ -47,17 +45,22 @@ export interface UpdateFlow {
   primary: PrimaryKind;
   open: boolean;
   auto: boolean;
-  notes: ReleaseNotes | null;
+  /** 처음 열 때 기록을 정리하느라 오래 걸리는 버전인가. 모르면 false. */
+  slowFirstOpen: boolean;
   copied: boolean;
-  /** 다시 시작하는 동안의 띠. */
+  /** 이 버전의 명령을 한 번이라도 복사했나. */
+  copiedOnce: boolean;
+  /** 서버가 다시 시작하는 중. 끊긴 것이 정상이다. */
   restarting: boolean;
-  /** 완료 띠(없으면 null). */
+  /** 끝난 업데이트(없으면 null). 닫거나 링크를 누를 때까지 남는다. */
   done: UpdateInfo['done'];
-  doneUrl: string | null;
+  /** 메뉴의 「업데이트 확인…」을 누른 결과. 닫으면 null. */
+  found: UpdateFound | null;
   onPrimary: () => void;
   onLater: () => void;
   onCopyCommand: () => void;
   onCloseDone: () => void;
+  onCloseFound: () => void;
 }
 
 function defaultCopy(text: string): Promise<void> {
@@ -69,7 +72,7 @@ function defaultOpenUrl(url: string): void {
 }
 
 export function useUpdateFlow(options: UseUpdateFlowOptions): UpdateFlow {
-  const { refresh, lang, reload = reloadPage, copy = defaultCopy, openUrl = defaultOpenUrl } = options;
+  const { refresh, reload = reloadPage, copy = defaultCopy, openUrl = defaultOpenUrl } = options;
   const serverUpdate = useVersionStore((s) => s.view.update);
   const runningVersion = useVersionStore((s) => s.view.runningVersion ?? s.view.currentVersion);
   const open = useVersionStore((s) => s.modalOpen);
@@ -78,8 +81,10 @@ export function useUpdateFlow(options: UseUpdateFlowOptions): UpdateFlow {
   const closeModal = useVersionStore((s) => s.closeModal);
   const setUpdate = useVersionStore((s) => s.setUpdate);
 
-  const openFromApp = useCallback(() => openModal(false), [openModal]);
-  const desktop = useDesktopUpdate(openFromApp);
+  const [found, setFound] = useState<UpdateFound | null>(null);
+  const openFromApp = useCallback(() => { setFound(null); openModal(false); }, [openModal]);
+  const desktop = useDesktopUpdate(openFromApp, setFound);
+  const onCloseFound = useCallback(() => setFound(null), []);
 
   // 이 화면에서 막 누른 결과 — 서버가 installing/failed 를 말하기 전의 틈을 메운다.
   const [starting, setStarting] = useState(false);
@@ -133,15 +138,15 @@ export function useUpdateFlow(options: UseUpdateFlowOptions): UpdateFlow {
     openModal(true);
   }, [info, prompt?.promptedVersion, open, openModal, setupAtLaunch]);
 
-  // 바뀐 점 — 창을 열 때만, 버전마다 한 번.
-  const [notes, setNotes] = useState<ReleaseNotes | null>(null);
+  // 누른 뒤에 말한다. 누르고 나면 서버가 내려가므로 안내가 떴을 때 미리 읽는다.
+  const [slowVersion, setSlowVersion] = useState<string | null>(null);
   useEffect(() => {
     const version = info.version;
-    if (!open || !version || (notes && sameVersion(notes.tag, version))) return undefined;
+    if (!open || !version) return undefined;
     let alive = true;
-    void fetchNotes(version, lang).then((n) => { if (alive) setNotes(n); });
+    void isSlowFirstOpen(version).then((slow) => { if (alive) setSlowVersion(slow ? version : null); });
     return () => { alive = false; };
-  }, [open, info.version, lang, notes]);
+  }, [open, info.version]);
 
   // 다시 연결 — 진행 중이면 2초 간격으로 받는다. 실행 중 버전이 시작 때와 달라지면 새로고침.
   const [serverDown, setServerDown] = useState(false);
@@ -166,6 +171,7 @@ export function useUpdateFlow(options: UseUpdateFlowOptions): UpdateFlow {
   }, [watching, refresh, reload, runningVersion]);
 
   const [copied, setCopied] = useState(false);
+  const [copiedCommand, setCopiedCommand] = useState<string | null>(null);
   useEffect(() => {
     if (!copied) return undefined;
     const t = setTimeout(() => setCopied(false), COPIED_MS);
@@ -173,7 +179,8 @@ export function useUpdateFlow(options: UseUpdateFlowOptions): UpdateFlow {
   }, [copied]);
   const onCopyCommand = useCallback(() => {
     if (!info.command) return;
-    copy(info.command).then(() => setCopied(true), () => {});
+    const { command } = info;
+    copy(command).then(() => { setCopied(true); setCopiedCommand(command); }, () => {});
   }, [info.command, copy]);
 
   const primary = primaryKind(info, desktop.inApp);
@@ -204,13 +211,6 @@ export function useUpdateFlow(options: UseUpdateFlowOptions): UpdateFlow {
 
   // 완료 띠 — 서버 done(24시간) 중 아직 닫지 않은 버전.
   const done = doneToShow(merged, prompt?.doneSeenVersion);
-  const [doneNotes, setDoneNotes] = useState<ReleaseNotes | null>(null);
-  useEffect(() => {
-    if (!done || (doneNotes && sameVersion(doneNotes.tag, done.to))) return undefined;
-    let alive = true;
-    void fetchNotes(done.to, lang).then((n) => { if (alive) setDoneNotes(n); });
-    return () => { alive = false; };
-  }, [done, doneNotes, lang]);
   const onCloseDone = useCallback(() => {
     if (!done) return;
     setPrompt((p) => (p ? { ...p, doneSeenVersion: done.to } : p));
@@ -219,7 +219,7 @@ export function useUpdateFlow(options: UseUpdateFlowOptions): UpdateFlow {
 
   const restarting = info.state === 'installing' && (info.phase === 'restart' || serverDown);
   return {
-    info, inApp: desktop.inApp, primary, open, auto, notes, copied, restarting, done,
-    doneUrl: doneNotes?.url ?? null, onPrimary, onLater, onCopyCommand, onCloseDone,
+    info, inApp: desktop.inApp, primary, open, auto, slowFirstOpen: info.version !== null && info.version === slowVersion, copied,
+    copiedOnce: info.command !== null && info.command === copiedCommand, restarting, done, found, onPrimary, onLater, onCopyCommand, onCloseDone, onCloseFound,
   };
 }

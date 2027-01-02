@@ -71,7 +71,17 @@ describe('preload 업데이트 IPC 계약', () => {
       expect(main).toContain(`ipcMain.on('${ch}'`);
     }
     expect(src).toContain("ipcRenderer.on('update:open-dialog'");
-    expect(main).toContain("send('update:open-dialog'");
+    expect(main).toContain("openInWindow(dialogPages, 'update:open-dialog')");
+  });
+
+  it('「업데이트 확인…」의 결과 — 등록·받기·답 채널을 main.js 와 같은 이름으로 쓴다', () => {
+    const src = readFileSync(preloadPath, 'utf8');
+    const main = readFileSync(path.join(root, 'main', 'main.js'), 'utf8');
+    expect(src).toMatch(/onFound:/);
+    expect(src).toContain("ipcRenderer.send('update:found-ready'");
+    expect(main).toContain("ipcMain.on('update:found-ready'");
+    expect(src).toContain("ipcRenderer.on('update:found'");
+    expect(main).toContain("openInWindow(foundPages, 'update:found', found)");
   });
 
   it('창 안 확인 창을 쓰는 화면의 [지금 업데이트] 만 다시 묻지 않는다 — 옛 화면은 확인 창을 거친다', () => {

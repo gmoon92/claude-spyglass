@@ -33,3 +33,9 @@
 }
 /* 그림을 지우거나 남기는 데만 쓰는 검정. 화면에 보이지 않는다 */
 /* check-pictures #000000 */
+/* 안내 카드의 그림(components/notice/NoticeView.tsx). 늘 밤이라 밝기로 가르지 않는다. 뒤의 것과 앞의 땅은 264×114 칸의 모양이다 */
+[data-theme=landscape] {
+  --view-high: #0d2234; --view-low: #2b4453; --view-far: #3f8f83; --view-land: #16303a;
+  --view-far-shape: path(evenodd, "M0 96 40 66 66 84 104 50 150 92 196 62 264 98V114H0Z");
+  --view-land-shape: path("M0 104Q66 88 132 100T264 98V114H0Z");
+}

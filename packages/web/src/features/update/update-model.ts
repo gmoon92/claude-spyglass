@@ -8,7 +8,7 @@
  *    "설치됨 · 재시작 필요" 같은 중간 상태는 'update' 하나로 보인다.
  *  - 확인 창 주 버튼, 자동으로 한 번 열지, 완료 띠를 보일지를 정한다.
  *
- * 의존성: @spyglass/types(UpdateInfo 계약). 호출 흐름: use-update-flow·UpdateBadge·UpdateDialog → 이 모듈.
+ * 의존성: @spyglass/types(UpdateInfo 계약). 호출 흐름: use-update-flow · update-notice → 이 모듈.
  */
 import type { UpdateInfo } from '@spyglass/types';
 

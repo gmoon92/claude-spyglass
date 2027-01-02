@@ -1,73 +1,30 @@
 /**
- * update/release-notes.ts — 업데이트 확인 창의 "바뀐 점" 앞 3줄(update-flow-plan 5-2, 5단계).
+ * update/release-notes.ts — 그 판의 배포 글에서 앱이 미리 말해 줄 것 하나: 처음 열 때 오래 걸리는가.
  *
  * 책임:
- *  - GitHub 릴리스 본문(마크다운)에서 화면 언어 절(## 한국어 / ## English)의 첫 수준 목록 3개를 꺼낸다(extractHighlights).
+ *  - 배포 글에 숨겨 둔 표시(SLOW_FIRST_OPEN)를 찾는다. 읽지 못하면 말하지 않는다(false).
  *  - 태그별로 한 번만 가져온다(fetchReleaseNotes). 성공은 프로세스 동안 캐시, 실패는 10분 동안 다시 묻지 않는다 —
- *    GitHub 비인증 한도(시간당 60회)를 서버 최신 태그 확인과 나눠 쓰므로 창을 열 때만, 버전마다 한 번.
- *  - 가져오지 못해도 릴리스 페이지 주소는 돌려준다(화면은 링크만 보인다).
+ *    GitHub 비인증 한도(시간당 60회)를 서버 최신 태그 확인과 나눠 쓰므로 안내를 보일 때만, 버전마다 한 번.
+ *  - 바뀐 내용은 옮기지 않는다. 화면은 링크만 보인다(@spyglass/types releaseNotesUrl).
  *
  * 의존성: 전역 fetch(테스트는 주입). 저장소 이름은 version-checker 와 같다.
- * 호출 흐름: routes/update-prompt GET /api/update/notes → fetchReleaseNotes → extractHighlights
+ * 호출 흐름: routes/update-prompt GET /api/update/notes → fetchReleaseNotes
  */
+import { releaseNotesUrl } from '@spyglass/types';
 
 const REPO = 'gmoon92/claude-spyglass';
 const FETCH_TIMEOUT_MS = 5000;
 const FAILURE_RETRY_MS = 10 * 60 * 1000;
-const MAX_ITEMS = 3;
 const TAG_RE = /^v?\d+\.\d+\.\d+$/;
+/** 철자는 scripts/check-release-notes.mjs 가 태그를 만들기 전에 본다. */
+const SLOW_FIRST_OPEN = '<!-- slow-first-open -->';
 
 export interface ReleaseNotes {
   tag: string;
-  /** 릴리스 페이지 — 항상 있다([전체 변경 사항 보기]). */
+  slowFirstOpen: boolean;
+  /** url·items 는 업데이트 전에 열어 둔 5.8.2 까지의 화면이 읽는다. items 가 없으면 그 화면이 멈춘다. */
   url: string;
-  /** 바뀐 점 앞 3줄(마크다운 기호 제거). 가져오지 못하면 빈 배열. */
-  items: string[];
-}
-
-/** 화면 언어 → 본문 절 제목. ko 만 한국어 절, 나머지는 영어 절(ja·zh 절은 쓰지 않는다). */
-function sectionTitleFor(lang: string): RegExp {
-  return lang === 'ko' ? /^##\s+한국어\s*$/ : /^##\s+English\s*$/i;
-}
-
-/** 마크다운 꾸밈 제거 — **굵게**, `코드`, [글](주소) → 글. */
-function plain(s: string): string {
-  return s
-    .replace(/\[([^\]]+)\]\([^)]*\)/g, '$1')
-    .replace(/\*\*([^*]+)\*\*/g, '$1')
-    .replace(/__([^_]+)__/g, '$1')
-    .replace(/`([^`]+)`/g, '$1')
-    .trim();
-}
-
-/**
- * 릴리스 본문 → 앞 3줄. 언어 절이 있으면 그 절 안에서(다음 ## 전까지), 없으면 본문 전체에서
- * 들여쓰기 없는 첫 수준 목록 항목(`- `·`* `)만 센다(하위 설명 줄은 빼고).
- */
-export function extractHighlights(body: string, lang: string): string[] {
-  const lines = body.replace(/\r\n/g, '\n').split('\n');
-  const title = sectionTitleFor(lang);
-  let start = lines.findIndex((l) => title.test(l.trim()));
-  let end = lines.length;
-  if (start >= 0) {
-    const next = lines.findIndex((l, i) => i > start && /^##\s/.test(l));
-    if (next > 0) end = next;
-  } else {
-    start = -1;
-  }
-  const items: string[] = [];
-  for (let i = start + 1; i < end && items.length < MAX_ITEMS; i++) {
-    const m = /^[-*]\s+(.+)$/.exec(lines[i]);
-    if (m) {
-      const text = plain(m[1]);
-      if (text) items.push(text);
-    }
-  }
-  return items;
-}
-
-export function releasePageUrl(tag: string): string {
-  return `https://github.com/${REPO}/releases/tag/${tag}`;
+  items: [];
 }
 
 type Cached = { body: string | null; failedAt: number | null };
@@ -79,7 +36,7 @@ export function resetReleaseNotesCache(): void {
 }
 
 /**
- * 태그의 바뀐 점. 태그 형식이 아니면 null(호출처 400). 가져오기 실패는 items 빈 배열.
+ * 태그 형식이 아니면 null(호출처 400).
  * @param fetchImpl 테스트 주입. now 도 주입(실패 재시도 간격 검증).
  */
 export async function fetchReleaseNotes(
@@ -91,7 +48,6 @@ export async function fetchReleaseNotes(
   const t = tag.trim();
   if (!TAG_RE.test(t)) return null;
   const normalized = t.startsWith('v') ? t : `v${t}`;
-  const url = releasePageUrl(normalized);
 
   let entry = cache.get(normalized);
   const retryable = entry?.failedAt != null && now - entry.failedAt >= FAILURE_RETRY_MS;
@@ -111,5 +67,5 @@ export async function fetchReleaseNotes(
     }
     cache.set(normalized, entry);
   }
-  return { tag: normalized, url, items: entry.body ? extractHighlights(entry.body, lang) : [] };
+  return { tag: normalized, slowFirstOpen: entry.body?.includes(SLOW_FIRST_OPEN) ?? false, url: releaseNotesUrl(normalized, lang)!, items: [] };
 }

@@ -5,12 +5,12 @@
 //   chrome gap(.manual-verify-p4-07 §5)을 메운다. 콘텐츠(AppRoutes)를 chrome 으로 감싼다.
 //
 // 결선:
-//   - 틀: UpdateBands / SideMenu | WindowHead / section.product-view(.main-layout) | Panels. 자리는 window/frame.css.
+//   - 틀: SideMenu(안내 카드) | WindowHead / section.product-view(.main-layout) | Panels. 자리는 window/frame.css.
 //   - 화면은 주소(pageOf), 누르면 navigate(pagePath) — store→URL 고정 navigate 없음(ADR-417 ADR-001).
 //   - 설정 위의 한 줄(sideNote): 연결 끊김 · 설정 잘못 · 업데이트. 평소에는 없다.
 //     SSE 생명주기(onOpen/onError)는 본 셸이 보유한 connected 상태와 SSEBinding 으로 결선.
 //   - 알림 · 가리기 · 도움말은 설정 안(SettingsTools).
-//   - 업데이트: useVersionCheck 폴링 + useUpdateFlow(features/update) → 확인 창(UpdateDialog)·띠(UpdateBands).
+//   - 업데이트: useVersionCheck 폴링 + useUpdateFlow(features/update) → updateNotice → 메뉴의 안내 카드.
 //   - DashboardWarning: useVersionCheck.isShallow + localStorage dismiss(원본 SHALLOW_DISMISS_KEY).
 //
 // SSR 안전: 모든 fetch/EventSource 는 useEffect(useSSE/useVersionCheck) 안 → renderToStaticMarkup 미발화.
@@ -52,8 +52,7 @@ import { useKeyboardShortcuts } from './use-keyboard-shortcuts';
 import { DashboardWarning } from './DashboardWarning';
 import { useVersionCheck } from '../features/dashboard';
 import { useUpdateFlow } from '../features/update/use-update-flow';
-import { UpdateDialog } from '../features/update/UpdateDialog';
-import { UpdateBands } from '../features/update/UpdateBands';
+import { updateNotice } from '../features/update/update-notice';
 import { useVersionStore } from '../stores/version-store';
 import { useHelpStore } from '../stores/help-store';
 import { copyToClipboard } from '../lib/clipboard';
@@ -81,11 +80,11 @@ function readShallowDismissed(): boolean {
 }
 
 /**
- * 앱 chrome 셸 — rail + 콘텐츠(children) + footer + error-banner + 업데이트 띠·확인 창 + dashboard-warning.
+ * 앱 chrome 셸 — rail + 콘텐츠(children) + footer + error-banner + dashboard-warning.
  * 라우터 컨텍스트 안에서 마운트해야 한다(useLocation/AppModeSync 의존).
  */
 export function AppShell({ children }: { children: ReactNode }): ReactElement {
-  // i18n — react-i18next 단일 경로. chrome 컴포넌트(AppRail/ErrorBanner/Footer/UpdateBadge/UpdateDialog/
+  // i18n — react-i18next 단일 경로. chrome 컴포넌트(AppRail/ErrorBanner/Footer/UpdateBadge/
   //   DashboardWarning/KeyboardHelpModal)는 각자 useTranslation 으로 직접 구독한다(무전역). 본 셸은
   //   자기 JSX(사이드바 토글 버튼 aria/title)에서만 t 를 직접 쓴다.
   const { t, i18n } = useTranslation();
@@ -146,8 +145,8 @@ export function AppShell({ children }: { children: ReactNode }): ReactElement {
   useEffect(() => setRecheckNow(recheckNow), [recheckNow, setRecheckNow]);
 
   // 업데이트 흐름(update-flow-plan) — 서버·앱 상태 합치기, 처음 발견한 버전 한 번 자동으로 묻기, [지금 업데이트],
-  //   다시 연결, 띠. 확인 창 열림은 version-store 가 소유(사이드바 배지가 연다).
-  const updateFlow = useUpdateFlow({ refresh, lang: i18n.language });
+  //   다시 연결. 안내가 열렸는지는 version-store 가 안다(메뉴의 한 줄과 설정이 연다).
+  const updateFlow = useUpdateFlow({ refresh });
   const now = useNowFeed(status, statusPending, !connected && !updateFlow.restarting);
   const nowBlank = page === 'today' ? now.blank : null;
 
@@ -208,6 +207,9 @@ export function AppShell({ children }: { children: ReactNode }): ReactElement {
   const note = nowBlank && side?.kind !== 'offline' ? null : side;
   // 처음 깐 날에는 볼 기록이 없어 연결하는 단추 하나만 둔다.
   const noSide = nowBlank === 'first';
+  // 끊긴 동안에는 업데이트할 수 없고, 첫 화면이 크게 말하는 동안에는 그 말이 먼저다. 메뉴에서 직접 확인한 결과는 언제나 보인다.
+  const quiet = !updateFlow.found && (noSide || side?.kind === 'offline' || (nowBlank !== null && !updateFlow.restarting));
+  const card = quiet ? null : updateNotice(updateFlow, t, i18n.language);
   useMenuSlide(sideHidden || noSide ? 0 : slim ? PLACE.navSlim : PLACE.nav);
   const onNote = useCallback((n: SideNote) => {
     if (n.kind === 'offline') onRetry();
@@ -231,13 +233,7 @@ export function AppShell({ children }: { children: ReactNode }): ReactElement {
       {/* 알림 띠 / 메뉴 | 창 머리 / 메뉴 | 화면 | 패널. 창은 스크롤되지 않고 칸만 스크롤된다. */}
       <div className="app-shell win" data-testid="app-shell" data-spread={spread || undefined} data-slim={slim || undefined} data-nav-hidden={sideHidden || noSide || undefined}>
       <div className="win-wash" {...attributes} />
-      <UpdateBands
-        restarting={updateFlow.restarting}
-        done={updateFlow.done}
-        doneUrl={updateFlow.doneUrl}
-        onCloseDone={updateFlow.onCloseDone}
-      />
-      <SideMenu page={page} todo={now.todo} note={note} asking={asking} hidden={sideHidden || noSide} slim={slim} talks={scene === 'today'} onSelect={onSelect} onNote={onNote} />
+      <SideMenu page={page} todo={now.todo} note={note} card={card} asking={asking} hidden={sideHidden || noSide} slim={slim} talks={scene === 'today'} onSelect={onSelect} onNote={onNote} />
       <WindowHead scene={scene} first={noSide} place={place} />
       <section className="product-view">
         {/* 면의 테. 테마의 색은 data-theme 을 단 요소에서만 읽힌다 */}
@@ -249,19 +245,6 @@ export function AppShell({ children }: { children: ReactNode }): ReactElement {
       </section>
       {scene && !noSide ? <Panels scene={scene} place={place} /> : null}
       </div>
-
-      <UpdateDialog
-        open={updateFlow.open}
-        info={updateFlow.info}
-        primary={updateFlow.primary}
-        inApp={updateFlow.inApp}
-        auto={updateFlow.auto}
-        notes={updateFlow.notes}
-        copied={updateFlow.copied}
-        onPrimary={updateFlow.onPrimary}
-        onLater={updateFlow.onLater}
-        onCopyCommand={updateFlow.onCopyCommand}
-      />
 
       <DashboardWarning
         visible={isShallow && !shallowDismissed}

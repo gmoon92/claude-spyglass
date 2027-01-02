@@ -32,7 +32,7 @@ vi.mock('../update-api', () => ({
   startUpdate: vi.fn(),
   fetchPrompt: vi.fn(),
   savePrompt: vi.fn(async () => {}),
-  fetchNotes: vi.fn(async () => null),
+  isSlowFirstOpen: vi.fn(async () => false),
 }));
 
 ensureDom();
@@ -57,7 +57,7 @@ describe('useUpdateFlow', () => {
   const reload = vi.fn();
 
   function Probe(): null {
-    flow = useUpdateFlow({ refresh, lang: 'ko', reload });
+    flow = useUpdateFlow({ refresh, reload });
     return null;
   }
   async function mount(): Promise<void> {
@@ -198,7 +198,7 @@ describe('useUpdateFlow', () => {
     expect(flow.restarting).toBe(false);
   });
 
-  it('완료 띠: 아직 닫지 않은 done 만 보이고, 닫으면 본 버전을 서버에 남긴다', async () => {
+  it('끝난 뒤의 안내: 아직 닫지 않은 done 만 보이고, 닫으면 본 버전을 서버에 남긴다', async () => {
     const done = { from: 'v4.16.1', to: 'v4.16.2', at: 1 };
     setServer({ ...available, state: 'none', version: null, done }, '4.16.2');
     await mount();
@@ -208,10 +208,47 @@ describe('useUpdateFlow', () => {
     expect(flow.done).toBeNull();
   });
 
-  it('완료 띠는 이미 본 버전이면 보이지 않는다', async () => {
+  it('끝난 뒤의 안내는 이미 본 버전이면 보이지 않는다', async () => {
     vi.mocked(api.fetchPrompt).mockResolvedValue({ promptedVersion: null, doneSeenVersion: 'v4.16.2' });
     setServer({ ...available, state: 'none', version: null, done: { from: 'v4.16.1', to: 'v4.16.2', at: 1 } }, '4.16.2');
     await mount();
     expect(flow.done).toBeNull();
+  });
+
+  it('끝난 뒤의 안내는 저절로 닫히지 않는다', async () => {
+    setServer({ ...available, state: 'none', version: null, done: { from: 'v4.16.1', to: 'v4.16.2', at: 1 } }, '4.16.2');
+    await mount();
+    vi.useFakeTimers();
+    act(() => { vi.advanceTimersByTime(60_000); });
+    expect(flow.done).not.toBeNull();
+  });
+
+  it('처음 열 때 오래 걸리는 버전인지는 안내가 떠 있는 동안 미리 읽는다', async () => {
+    vi.mocked(api.isSlowFirstOpen).mockResolvedValueOnce(true);
+    setServer(available);
+    await mount();
+    expect(api.isSlowFirstOpen).toHaveBeenCalledWith('v4.16.2');
+    expect(flow.slowFirstOpen).toBe(true);
+  });
+
+  it('메뉴에서 직접 확인한 결과는 닫을 때까지 남고, 새 버전을 열라고 하면 비켜 선다', async () => {
+    let onFound: ((f: unknown) => void) | undefined;
+    let onOpen: (() => void) | undefined;
+    const off = (): void => {};
+    (window as unknown as { electronAPI?: unknown }).electronAPI = { update: {
+      getState: async () => null, apply: async () => true, onState: () => off,
+      onOpenDialog: (cb: () => void) => { onOpen = cb; return off; }, onFound: (cb: (f: unknown) => void) => { onFound = cb; return off; },
+    } };
+    try {
+      await mount();
+      act(() => onFound?.({ kind: 'latest', version: '4.16.1' }));
+      expect(flow.found).toEqual({ kind: 'latest', version: '4.16.1' });
+      act(() => flow.onCloseFound());
+      expect(flow.found).toBeNull();
+      act(() => onFound?.({ kind: 'failed', version: null }));
+      act(() => onOpen?.());
+      expect(flow.found).toBeNull();
+      expect(flow.open).toBe(true);
+    } finally { delete (window as unknown as { electronAPI?: unknown }).electronAPI; }
   });
 });

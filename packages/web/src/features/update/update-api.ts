@@ -6,7 +6,7 @@
  *    성공(202·200)이거나 서버가 update 묶음을 돌려주면(실패 state failed·이미 진행 중·할 일 없음 no_update·앱 판 app_channel)
  *    화면은 서버 값을 따라간다('follow'). 묶음이 없는 옛 서버 실패만 이 화면이 이유를 정한다('failed').
  *  - fetchPrompt / savePrompt: GET·POST /api/update/prompt — 물어본 버전·완료 띠 본 버전(server routes/update-prompt.ts).
- *  - fetchNotes: GET /api/update/notes — 바뀐 점 앞 3줄 + 릴리스 페이지.
+ *  - isSlowFirstOpen: GET /api/update/notes — 처음 열 때 오래 걸리는 버전인가.
  *
  * 의존성: 서버 routes/version.ts(POST /api/update), routes/update-prompt.ts. 호출 흐름: use-update-flow → 이 모듈.
  */
@@ -63,19 +63,13 @@ export async function savePrompt(patch: Partial<PromptRecord>, fetchImpl: typeof
   }
 }
 
-export interface ReleaseNotes {
-  tag: string;
-  url: string;
-  items: string[];
-}
-
-export async function fetchNotes(tag: string, lang: string, fetchImpl: typeof fetch = fetch): Promise<ReleaseNotes | null> {
+/** 배포 글의 숨긴 표시를 서버가 읽어 준다. 못 읽었으면 그 말을 내지 않는다. */
+export async function isSlowFirstOpen(tag: string, fetchImpl: typeof fetch = fetch): Promise<boolean> {
   try {
-    const res = await fetchImpl(`/api/update/notes?tag=${encodeURIComponent(tag)}&lang=${encodeURIComponent(lang)}`);
-    if (!res.ok) return null;
-    const json = (await res.json()) as { success?: boolean; data?: ReleaseNotes };
-    return json.success && json.data ? json.data : null;
+    const res = await fetchImpl(`/api/update/notes?tag=${encodeURIComponent(tag)}`);
+    const json = res.ok ? (await res.json()) as { success?: boolean; data?: { slowFirstOpen?: boolean } } : null;
+    return json?.success === true && json.data?.slowFirstOpen === true;
   } catch {
-    return null;
+    return false;
   }
 }
