@@ -51,6 +51,8 @@ jobs:
             echo "created=false" >> "$GITHUB_OUTPUT"
             echo "[auto-release] $TAG 이미 있음 — 릴리스 없음"
           else
+            # 태그는 옮기지 않으므로 네 언어가 모자란 글은 태그를 만들기 전에 멈춘다.
+            node scripts/check-release-notes.mjs "$TAG" "docs/releases/$TAG.md"
             git tag "$TAG" "$GITHUB_SHA"
             git push origin "$TAG"
             echo "created=true" >> "$GITHUB_OUTPUT"
