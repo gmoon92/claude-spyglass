@@ -78,7 +78,7 @@ it('빠지는 줄 안의 그림이 저를 가리키던 자르기는 그대로 �
   const Cut = ({ by }: { by: string }): ReactElement => {
     const box = useRef<HTMLDivElement>(null);
     useRowsSlide(box, by);
-    return <div ref={box}>{by === '1' && <div data-slides="a"><svg><defs><clipPath id=":r1:"><rect /></clipPath></defs><g clipPath="url(#:r1:)" /><use href="#:r1:" /><g style={{ fill: 'url("#:r1:")' }} /></svg></div>}</div>;
+    return <div ref={box}><p data-slides="b" />{by === '1' && <div data-slides="a"><svg><defs><clipPath id=":r1:"><rect /></clipPath></defs><g clipPath="url(#:r1:)" /><use href="#:r1:" /><g style={{ fill: 'url("#:r1:")' }} /></svg></div>}</div>;
   };
   await show(<Cut by="1" />);
   await show(<Cut by="2" />);
@@ -105,8 +105,8 @@ it('빠지는 것은 이름표를 떼어도 보이던 바탕 그대로 옅어진
   expect([ghosts()[0].style.backgroundColor, ghosts()[0].style.boxShadow]).toEqual(['rgb(9, 8, 7)', '0 0 1px red']);
 });
 it('빠진 줄의 바로 그 자리에 서는 줄은 반쯤 짙은 데서 나타나고 빠진 줄은 바로 없어진다. 빈 자리에 서는 줄은 옅은 데서 나타난다', async () => {
-  await show(<Rows by="1" rows={['a', 'b']} />);
-  const now = await since(() => show(<Rows by="2" rows={['x', 'b', 'y']} />));
+  await show(<Rows by="1" rows={['a', 'b', 'c']} />);
+  const now = await since(() => show(<Rows by="2" rows={['x', 'b', 'c', 'y']} />));
   expect(now.map((m) => [m.name, m.frames[0].opacity, m.frames.at(-1)!.opacity])).toEqual([['x', .5, 1], ['y', 0, 1]]);
   expect(ghosts()).toEqual([]);
 });
@@ -147,12 +147,19 @@ it('목록이 짧아져 굴린 자리가 당겨지면 화면에서 보이던 자
   box.mockImplementation(function (this: Element) { scrolled = document.querySelectorAll('[data-slides="r0"]').length ? 100 : 0; return before.call(this); });
   expect(slid(await since(() => show(<Rows by="2" rows={many.slice(10)} />)))).toEqual([]);
 });
-it('화면 밖에서 오는 줄은 미끄러지지 않고, 줄이 있던 자리에서 반쯤 짙은 데서 나타난다', async () => {
+it('화면 밖에서 오는 줄은 미끄러지지 않고 제자리에서 나타난다', async () => {
   const many = Array.from({ length: 20 }, (_, i) => `r${i}`);
   await show(<Rows by="1" rows={many} />);
-  const now = await since(() => show(<Rows by="2" rows={[...many].reverse()} />));
-  expect(slid(now)).toEqual([]);
-  expect(now.map((m) => m.frames[0].opacity)).toEqual(Array(10).fill(.5));
+  const now = await since(() => show(<Rows by="2" rows={many.filter((r) => r !== 'r1')} />));
+  expect(slid(now).map(([name]) => name)).toEqual(many.slice(2, 10));
+  expect(cameIn(now)).toEqual(['r10']);
+});
+it('보이는 줄이 절반 넘게 바뀌면 바로 바뀌고, 사라지던 줄도 남지 않는다', async () => {
+  await show(<Rows by="1" rows={['a', 'b', 'c']} />);
+  await show(<Rows by="2" rows={['b', 'c']} />);
+  expect(ghosts()).toHaveLength(1);
+  expect(await since(() => show(<Rows by="3" rows={['x', 'y', 'b']} />))).toEqual([]);
+  expect(ghosts()).toEqual([]);
 });
 it('「동작 줄이기」면 바로 바뀐다', async () => {
   calm = true;

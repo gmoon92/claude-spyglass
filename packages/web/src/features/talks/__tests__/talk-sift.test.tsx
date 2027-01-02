@@ -14,6 +14,7 @@ import type { PictureProps } from '../../../components/picture/Picture';
 import { screenKeys } from '../../../lib/screen-keys';
 import { initialSSEState, useSSEStore } from '../../../stores/sse-store';
 import { useViewStore } from '../../../stores/view-store';
+import { watchSlides } from '../../../test-support/slid-rows';
 import { msg } from '../../../test-support/locales';
 import { countIn } from '../SiftedTurns';
 import { TalksScreen } from '../TalksScreen';
@@ -141,6 +142,18 @@ it('종류는 그 종류의 도구 가운데 하나라도 쓴 요청이다', asy
   await press(find('파일', '.tool-groups button'));
   const right = [...new Set([...placesOf('read', 40), ...placesOf('edit', 40)])];
   expect([lines().length, lit()]).toEqual([right.length, right.length]);
+});
+
+it('거른 도구를 바꾸면 그대로 남는 요청은 옛 자리에서 미끄러진다', async () => {
+  await open('/sessions/a');
+  await press(tool('파일 고치기'));
+  const edits = placesOf('edit', 40), files = [...new Set([...placesOf('read', 40), ...edits])].sort((x, y) => x - y);
+  const { slid, stop } = watchSlides();
+  try {
+    await press(find('파일', '.tool-groups button'));
+    expect(lines()).toHaveLength(files.length);
+    expect(slid).toEqual(edits.filter((n, i) => files.indexOf(n) !== i).map((n) => `t${n}`));
+  } finally { stop(); }
 });
 
 it('줄에는 몇 번째인지와 내 글, 한 일이 선다. 내가 보낸 것이 아니면 그렇게 적는다', async () => {
