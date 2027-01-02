@@ -79,6 +79,8 @@
 .tool-rows :is([aria-pressed=true], [aria-current]) { background: var(--chosen); }
 .tool-rows a { text-decoration: none; }
 .panel .sub-sum { margin-bottom: var(--space-2); font-variant-numeric: tabular-nums; }
+/* 좁으면 뒤의 덩이가 통째로 내려간다. 「4%」만 남지 않는다. */
+.sub-sum > * { display: inline-block; }
 .sub-sum b { color: var(--ink); font-size: var(--text-body); font-weight: var(--w-mid); }
 .sub-loose { margin-top: var(--space-3); padding-top: var(--space-3); border-top: 1px solid var(--line); }
 .panel .sub-loose > p { margin-bottom: var(--space-1); }

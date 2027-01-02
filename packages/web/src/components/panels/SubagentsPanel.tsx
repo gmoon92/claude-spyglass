@@ -59,7 +59,7 @@ function Runs({ value: { used, of, runs }, place }: { value: TalkSubagents; plac
   return (
     <>
       <p className="tool-say">{t('ui:panels.sub-what')}</p>
-      <p className="sub-sum"><b>{sum}</b>{/[、，]$/.test(sum) ? '' : ' '}{t('ui:panels.sub-share', { of: usedName(of), pct: of > 0 ? Math.round((used / of) * 100) : 0 })}</p>
+      <p className="sub-sum"><b>{sum}</b>{/[、，]$/.test(sum) ? '' : ' '}<span>{t('ui:panels.sub-share', { of: usedName(of), pct: of > 0 ? Math.round((used / of) * 100) : 0 })}</span></p>
       <ul className="tool-rows">
         {shown.map((r) => (
           <li key={r.id}>

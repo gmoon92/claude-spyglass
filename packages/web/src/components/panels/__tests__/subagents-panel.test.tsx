@@ -1,4 +1,5 @@
 /** subagents-panel.test.tsx — 「서브에이전트 작업」. 값은 모두 지어냈고 번역을 읽지 않아 문구는 열쇠로 온다. */
+import { readFileSync } from 'node:fs';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
@@ -41,6 +42,13 @@ it('누르면 맡긴 요청으로 가고, 보고 있는 요청이 맡긴 것은 
   await show('t-나');
   expect(links().map((a) => [a.getAttribute('href'), a.getAttribute('aria-current')])).toEqual([['/go/t-가', null], ['/go/t-나', 'true']]);
   expect([...host.querySelectorAll<HTMLElement>('.meter b')].map((b) => b.style.width)).toEqual(['100%', '50%']);
+});
+
+it('합과 몫은 저마다 끊기지 않는 덩이라, 좁으면 뒤의 것이 통째로 내려간다', async () => {
+  answer = { used: 300, of: 1_000, runs: [run('가', 300)] };
+  await show();
+  expect([...host.querySelector('.sub-sum')!.children].map((e) => e.textContent)).toEqual(['ui:panels.sub-used', 'ui:panels.sub-share']);
+  expect(readFileSync('src/components/panels/panels.css', 'utf8')).toContain('.sub-sum > * { display: inline-block; }');
 });
 
 it('맡긴 요청을 모르는 것은 누를 수 없고 아래에 따로 모은다', async () => {
