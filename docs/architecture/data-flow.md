@@ -187,6 +187,8 @@ WHERE event_type IS NULL OR event_type = 'tool'
 
 토큰·요청 수는 모델 호출 표에서 읽습니다(Migration 094). 트리거는 바뀐 호출의 열쇠만 `recount_queue` 에 적고, 쓰기 Worker(`server/runtime/usage-worker.ts`)가 원본에서 다시 세어 `api_calls`(호출 하나 = 한 행)와 `usage_by_session_hour`(시간 × 세션 × 모델)에 적습니다. 아직 비우지 않은 기록은 조회가 원본에서 메우므로 바로 보입니다(`storage/queries/usage/usage-rows.ts`).
 
+첫 화면의 조회가 쓰는 색인은 마이그레이션이 아니라 켠 뒤의 Worker(`server/runtime/index-build.ts`)가 만듭니다. 표를 먼저 읽어 메모리에 올린 뒤 하나씩 만들어, 훅 저장이 잠금을 오래 기다리지 않습니다. 디스크 자리가 모자라거나 표가 메모리에 남지 않으면 다음에 켤 때로 미루고, 그동안 조회는 색인 없이 같은 값을 줍니다.
+
 `stats_hourly`는 **트리거 기반 사전 집계** 테이블입니다.
 
 ```mermaid
