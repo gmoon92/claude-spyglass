@@ -1,0 +1,69 @@
+/**
+ * 갈라 실행된(forked) 스킬을 부른 것(forked_skill_calls, Migration 106). requests 에 없어 문서의 부른 수를 읽는 곳이 따로 더한다.
+ *
+ * 걸린 시간, 토큰, 도구 횟수, 오류율에는 더하지 않는다. 뒤 차례에 글이 실려 있었다는 근거로도 쓰지 않는다.
+ * 적는 쪽: server hook/forked-skills.ts
+ */
+import type { Database } from 'bun:sqlite';
+import { BATCH_EVENT } from './event';
+import { projectNameIn } from './project-alias';
+
+export interface ForkedCall {
+  session_id: string;
+  turn_id: string | null;
+  project_name: string | null;
+  /** 결과가 온 때(ms). */
+  called_at: number;
+  name: string;
+}
+
+export interface ForkedCallFilter {
+  fromTs?: number;
+  toTs?: number;
+  project?: string;
+  sessionId?: string;
+  name?: string;
+}
+
+/** requests 에서 세지 않는 것만 고르는 FROM 과 WHERE. 별칭은 f(부른 것)와 s(대화)다. */
+export function forkedCallsSql(db: Database, { fromTs, toTs, project, sessionId, name }: ForkedCallFilter = {}): { sql: string; params: Array<string | number> } {
+  const where = ['f.in_requests = 0'];
+  const params: Array<string | number> = [];
+  const add = (cond: string, ...values: Array<string | number>): void => { where.push(cond); params.push(...values); };
+  if (fromTs !== undefined) add('f.called_at >= ?', fromTs);
+  if (toTs !== undefined) add('f.called_at <= ?', toTs);
+  if (sessionId) add('f.session_id = ?', sessionId);
+  if (name) add('f.name = ?', name);
+  if (project) {
+    const m = projectNameIn(db, 'COALESCE(s.project_name, f.project_name)', project);
+    add(m.sql, ...m.params);
+  }
+  return { sql: `FROM forked_skill_calls f LEFT JOIN sessions s ON s.id = f.session_id WHERE ${where.join(' AND ')}`, params };
+}
+
+export function listForkedCalls(db: Database, filter: ForkedCallFilter = {}): ForkedCall[] {
+  const { sql, params } = forkedCallsSql(db, filter);
+  return db.query(`SELECT f.session_id, f.turn_id, f.project_name, f.called_at, f.name ${sql} ORDER BY f.called_at`).all(...params) as ForkedCall[];
+}
+
+/** 이미 있거나 requests 에서 센 번호면 적지 않는다. 그 조건은 073 이 calls 를 올리는 조건과 같다. */
+export function addForkedCall(db: Database, c: Omit<ForkedCall, 'project_name'> & { tool_use_id: string }): boolean {
+  return db.query(`INSERT OR IGNORE INTO forked_skill_calls (tool_use_id, session_id, turn_id, project_name, called_at, name)
+    SELECT ?1, ?2, ?3, (SELECT project_name FROM sessions WHERE id = ?2), ?4, ?5
+    WHERE NOT EXISTS (SELECT 1 FROM requests WHERE tool_use_id = ?1 AND tool_name IN ('Skill', 'Agent') AND tool_detail IS NOT NULL
+      AND (event_type IS NULL OR event_type != 'pre_tool'))`).run(c.tool_use_id, c.session_id, c.turn_id, c.called_at, c.name).changes > 0;
+}
+
+/** 그 도구 호출이 든 차례. */
+export function getToolUseTurn(db: Database, sessionId: string, toolUseId: string): string | null {
+  const row = db.query('SELECT turn_id FROM requests WHERE tool_use_id = ? AND +session_id = ? AND turn_id IS NOT NULL LIMIT 1').get(toolUseId, sessionId) as { turn_id: string } | null;
+  return row?.turn_id ?? null;
+}
+
+/** 저장된 묶음 이벤트. 본문은 눌러 담은 그대로다. */
+export interface BatchRow { id: number; session_id: string; timestamp: number; payload: string | null; payload_algo: string | null }
+
+/** after 다음에 저장된 묶음을 오래된 것부터 rows 개. 때가 같은 것이 있어 번호까지 본다. */
+export const listBatchesAfter = (db: Database, after: { ts: number; id: number }, rows: number): BatchRow[] =>
+  db.query(`SELECT id, session_id, timestamp, payload, payload_algo FROM claude_events INDEXED BY idx_events_type_time
+    WHERE event_type = ? AND (timestamp, id) > (?, ?) ORDER BY timestamp, id LIMIT ?`).all(BATCH_EVENT, after.ts, after.id, rows) as BatchRow[];

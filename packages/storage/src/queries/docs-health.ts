@@ -8,13 +8,16 @@
  *    완료된 호출만 센다(pre_tool 제외 — 카탈로그·stats_meta_usage_hourly 와 같은 규칙).
  *  - getMetaDocLastCalls: 365일 요약(stats_meta_usage_hourly)의 문서별 마지막 호출 시각·호출 수.
  *    원본은 30일 뒤 지워져 "90일 동안 안 불림" 을 원본으로는 알 수 없다.
+ *  둘 다 갈라 실행된(forked) 스킬을 더한다(forked-skills.ts).
  *  키는 `${kind}\u0000${name}`(kind = skill | agent | command) — 카탈로그 행의 type·name 과 같다.
  *
  * 의존성: project-alias(projectNameIn).
  * 호출 흐름: server docs-health/overview.ts → GET /api/docs-health(docs·summary·cleanup).
  */
 import type { Database } from 'bun:sqlite';
+import { forkedCallsSql, listForkedCalls } from './forked-skills';
 import { projectNameIn } from './project-alias';
+import { rawKeptFrom } from './usage/usage-rows';
 
 export interface DocTurnStats {
   turns: number;
@@ -33,6 +36,8 @@ export interface DocTurnStatsFilter {
   project?: string;
 }
 
+const HOUR_MS = 3_600_000;
+
 export const docKey = (kind: string, name: string): string => `${kind}\u0000${name}`;
 
 export function getMetaDocTurnStats(db: Database, f: DocTurnStatsFilter): Map<string, DocTurnStats> {
@@ -46,6 +51,7 @@ export function getMetaDocTurnStats(db: Database, f: DocTurnStatsFilter): Map<st
   // tool_name IN (...) + tool_detail IS NOT NULL 로 부분 인덱스(idx_requests_meta_doc)를 탄다.
   // 중단은 대기 중(pre_tool) 행도 센다 — 멈춘 호출은 PostToolUse 가 없어 pre_tool 로 남는다(5.1 K12, interrupt-source.ts).
   //   불린 턴은 지금처럼 완료된 호출만.
+  const forked = forkedCallsSql(db, { ...f, fromTs: Math.max(f.fromTs, rawKeptFrom(db)) });
   const rows = db.query(`
     SELECT CASE tool_name WHEN 'Agent' THEN 'agent' ELSE 'skill' END AS kind,
            tool_detail AS name,
@@ -53,13 +59,17 @@ export function getMetaDocTurnStats(db: Database, f: DocTurnStatsFilter): Map<st
                                THEN session_id || char(0) || COALESCE(turn_id, id) END) AS turns,
            COUNT(DISTINCT CASE WHEN tool_interrupted = 1
                                THEN session_id || char(0) || COALESCE(tool_use_id, id) END) AS interrupts
-      FROM requests
-     WHERE tool_name IN ('Agent', 'Skill') AND tool_detail IS NOT NULL
-       AND timestamp >= ? AND timestamp <= ?
-       ${projectClause}
+      FROM (
+        SELECT tool_name, tool_detail, event_type, session_id, turn_id, id, tool_interrupted, tool_use_id FROM requests
+         WHERE tool_name IN ('Agent', 'Skill') AND tool_detail IS NOT NULL
+           AND timestamp >= ? AND timestamp <= ?
+           ${projectClause}
+        UNION ALL
+        SELECT 'Skill', f.name, NULL, f.session_id, f.turn_id, f.tool_use_id, 0, f.tool_use_id ${forked.sql}
+      )
      GROUP BY tool_name, tool_detail
     HAVING turns > 0 OR interrupts > 0
-  `).all(...params) as Array<{ kind: string; name: string; turns: number; interrupts: number }>;
+  `).all(...params, ...forked.params) as Array<{ kind: string; name: string; turns: number; interrupts: number }>;
   const out = new Map<string, DocTurnStats>();
   for (const r of rows) out.set(docKey(r.kind, r.name), { turns: r.turns, interrupts: r.interrupts ?? 0 });
   return out;
@@ -75,5 +85,10 @@ export function getMetaDocLastCalls(db: Database): Map<string, DocLastCall> {
   const out = new Map<string, DocLastCall>();
   // hour_ts 는 초 단위(073 트리거: timestamp / 1000 / 3600 * 3600) — ms 로 바꿔 준다.
   for (const r of rows) out.set(docKey(r.kind, r.name), { last_called_at: r.last_hour * 1000, calls: r.calls });
+  for (const { name, called_at } of listForkedCalls(db)) {
+    const key = docKey('skill', name);
+    const { last_called_at = 0, calls = 0 } = out.get(key) ?? {};
+    out.set(key, { last_called_at: Math.max(last_called_at, Math.floor(called_at / HOUR_MS) * HOUR_MS), calls: calls + 1 });
+  }
   return out;
 }

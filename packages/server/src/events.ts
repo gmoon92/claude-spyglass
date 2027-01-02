@@ -8,6 +8,7 @@
 import { randomUUID } from 'node:crypto';
 import type { Database } from 'bun:sqlite';
 import {
+  BATCH_EVENT,
   createEvent,
   createRequest,
   endSession,
@@ -27,6 +28,7 @@ import { enrichRowWithAnomalies } from './domain/anomaly-enricher';
 import { diagJson } from './diag-log';
 import { logDiscardedPayload } from './hook/discard-diag';
 import { recordInstructionLoad } from './hook/doc-loads';
+import { recordForkedSkills } from './hook/forked-skills';
 import { linkExpansionToPrompt, PROMPT_EXPANSION_EVENT } from './hook/prompt-expansion';
 import { readEventStamp } from './hook/event-stamp';
 import { finishPendingSync, syncCwdInBackground } from '@spyglass/meta-docs';
@@ -123,6 +125,14 @@ export async function eventsCollectHandler(req: Request, db: Database): Promise<
         if (target) recordMetaUsageFailure(db, { sessionId: event.session_id, timestamp: event.timestamp, ...target });
       } catch (err) {
         console.warn('[events] meta usage failure record skipped:', err);
+      }
+    }
+
+    if (event.event_type === BATCH_EVENT) {
+      try {
+        recordForkedSkills(db, event, payload);
+      } catch (err) {
+        console.warn('[events] forked skill record skipped:', err);
       }
     }
 
