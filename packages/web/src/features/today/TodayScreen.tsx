@@ -26,6 +26,7 @@ import type { PictureItem } from '../../components/picture/items';
 import { Picture } from '../../components/picture/Picture';
 import { useNow } from '../../components/picture/surroundings';
 import { usedName } from '../../components/picture/words';
+import { firstStood } from '../../lib/first-stand';
 import { useOpenFromPress } from '../../lib/opening';
 import { useReconnect } from '../../lib/reconnect';
 import { useScreen, useScreenEffect } from '../../lib/screen-visible';
@@ -96,6 +97,7 @@ export function TodayScreen(): ReactElement {
   const asked = glance.asks.length > 0;
   const filled = !!day.value && !!glance.sum;
   const reading = !plain && stopped === null && !(filled && blank !== undefined);
+  useEffect(() => { if (!reading) firstStood(); }, [reading]);
   const shown = [theme, opened, plain, stopped, reading, filled, asked, !!glance.again, glance.cards.length, slim, i18n.language].join();
   const docked = glance.sized ? [opened, !!glance.again, glance.cards.length, slim].join() : null;
   const held = useHeld(day.value !== null, reading && !opened);
