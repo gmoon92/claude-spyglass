@@ -243,10 +243,6 @@
 <text x="360" y="2026" font-family="ui-monospace, Menlo, monospace" font-size="10" font-weight="500" text-anchor="start" fill="#4d5c4b">--view-far</text>
 <rect x="24" y="2036" width="100" height="24" rx="4" fill="#1b2218" stroke="#28381e" stroke-opacity="0.14"/>
 <text x="24" y="2074" font-family="ui-monospace, Menlo, monospace" font-size="10" font-weight="500" text-anchor="start" fill="#4d5c4b">--view-land</text>
-<text x="186" y="2052" font-family="ui-monospace, Menlo, monospace" font-size="11" font-weight="500" text-anchor="middle" fill="#18241a">path(&quot;M150 62C163.6 78 162 96 150 96C138 96 136.4 78 150 62ZM148.5 95H151.5V106H148.5ZM172 46C191 68.4 188.8 92.8 172 92.8C155.2 92.8 153 68.4 172 46ZM170.5 91.8H173.5V106H170.5ZM226 54C242.3 73.2 240.4 94.4 226 94.4C211.6 94.4 209.7 73.2 226 54ZM224.5 93.4H227.5V106H224.5ZM246 68C257.6 81.6 256.2 97.2 246 97.2C235.8 97.2 234.4 81.6 246 68ZM244.5 96.2H247.5V106H244.5Z&quot;)</text>
-<text x="136" y="2074" font-family="ui-monospace, Menlo, monospace" font-size="10" font-weight="500" text-anchor="start" fill="#4d5c4b">--view-far-shape</text>
-<text x="298" y="2052" font-family="ui-monospace, Menlo, monospace" font-size="11" font-weight="500" text-anchor="middle" fill="#18241a">path(&quot;M0 104Q66 92 132 102T264 100V114H0Z&quot;)</text>
-<text x="248" y="2074" font-family="ui-monospace, Menlo, monospace" font-size="10" font-weight="500" text-anchor="start" fill="#4d5c4b">--view-land-shape</text>
 <rect x="480" y="0" width="480" height="2100" rx="0" fill="#0e1712"/>
 <filter id="drop-dark" x="-50%" y="-50%" width="200%" height="200%"><feDropShadow dx="0" dy="6" stdDeviation="6.25" flood-color="#000000" flood-opacity="0.45"/></filter>
 <text x="504" y="40" font-family="-apple-system, 'Apple SD Gothic Neo', 'Hiragino Sans', 'PingFang SC', sans-serif" font-size="18" font-weight="750" text-anchor="start" fill="#f1f5ea">나무 · 어두움</text>
@@ -489,8 +485,4 @@
 <text x="840" y="2026" font-family="ui-monospace, Menlo, monospace" font-size="10" font-weight="500" text-anchor="start" fill="#b2bfad">--view-far</text>
 <rect x="504" y="2036" width="100" height="24" rx="4" fill="#1b2218" stroke="#c8e1be" stroke-opacity="0.12"/>
 <text x="504" y="2074" font-family="ui-monospace, Menlo, monospace" font-size="10" font-weight="500" text-anchor="start" fill="#b2bfad">--view-land</text>
-<text x="666" y="2052" font-family="ui-monospace, Menlo, monospace" font-size="11" font-weight="500" text-anchor="middle" fill="#f1f5ea">path(&quot;M150 62C163.6 78 162 96 150 96C138 96 136.4 78 150 62ZM148.5 95H151.5V106H148.5ZM172 46C191 68.4 188.8 92.8 172 92.8C155.2 92.8 153 68.4 172 46ZM170.5 91.8H173.5V106H170.5ZM226 54C242.3 73.2 240.4 94.4 226 94.4C211.6 94.4 209.7 73.2 226 54ZM224.5 93.4H227.5V106H224.5ZM246 68C257.6 81.6 256.2 97.2 246 97.2C235.8 97.2 234.4 81.6 246 68ZM244.5 96.2H247.5V106H244.5Z&quot;)</text>
-<text x="616" y="2074" font-family="ui-monospace, Menlo, monospace" font-size="10" font-weight="500" text-anchor="start" fill="#b2bfad">--view-far-shape</text>
-<text x="778" y="2052" font-family="ui-monospace, Menlo, monospace" font-size="11" font-weight="500" text-anchor="middle" fill="#f1f5ea">path(&quot;M0 104Q66 92 132 102T264 100V114H0Z&quot;)</text>
-<text x="728" y="2074" font-family="ui-monospace, Menlo, monospace" font-size="10" font-weight="500" text-anchor="start" fill="#b2bfad">--view-land-shape</text>
 </svg>

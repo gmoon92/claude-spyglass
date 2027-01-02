@@ -10,7 +10,7 @@
 
 | 이름 | 값 | 쓰는 때 | 코드와 css | css 에서 쓰는 수 | css 파일 |
 |---|---|---|---|---|---|
-| `--quick` | `.16s` | 누름, 올림, 작은 고르기 | 쓴다 | <!--n-->14<!--/n--> | <!--n-->app/window/frame.css, docs/docs-flow.css, docs/docs.css, docs/trim/trim.css, kit/kit.css, notice/notice.css, panels/made-files/made-files.css, panels/panels.css, picture/picture.css, today/detail/detail.css, today/today.css<!--/n--> |
+| `--quick` | `.16s` | 누름, 올림, 작은 고르기 | 쓴다 | <!--n-->15<!--/n--> | <!--n-->app/window/frame.css, docs/docs-flow.css, docs/docs.css, docs/trim/trim.css, kit/kit.css, notice/notice.css, panels/made-files/made-files.css, panels/panels.css, picture/picture.css, today/detail/detail.css, today/today.css<!--/n--> |
 | `--move` | `.32s` | 열림, 옮김 | 쓴다 | <!--n-->6<!--/n--> | <!--n-->app/window/frame.css, panels/panels.css, talks/talks.css, today/detail/detail.css, today/today.css<!--/n--> |
 | `--shut` | `.22s` | 닫힘 | 쓴다 | <!--n-->0<!--/n--> | <!--n--><!--/n--> |
 | `--grow` | `.6s` | 그림이 솟음 | 쓴다 | <!--n-->2<!--/n--> | <!--n-->today/today.css<!--/n--> |

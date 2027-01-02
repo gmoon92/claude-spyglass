@@ -1,7 +1,7 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="960" height="2036" viewBox="0 0 960 2036">
+<svg xmlns="http://www.w3.org/2000/svg" width="960" height="1988" viewBox="0 0 960 1988">
 <!-- design-samples 가 만든다. 손으로 고치지 않는다 -->
 <title>돌 테마의 색</title>
-<rect x="0" y="0" width="480" height="2036" rx="0" fill="#e9e6ee"/>
+<rect x="0" y="0" width="480" height="1988" rx="0" fill="#e9e6ee"/>
 <filter id="drop-light" x="-50%" y="-50%" width="200%" height="200%"><feDropShadow dx="0" dy="6" stdDeviation="5.5" flood-color="#281950" flood-opacity="0.18"/></filter>
 <text x="24" y="40" font-family="-apple-system, 'Apple SD Gothic Neo', 'Hiragino Sans', 'PingFang SC', sans-serif" font-size="18" font-weight="750" text-anchor="start" fill="#16151d">돌 · 밝음</text>
 <text x="24" y="76" font-family="-apple-system, 'Apple SD Gothic Neo', 'Hiragino Sans', 'PingFang SC', sans-serif" font-size="13" font-weight="650" text-anchor="start" fill="#55535f">바탕과 면</text>
@@ -175,67 +175,59 @@
 <text x="24" y="1674" font-family="ui-monospace, Menlo, monospace" font-size="10" font-weight="500" text-anchor="start" fill="#55535f">--winter</text>
 <linearGradient id="g-light-sky"><stop offset="0" stop-color="#1c2358"/><stop offset="0.146" stop-color="#33286f"/><stop offset="0.229" stop-color="#7a3f86"/><stop offset="0.292" stop-color="#d9839b"/><stop offset="0.354" stop-color="#f3b596"/><stop offset="0.417" stop-color="#f9d48f"/><stop offset="0.479" stop-color="#dfe6c0"/><stop offset="0.542" stop-color="#8fd0de"/><stop offset="0.625" stop-color="#3f9fdc"/><stop offset="0.679" stop-color="#3c8f9f"/><stop offset="0.717" stop-color="#efbf5e"/><stop offset="0.767" stop-color="#dfa24a"/><stop offset="0.817" stop-color="#a04a74"/><stop offset="0.888" stop-color="#62308a"/><stop offset="0.958" stop-color="#2a2767"/><stop offset="1" stop-color="#1c2358"/></linearGradient><rect x="136" y="1636" width="100" height="24" rx="4" fill="url(#g-light-sky)"/>
 <text x="136" y="1674" font-family="ui-monospace, Menlo, monospace" font-size="10" font-weight="500" text-anchor="start" fill="#55535f">--sky</text>
-<text x="298" y="1652" font-family="ui-monospace, Menlo, monospace" font-size="11" font-weight="500" text-anchor="middle" fill="#16151d">.62</text>
-<text x="248" y="1674" font-family="ui-monospace, Menlo, monospace" font-size="10" font-weight="500" text-anchor="start" fill="#55535f">--sky-strong</text>
-<linearGradient id="g-light-far"><stop offset="0" stop-color="#a5afd2"/><stop offset="0.146" stop-color="#acacd9"/><stop offset="0.229" stop-color="#c5a4cb"/><stop offset="0.292" stop-color="#d4a2af"/><stop offset="0.354" stop-color="#caa998"/><stop offset="0.479" stop-color="#aeb29e"/><stop offset="0.542" stop-color="#94b6bd"/><stop offset="0.625" stop-color="#89b5d4"/><stop offset="0.717" stop-color="#c4ad81"/><stop offset="0.817" stop-color="#d3a1b7"/><stop offset="0.888" stop-color="#bca8d3"/><stop offset="1" stop-color="#a5afd2"/></linearGradient><rect x="360" y="1636" width="100" height="24" rx="4" fill="url(#g-light-far)"/>
-<text x="360" y="1674" font-family="ui-monospace, Menlo, monospace" font-size="10" font-weight="500" text-anchor="start" fill="#55535f">--far</text>
-<rect x="24" y="1684" width="100" height="24" rx="4" fill="#d8dcf0" stroke="#1e143c" stroke-opacity="0.13"/>
-<text x="24" y="1722" font-family="ui-monospace, Menlo, monospace" font-size="10" font-weight="500" text-anchor="start" fill="#55535f">--air-1</text>
-<rect x="136" y="1684" width="100" height="24" rx="4" fill="#f4e6e2" stroke="#1e143c" stroke-opacity="0.13"/>
-<text x="136" y="1722" font-family="ui-monospace, Menlo, monospace" font-size="10" font-weight="500" text-anchor="start" fill="#55535f">--air-2</text>
-<rect x="248" y="1684" width="100" height="24" rx="4" fill="#fbf1ea" stroke="#1e143c" stroke-opacity="0.13"/>
-<text x="248" y="1722" font-family="ui-monospace, Menlo, monospace" font-size="10" font-weight="500" text-anchor="start" fill="#55535f">--disc</text>
-<rect x="360" y="1684" width="100" height="24" rx="4" fill="#cbc5d3" stroke="#1e143c" stroke-opacity="0.13"/>
-<text x="360" y="1722" font-family="ui-monospace, Menlo, monospace" font-size="10" font-weight="500" text-anchor="start" fill="#55535f">--soil</text>
-<rect x="24" y="1732" width="100" height="24" rx="4" fill="#b0a9bd" stroke="#1e143c" stroke-opacity="0.13"/>
-<text x="24" y="1770" font-family="ui-monospace, Menlo, monospace" font-size="10" font-weight="500" text-anchor="start" fill="#55535f">--soil-low</text>
-<rect x="136" y="1732" width="100" height="24" rx="4" fill="#8f889e" stroke="#1e143c" stroke-opacity="0.13"/>
-<text x="136" y="1770" font-family="ui-monospace, Menlo, monospace" font-size="10" font-weight="500" text-anchor="start" fill="#55535f">--grass</text>
-<rect x="248" y="1732" width="100" height="24" rx="4" fill="#5f5059" stroke="#1e143c" stroke-opacity="0.13"/>
-<text x="248" y="1770" font-family="ui-monospace, Menlo, monospace" font-size="10" font-weight="500" text-anchor="start" fill="#55535f">--bark</text>
-<rect x="360" y="1732" width="100" height="24" rx="4" fill="#8d7a85" stroke="#1e143c" stroke-opacity="0.13"/>
-<text x="360" y="1770" font-family="ui-monospace, Menlo, monospace" font-size="10" font-weight="500" text-anchor="start" fill="#55535f">--bark-lit</text>
-<rect x="24" y="1780" width="100" height="24" rx="4" fill="#ddcfd3" stroke="#1e143c" stroke-opacity="0.13"/>
-<text x="24" y="1818" font-family="ui-monospace, Menlo, monospace" font-size="10" font-weight="500" text-anchor="start" fill="#55535f">--tree-ring</text>
-<rect x="136" y="1780" width="100" height="24" rx="4" fill="#246b55" stroke="#1e143c" stroke-opacity="0.13"/>
-<text x="136" y="1818" font-family="ui-monospace, Menlo, monospace" font-size="10" font-weight="500" text-anchor="start" fill="#55535f">--leaf-1</text>
-<rect x="248" y="1780" width="100" height="24" rx="4" fill="#41936f" stroke="#1e143c" stroke-opacity="0.13"/>
-<text x="248" y="1818" font-family="ui-monospace, Menlo, monospace" font-size="10" font-weight="500" text-anchor="start" fill="#55535f">--leaf-2</text>
-<rect x="360" y="1780" width="100" height="24" rx="4" fill="#7fb585" stroke="#1e143c" stroke-opacity="0.13"/>
-<text x="360" y="1818" font-family="ui-monospace, Menlo, monospace" font-size="10" font-weight="500" text-anchor="start" fill="#55535f">--leaf-3</text>
-<rect x="24" y="1828" width="100" height="24" rx="4" fill="#a38e86" stroke="#1e143c" stroke-opacity="0.13"/>
-<text x="24" y="1866" font-family="ui-monospace, Menlo, monospace" font-size="10" font-weight="500" text-anchor="start" fill="#55535f">--dry</text>
-<rect x="136" y="1828" width="100" height="24" rx="4" fill="#7d4fa8" stroke="#1e143c" stroke-opacity="0.13"/>
-<text x="136" y="1866" font-family="ui-monospace, Menlo, monospace" font-size="10" font-weight="500" text-anchor="start" fill="#55535f">--tangle</text>
-<rect x="248" y="1828" width="100" height="24" rx="4" fill="#746a7c" stroke="#1e143c" stroke-opacity="0.13"/>
-<text x="248" y="1866" font-family="ui-monospace, Menlo, monospace" font-size="10" font-weight="500" text-anchor="start" fill="#55535f">--load</text>
-<rect x="360" y="1828" width="100" height="24" rx="4" fill="#00c98a" stroke="#1e143c" stroke-opacity="0.13"/>
-<text x="360" y="1866" font-family="ui-monospace, Menlo, monospace" font-size="10" font-weight="500" text-anchor="start" fill="#55535f">--sprout</text>
-<rect x="24" y="1876" width="100" height="24" rx="4" fill="#0b6e50" stroke="#1e143c" stroke-opacity="0.13"/>
-<text x="24" y="1914" font-family="ui-monospace, Menlo, monospace" font-size="10" font-weight="500" text-anchor="start" fill="#55535f">--sprout-line</text>
-<rect x="136" y="1876" width="100" height="24" rx="4" fill="#8ff5cf" stroke="#1e143c" stroke-opacity="0.13"/>
-<text x="136" y="1914" font-family="ui-monospace, Menlo, monospace" font-size="10" font-weight="500" text-anchor="start" fill="#55535f">--tree-glow</text>
-<rect x="248" y="1876" width="100" height="24" rx="4" fill="#ea7fa8" stroke="#1e143c" stroke-opacity="0.13"/>
-<text x="248" y="1914" font-family="ui-monospace, Menlo, monospace" font-size="10" font-weight="500" text-anchor="start" fill="#55535f">--bloom</text>
-<rect x="360" y="1876" width="100" height="24" rx="4" fill="#fff2c9" stroke="#1e143c" stroke-opacity="0.13"/>
-<text x="360" y="1914" font-family="ui-monospace, Menlo, monospace" font-size="10" font-weight="500" text-anchor="start" fill="#55535f">--bloom-eye</text>
-<rect x="24" y="1924" width="100" height="24" rx="4" fill="#efe0da" stroke="#1e143c" stroke-opacity="0.13"/>
-<text x="24" y="1962" font-family="ui-monospace, Menlo, monospace" font-size="10" font-weight="500" text-anchor="start" fill="#55535f">--cut</text>
-<text x="186" y="1940" font-family="ui-monospace, Menlo, monospace" font-size="11" font-weight="500" text-anchor="middle" fill="#16151d">1</text>
-<text x="136" y="1962" font-family="ui-monospace, Menlo, monospace" font-size="10" font-weight="500" text-anchor="start" fill="#55535f">--trim-pebbles</text>
-<rect x="248" y="1924" width="100" height="24" rx="4" fill="#17142a" stroke="#1e143c" stroke-opacity="0.13"/>
-<text x="248" y="1962" font-family="ui-monospace, Menlo, monospace" font-size="10" font-weight="500" text-anchor="start" fill="#55535f">--view-high</text>
-<rect x="360" y="1924" width="100" height="24" rx="4" fill="#3a2f4d" stroke="#1e143c" stroke-opacity="0.13"/>
-<text x="360" y="1962" font-family="ui-monospace, Menlo, monospace" font-size="10" font-weight="500" text-anchor="start" fill="#55535f">--view-low</text>
-<rect x="24" y="1972" width="100" height="24" rx="4" fill="#5bb089" stroke="#1e143c" stroke-opacity="0.13"/>
-<text x="24" y="2010" font-family="ui-monospace, Menlo, monospace" font-size="10" font-weight="500" text-anchor="start" fill="#55535f">--view-far</text>
-<rect x="136" y="1972" width="100" height="24" rx="4" fill="#241f33" stroke="#1e143c" stroke-opacity="0.13"/>
-<text x="136" y="2010" font-family="ui-monospace, Menlo, monospace" font-size="10" font-weight="500" text-anchor="start" fill="#55535f">--view-land</text>
-<text x="298" y="1988" font-family="ui-monospace, Menlo, monospace" font-size="11" font-weight="500" text-anchor="middle" fill="#16151d">path(evenodd, &quot;M130.5 118A75.5 39.5 0 1 1 281.5 118A75.5 39.5 0 1 1 130.5 118ZM133.5 118A72.5 36.5 0 1 1 278.5 118A72.5 36.5 0 1 1 133.5 118ZM144.5 118A61.5 30.5 0 1 1 267.5 118A61.5 30.5 0 1 1 144.5 118ZM147.5 118A58.5 27.5 0 1 1 264.5 118A58.5 27.5 0 1 1 147.5 118ZM159.5 118A46.5 21.5 0 1 1 252.5 118A46.5 21.5 0 1 1 159.5 118ZM162.5 118A43.5 18.5 0 1 1 249.5 118A43.5 18.5 0 1 1 162.5 118Z&quot;)</text>
-<text x="248" y="2010" font-family="ui-monospace, Menlo, monospace" font-size="10" font-weight="500" text-anchor="start" fill="#55535f">--view-far-shape</text>
-<text x="410" y="1988" font-family="ui-monospace, Menlo, monospace" font-size="11" font-weight="500" text-anchor="middle" fill="#16151d">path(&quot;M0 104Q66 90 132 102T264 100V114H0Z&quot;)</text>
-<text x="360" y="2010" font-family="ui-monospace, Menlo, monospace" font-size="10" font-weight="500" text-anchor="start" fill="#55535f">--view-land-shape</text>
-<rect x="480" y="0" width="480" height="2036" rx="0" fill="#100e18"/>
+<linearGradient id="g-light-far"><stop offset="0" stop-color="#a5afd2"/><stop offset="0.146" stop-color="#acacd9"/><stop offset="0.229" stop-color="#c5a4cb"/><stop offset="0.292" stop-color="#d4a2af"/><stop offset="0.354" stop-color="#caa998"/><stop offset="0.479" stop-color="#aeb29e"/><stop offset="0.542" stop-color="#94b6bd"/><stop offset="0.625" stop-color="#89b5d4"/><stop offset="0.717" stop-color="#c4ad81"/><stop offset="0.817" stop-color="#d3a1b7"/><stop offset="0.888" stop-color="#bca8d3"/><stop offset="1" stop-color="#a5afd2"/></linearGradient><rect x="248" y="1636" width="100" height="24" rx="4" fill="url(#g-light-far)"/>
+<text x="248" y="1674" font-family="ui-monospace, Menlo, monospace" font-size="10" font-weight="500" text-anchor="start" fill="#55535f">--far</text>
+<rect x="360" y="1636" width="100" height="24" rx="4" fill="#d8dcf0" stroke="#1e143c" stroke-opacity="0.13"/>
+<text x="360" y="1674" font-family="ui-monospace, Menlo, monospace" font-size="10" font-weight="500" text-anchor="start" fill="#55535f">--air-1</text>
+<rect x="24" y="1684" width="100" height="24" rx="4" fill="#f4e6e2" stroke="#1e143c" stroke-opacity="0.13"/>
+<text x="24" y="1722" font-family="ui-monospace, Menlo, monospace" font-size="10" font-weight="500" text-anchor="start" fill="#55535f">--air-2</text>
+<rect x="136" y="1684" width="100" height="24" rx="4" fill="#fbf1ea" stroke="#1e143c" stroke-opacity="0.13"/>
+<text x="136" y="1722" font-family="ui-monospace, Menlo, monospace" font-size="10" font-weight="500" text-anchor="start" fill="#55535f">--disc</text>
+<rect x="248" y="1684" width="100" height="24" rx="4" fill="#cbc5d3" stroke="#1e143c" stroke-opacity="0.13"/>
+<text x="248" y="1722" font-family="ui-monospace, Menlo, monospace" font-size="10" font-weight="500" text-anchor="start" fill="#55535f">--soil</text>
+<rect x="360" y="1684" width="100" height="24" rx="4" fill="#b0a9bd" stroke="#1e143c" stroke-opacity="0.13"/>
+<text x="360" y="1722" font-family="ui-monospace, Menlo, monospace" font-size="10" font-weight="500" text-anchor="start" fill="#55535f">--soil-low</text>
+<rect x="24" y="1732" width="100" height="24" rx="4" fill="#8f889e" stroke="#1e143c" stroke-opacity="0.13"/>
+<text x="24" y="1770" font-family="ui-monospace, Menlo, monospace" font-size="10" font-weight="500" text-anchor="start" fill="#55535f">--grass</text>
+<rect x="136" y="1732" width="100" height="24" rx="4" fill="#5f5059" stroke="#1e143c" stroke-opacity="0.13"/>
+<text x="136" y="1770" font-family="ui-monospace, Menlo, monospace" font-size="10" font-weight="500" text-anchor="start" fill="#55535f">--bark</text>
+<rect x="248" y="1732" width="100" height="24" rx="4" fill="#8d7a85" stroke="#1e143c" stroke-opacity="0.13"/>
+<text x="248" y="1770" font-family="ui-monospace, Menlo, monospace" font-size="10" font-weight="500" text-anchor="start" fill="#55535f">--bark-lit</text>
+<rect x="360" y="1732" width="100" height="24" rx="4" fill="#ddcfd3" stroke="#1e143c" stroke-opacity="0.13"/>
+<text x="360" y="1770" font-family="ui-monospace, Menlo, monospace" font-size="10" font-weight="500" text-anchor="start" fill="#55535f">--tree-ring</text>
+<rect x="24" y="1780" width="100" height="24" rx="4" fill="#246b55" stroke="#1e143c" stroke-opacity="0.13"/>
+<text x="24" y="1818" font-family="ui-monospace, Menlo, monospace" font-size="10" font-weight="500" text-anchor="start" fill="#55535f">--leaf-1</text>
+<rect x="136" y="1780" width="100" height="24" rx="4" fill="#41936f" stroke="#1e143c" stroke-opacity="0.13"/>
+<text x="136" y="1818" font-family="ui-monospace, Menlo, monospace" font-size="10" font-weight="500" text-anchor="start" fill="#55535f">--leaf-2</text>
+<rect x="248" y="1780" width="100" height="24" rx="4" fill="#7fb585" stroke="#1e143c" stroke-opacity="0.13"/>
+<text x="248" y="1818" font-family="ui-monospace, Menlo, monospace" font-size="10" font-weight="500" text-anchor="start" fill="#55535f">--leaf-3</text>
+<rect x="360" y="1780" width="100" height="24" rx="4" fill="#a38e86" stroke="#1e143c" stroke-opacity="0.13"/>
+<text x="360" y="1818" font-family="ui-monospace, Menlo, monospace" font-size="10" font-weight="500" text-anchor="start" fill="#55535f">--dry</text>
+<rect x="24" y="1828" width="100" height="24" rx="4" fill="#7d4fa8" stroke="#1e143c" stroke-opacity="0.13"/>
+<text x="24" y="1866" font-family="ui-monospace, Menlo, monospace" font-size="10" font-weight="500" text-anchor="start" fill="#55535f">--tangle</text>
+<rect x="136" y="1828" width="100" height="24" rx="4" fill="#746a7c" stroke="#1e143c" stroke-opacity="0.13"/>
+<text x="136" y="1866" font-family="ui-monospace, Menlo, monospace" font-size="10" font-weight="500" text-anchor="start" fill="#55535f">--load</text>
+<rect x="248" y="1828" width="100" height="24" rx="4" fill="#00c98a" stroke="#1e143c" stroke-opacity="0.13"/>
+<text x="248" y="1866" font-family="ui-monospace, Menlo, monospace" font-size="10" font-weight="500" text-anchor="start" fill="#55535f">--sprout</text>
+<rect x="360" y="1828" width="100" height="24" rx="4" fill="#0b6e50" stroke="#1e143c" stroke-opacity="0.13"/>
+<text x="360" y="1866" font-family="ui-monospace, Menlo, monospace" font-size="10" font-weight="500" text-anchor="start" fill="#55535f">--sprout-line</text>
+<rect x="24" y="1876" width="100" height="24" rx="4" fill="#8ff5cf" stroke="#1e143c" stroke-opacity="0.13"/>
+<text x="24" y="1914" font-family="ui-monospace, Menlo, monospace" font-size="10" font-weight="500" text-anchor="start" fill="#55535f">--tree-glow</text>
+<rect x="136" y="1876" width="100" height="24" rx="4" fill="#ea7fa8" stroke="#1e143c" stroke-opacity="0.13"/>
+<text x="136" y="1914" font-family="ui-monospace, Menlo, monospace" font-size="10" font-weight="500" text-anchor="start" fill="#55535f">--bloom</text>
+<rect x="248" y="1876" width="100" height="24" rx="4" fill="#fff2c9" stroke="#1e143c" stroke-opacity="0.13"/>
+<text x="248" y="1914" font-family="ui-monospace, Menlo, monospace" font-size="10" font-weight="500" text-anchor="start" fill="#55535f">--bloom-eye</text>
+<rect x="360" y="1876" width="100" height="24" rx="4" fill="#efe0da" stroke="#1e143c" stroke-opacity="0.13"/>
+<text x="360" y="1914" font-family="ui-monospace, Menlo, monospace" font-size="10" font-weight="500" text-anchor="start" fill="#55535f">--cut</text>
+<rect x="24" y="1924" width="100" height="24" rx="4" fill="#17142a" stroke="#1e143c" stroke-opacity="0.13"/>
+<text x="24" y="1962" font-family="ui-monospace, Menlo, monospace" font-size="10" font-weight="500" text-anchor="start" fill="#55535f">--view-high</text>
+<rect x="136" y="1924" width="100" height="24" rx="4" fill="#3a2f4d" stroke="#1e143c" stroke-opacity="0.13"/>
+<text x="136" y="1962" font-family="ui-monospace, Menlo, monospace" font-size="10" font-weight="500" text-anchor="start" fill="#55535f">--view-low</text>
+<rect x="248" y="1924" width="100" height="24" rx="4" fill="#5bb089" stroke="#1e143c" stroke-opacity="0.13"/>
+<text x="248" y="1962" font-family="ui-monospace, Menlo, monospace" font-size="10" font-weight="500" text-anchor="start" fill="#55535f">--view-far</text>
+<rect x="360" y="1924" width="100" height="24" rx="4" fill="#241f33" stroke="#1e143c" stroke-opacity="0.13"/>
+<text x="360" y="1962" font-family="ui-monospace, Menlo, monospace" font-size="10" font-weight="500" text-anchor="start" fill="#55535f">--view-land</text>
+<rect x="480" y="0" width="480" height="1988" rx="0" fill="#100e18"/>
 <filter id="drop-dark" x="-50%" y="-50%" width="200%" height="200%"><feDropShadow dx="0" dy="6" stdDeviation="6.25" flood-color="#000000" flood-opacity="0.5"/></filter>
 <text x="504" y="40" font-family="-apple-system, 'Apple SD Gothic Neo', 'Hiragino Sans', 'PingFang SC', sans-serif" font-size="18" font-weight="750" text-anchor="start" fill="#f6f3fa">돌 · 어두움</text>
 <text x="504" y="76" font-family="-apple-system, 'Apple SD Gothic Neo', 'Hiragino Sans', 'PingFang SC', sans-serif" font-size="13" font-weight="650" text-anchor="start" fill="#bcb7c9">바탕과 면</text>
@@ -409,64 +401,56 @@
 <text x="504" y="1674" font-family="ui-monospace, Menlo, monospace" font-size="10" font-weight="500" text-anchor="start" fill="#bcb7c9">--winter</text>
 <linearGradient id="g-dark-sky"><stop offset="0" stop-color="#1c2358"/><stop offset="0.146" stop-color="#33286f"/><stop offset="0.229" stop-color="#7a3f86"/><stop offset="0.292" stop-color="#d9839b"/><stop offset="0.354" stop-color="#f3b596"/><stop offset="0.417" stop-color="#f9d48f"/><stop offset="0.479" stop-color="#dfe6c0"/><stop offset="0.542" stop-color="#8fd0de"/><stop offset="0.625" stop-color="#3f9fdc"/><stop offset="0.679" stop-color="#3c8f9f"/><stop offset="0.717" stop-color="#efbf5e"/><stop offset="0.767" stop-color="#dfa24a"/><stop offset="0.817" stop-color="#a04a74"/><stop offset="0.888" stop-color="#62308a"/><stop offset="0.958" stop-color="#2a2767"/><stop offset="1" stop-color="#1c2358"/></linearGradient><rect x="616" y="1636" width="100" height="24" rx="4" fill="url(#g-dark-sky)"/>
 <text x="616" y="1674" font-family="ui-monospace, Menlo, monospace" font-size="10" font-weight="500" text-anchor="start" fill="#bcb7c9">--sky</text>
-<text x="778" y="1652" font-family="ui-monospace, Menlo, monospace" font-size="11" font-weight="500" text-anchor="middle" fill="#f6f3fa">.66</text>
-<text x="728" y="1674" font-family="ui-monospace, Menlo, monospace" font-size="10" font-weight="500" text-anchor="start" fill="#bcb7c9">--sky-strong</text>
-<linearGradient id="g-dark-far"><stop offset="0" stop-color="#697292"/><stop offset="0.146" stop-color="#6f6e99"/><stop offset="0.229" stop-color="#88688e"/><stop offset="0.292" stop-color="#946672"/><stop offset="0.354" stop-color="#8b6b5c"/><stop offset="0.479" stop-color="#717562"/><stop offset="0.542" stop-color="#58787e"/><stop offset="0.625" stop-color="#4b7897"/><stop offset="0.717" stop-color="#876f42"/><stop offset="0.817" stop-color="#95647a"/><stop offset="0.888" stop-color="#7f6995"/><stop offset="1" stop-color="#697292"/></linearGradient><rect x="840" y="1636" width="100" height="24" rx="4" fill="url(#g-dark-far)"/>
-<text x="840" y="1674" font-family="ui-monospace, Menlo, monospace" font-size="10" font-weight="500" text-anchor="start" fill="#bcb7c9">--far</text>
-<rect x="504" y="1684" width="100" height="24" rx="4" fill="#17142a" stroke="#ffffff" stroke-opacity="0.12"/>
-<text x="504" y="1722" font-family="ui-monospace, Menlo, monospace" font-size="10" font-weight="500" text-anchor="start" fill="#bcb7c9">--air-1</text>
-<rect x="616" y="1684" width="100" height="24" rx="4" fill="#3a2f4d" stroke="#ffffff" stroke-opacity="0.12"/>
-<text x="616" y="1722" font-family="ui-monospace, Menlo, monospace" font-size="10" font-weight="500" text-anchor="start" fill="#bcb7c9">--air-2</text>
-<rect x="728" y="1684" width="100" height="24" rx="4" fill="#463c5f" stroke="#ffffff" stroke-opacity="0.12"/>
-<text x="728" y="1722" font-family="ui-monospace, Menlo, monospace" font-size="10" font-weight="500" text-anchor="start" fill="#bcb7c9">--disc</text>
-<rect x="840" y="1684" width="100" height="24" rx="4" fill="#241f33" stroke="#ffffff" stroke-opacity="0.12"/>
-<text x="840" y="1722" font-family="ui-monospace, Menlo, monospace" font-size="10" font-weight="500" text-anchor="start" fill="#bcb7c9">--soil</text>
-<rect x="504" y="1732" width="100" height="24" rx="4" fill="#120f1b" stroke="#ffffff" stroke-opacity="0.12"/>
-<text x="504" y="1770" font-family="ui-monospace, Menlo, monospace" font-size="10" font-weight="500" text-anchor="start" fill="#bcb7c9">--soil-low</text>
-<rect x="616" y="1732" width="100" height="24" rx="4" fill="#5d5672" stroke="#ffffff" stroke-opacity="0.12"/>
-<text x="616" y="1770" font-family="ui-monospace, Menlo, monospace" font-size="10" font-weight="500" text-anchor="start" fill="#bcb7c9">--grass</text>
-<rect x="728" y="1732" width="100" height="24" rx="4" fill="#8b7682" stroke="#ffffff" stroke-opacity="0.12"/>
-<text x="728" y="1770" font-family="ui-monospace, Menlo, monospace" font-size="10" font-weight="500" text-anchor="start" fill="#bcb7c9">--bark</text>
-<rect x="840" y="1732" width="100" height="24" rx="4" fill="#b39daa" stroke="#ffffff" stroke-opacity="0.12"/>
-<text x="840" y="1770" font-family="ui-monospace, Menlo, monospace" font-size="10" font-weight="500" text-anchor="start" fill="#bcb7c9">--bark-lit</text>
-<rect x="504" y="1780" width="100" height="24" rx="4" fill="#e3d2d8" stroke="#ffffff" stroke-opacity="0.12"/>
-<text x="504" y="1818" font-family="ui-monospace, Menlo, monospace" font-size="10" font-weight="500" text-anchor="start" fill="#bcb7c9">--tree-ring</text>
-<rect x="616" y="1780" width="100" height="24" rx="4" fill="#3a8a6c" stroke="#ffffff" stroke-opacity="0.12"/>
-<text x="616" y="1818" font-family="ui-monospace, Menlo, monospace" font-size="10" font-weight="500" text-anchor="start" fill="#bcb7c9">--leaf-1</text>
-<rect x="728" y="1780" width="100" height="24" rx="4" fill="#5bb089" stroke="#ffffff" stroke-opacity="0.12"/>
-<text x="728" y="1818" font-family="ui-monospace, Menlo, monospace" font-size="10" font-weight="500" text-anchor="start" fill="#bcb7c9">--leaf-2</text>
-<rect x="840" y="1780" width="100" height="24" rx="4" fill="#93cf9f" stroke="#ffffff" stroke-opacity="0.12"/>
-<text x="840" y="1818" font-family="ui-monospace, Menlo, monospace" font-size="10" font-weight="500" text-anchor="start" fill="#bcb7c9">--leaf-3</text>
-<rect x="504" y="1828" width="100" height="24" rx="4" fill="#d5c2b8" stroke="#ffffff" stroke-opacity="0.12"/>
-<text x="504" y="1866" font-family="ui-monospace, Menlo, monospace" font-size="10" font-weight="500" text-anchor="start" fill="#bcb7c9">--dry</text>
-<rect x="616" y="1828" width="100" height="24" rx="4" fill="#b78ae6" stroke="#ffffff" stroke-opacity="0.12"/>
-<text x="616" y="1866" font-family="ui-monospace, Menlo, monospace" font-size="10" font-weight="500" text-anchor="start" fill="#bcb7c9">--tangle</text>
-<rect x="728" y="1828" width="100" height="24" rx="4" fill="#a093ab" stroke="#ffffff" stroke-opacity="0.12"/>
-<text x="728" y="1866" font-family="ui-monospace, Menlo, monospace" font-size="10" font-weight="500" text-anchor="start" fill="#bcb7c9">--load</text>
-<rect x="840" y="1828" width="100" height="24" rx="4" fill="#6ff2bd" stroke="#ffffff" stroke-opacity="0.12"/>
-<text x="840" y="1866" font-family="ui-monospace, Menlo, monospace" font-size="10" font-weight="500" text-anchor="start" fill="#bcb7c9">--sprout</text>
-<rect x="504" y="1876" width="100" height="24" rx="4" fill="#2fa577" stroke="#ffffff" stroke-opacity="0.12"/>
-<text x="504" y="1914" font-family="ui-monospace, Menlo, monospace" font-size="10" font-weight="500" text-anchor="start" fill="#bcb7c9">--sprout-line</text>
-<rect x="616" y="1876" width="100" height="24" rx="4" fill="#6ff2bd" stroke="#ffffff" stroke-opacity="0.12"/>
-<text x="616" y="1914" font-family="ui-monospace, Menlo, monospace" font-size="10" font-weight="500" text-anchor="start" fill="#bcb7c9">--tree-glow</text>
-<rect x="728" y="1876" width="100" height="24" rx="4" fill="#ffabc9" stroke="#ffffff" stroke-opacity="0.12"/>
-<text x="728" y="1914" font-family="ui-monospace, Menlo, monospace" font-size="10" font-weight="500" text-anchor="start" fill="#bcb7c9">--bloom</text>
-<rect x="840" y="1876" width="100" height="24" rx="4" fill="#fff0c4" stroke="#ffffff" stroke-opacity="0.12"/>
-<text x="840" y="1914" font-family="ui-monospace, Menlo, monospace" font-size="10" font-weight="500" text-anchor="start" fill="#bcb7c9">--bloom-eye</text>
-<rect x="504" y="1924" width="100" height="24" rx="4" fill="#f0dfd8" stroke="#ffffff" stroke-opacity="0.12"/>
-<text x="504" y="1962" font-family="ui-monospace, Menlo, monospace" font-size="10" font-weight="500" text-anchor="start" fill="#bcb7c9">--cut</text>
-<text x="666" y="1940" font-family="ui-monospace, Menlo, monospace" font-size="11" font-weight="500" text-anchor="middle" fill="#f6f3fa">1</text>
-<text x="616" y="1962" font-family="ui-monospace, Menlo, monospace" font-size="10" font-weight="500" text-anchor="start" fill="#bcb7c9">--trim-pebbles</text>
-<rect x="728" y="1924" width="100" height="24" rx="4" fill="#17142a" stroke="#ffffff" stroke-opacity="0.12"/>
-<text x="728" y="1962" font-family="ui-monospace, Menlo, monospace" font-size="10" font-weight="500" text-anchor="start" fill="#bcb7c9">--view-high</text>
-<rect x="840" y="1924" width="100" height="24" rx="4" fill="#3a2f4d" stroke="#ffffff" stroke-opacity="0.12"/>
-<text x="840" y="1962" font-family="ui-monospace, Menlo, monospace" font-size="10" font-weight="500" text-anchor="start" fill="#bcb7c9">--view-low</text>
-<rect x="504" y="1972" width="100" height="24" rx="4" fill="#5bb089" stroke="#ffffff" stroke-opacity="0.12"/>
-<text x="504" y="2010" font-family="ui-monospace, Menlo, monospace" font-size="10" font-weight="500" text-anchor="start" fill="#bcb7c9">--view-far</text>
-<rect x="616" y="1972" width="100" height="24" rx="4" fill="#241f33" stroke="#ffffff" stroke-opacity="0.12"/>
-<text x="616" y="2010" font-family="ui-monospace, Menlo, monospace" font-size="10" font-weight="500" text-anchor="start" fill="#bcb7c9">--view-land</text>
-<text x="778" y="1988" font-family="ui-monospace, Menlo, monospace" font-size="11" font-weight="500" text-anchor="middle" fill="#f6f3fa">path(evenodd, &quot;M130.5 118A75.5 39.5 0 1 1 281.5 118A75.5 39.5 0 1 1 130.5 118ZM133.5 118A72.5 36.5 0 1 1 278.5 118A72.5 36.5 0 1 1 133.5 118ZM144.5 118A61.5 30.5 0 1 1 267.5 118A61.5 30.5 0 1 1 144.5 118ZM147.5 118A58.5 27.5 0 1 1 264.5 118A58.5 27.5 0 1 1 147.5 118ZM159.5 118A46.5 21.5 0 1 1 252.5 118A46.5 21.5 0 1 1 159.5 118ZM162.5 118A43.5 18.5 0 1 1 249.5 118A43.5 18.5 0 1 1 162.5 118Z&quot;)</text>
-<text x="728" y="2010" font-family="ui-monospace, Menlo, monospace" font-size="10" font-weight="500" text-anchor="start" fill="#bcb7c9">--view-far-shape</text>
-<text x="890" y="1988" font-family="ui-monospace, Menlo, monospace" font-size="11" font-weight="500" text-anchor="middle" fill="#f6f3fa">path(&quot;M0 104Q66 90 132 102T264 100V114H0Z&quot;)</text>
-<text x="840" y="2010" font-family="ui-monospace, Menlo, monospace" font-size="10" font-weight="500" text-anchor="start" fill="#bcb7c9">--view-land-shape</text>
+<linearGradient id="g-dark-far"><stop offset="0" stop-color="#697292"/><stop offset="0.146" stop-color="#6f6e99"/><stop offset="0.229" stop-color="#88688e"/><stop offset="0.292" stop-color="#946672"/><stop offset="0.354" stop-color="#8b6b5c"/><stop offset="0.479" stop-color="#717562"/><stop offset="0.542" stop-color="#58787e"/><stop offset="0.625" stop-color="#4b7897"/><stop offset="0.717" stop-color="#876f42"/><stop offset="0.817" stop-color="#95647a"/><stop offset="0.888" stop-color="#7f6995"/><stop offset="1" stop-color="#697292"/></linearGradient><rect x="728" y="1636" width="100" height="24" rx="4" fill="url(#g-dark-far)"/>
+<text x="728" y="1674" font-family="ui-monospace, Menlo, monospace" font-size="10" font-weight="500" text-anchor="start" fill="#bcb7c9">--far</text>
+<rect x="840" y="1636" width="100" height="24" rx="4" fill="#17142a" stroke="#ffffff" stroke-opacity="0.12"/>
+<text x="840" y="1674" font-family="ui-monospace, Menlo, monospace" font-size="10" font-weight="500" text-anchor="start" fill="#bcb7c9">--air-1</text>
+<rect x="504" y="1684" width="100" height="24" rx="4" fill="#3a2f4d" stroke="#ffffff" stroke-opacity="0.12"/>
+<text x="504" y="1722" font-family="ui-monospace, Menlo, monospace" font-size="10" font-weight="500" text-anchor="start" fill="#bcb7c9">--air-2</text>
+<rect x="616" y="1684" width="100" height="24" rx="4" fill="#463c5f" stroke="#ffffff" stroke-opacity="0.12"/>
+<text x="616" y="1722" font-family="ui-monospace, Menlo, monospace" font-size="10" font-weight="500" text-anchor="start" fill="#bcb7c9">--disc</text>
+<rect x="728" y="1684" width="100" height="24" rx="4" fill="#241f33" stroke="#ffffff" stroke-opacity="0.12"/>
+<text x="728" y="1722" font-family="ui-monospace, Menlo, monospace" font-size="10" font-weight="500" text-anchor="start" fill="#bcb7c9">--soil</text>
+<rect x="840" y="1684" width="100" height="24" rx="4" fill="#120f1b" stroke="#ffffff" stroke-opacity="0.12"/>
+<text x="840" y="1722" font-family="ui-monospace, Menlo, monospace" font-size="10" font-weight="500" text-anchor="start" fill="#bcb7c9">--soil-low</text>
+<rect x="504" y="1732" width="100" height="24" rx="4" fill="#5d5672" stroke="#ffffff" stroke-opacity="0.12"/>
+<text x="504" y="1770" font-family="ui-monospace, Menlo, monospace" font-size="10" font-weight="500" text-anchor="start" fill="#bcb7c9">--grass</text>
+<rect x="616" y="1732" width="100" height="24" rx="4" fill="#8b7682" stroke="#ffffff" stroke-opacity="0.12"/>
+<text x="616" y="1770" font-family="ui-monospace, Menlo, monospace" font-size="10" font-weight="500" text-anchor="start" fill="#bcb7c9">--bark</text>
+<rect x="728" y="1732" width="100" height="24" rx="4" fill="#b39daa" stroke="#ffffff" stroke-opacity="0.12"/>
+<text x="728" y="1770" font-family="ui-monospace, Menlo, monospace" font-size="10" font-weight="500" text-anchor="start" fill="#bcb7c9">--bark-lit</text>
+<rect x="840" y="1732" width="100" height="24" rx="4" fill="#e3d2d8" stroke="#ffffff" stroke-opacity="0.12"/>
+<text x="840" y="1770" font-family="ui-monospace, Menlo, monospace" font-size="10" font-weight="500" text-anchor="start" fill="#bcb7c9">--tree-ring</text>
+<rect x="504" y="1780" width="100" height="24" rx="4" fill="#3a8a6c" stroke="#ffffff" stroke-opacity="0.12"/>
+<text x="504" y="1818" font-family="ui-monospace, Menlo, monospace" font-size="10" font-weight="500" text-anchor="start" fill="#bcb7c9">--leaf-1</text>
+<rect x="616" y="1780" width="100" height="24" rx="4" fill="#5bb089" stroke="#ffffff" stroke-opacity="0.12"/>
+<text x="616" y="1818" font-family="ui-monospace, Menlo, monospace" font-size="10" font-weight="500" text-anchor="start" fill="#bcb7c9">--leaf-2</text>
+<rect x="728" y="1780" width="100" height="24" rx="4" fill="#93cf9f" stroke="#ffffff" stroke-opacity="0.12"/>
+<text x="728" y="1818" font-family="ui-monospace, Menlo, monospace" font-size="10" font-weight="500" text-anchor="start" fill="#bcb7c9">--leaf-3</text>
+<rect x="840" y="1780" width="100" height="24" rx="4" fill="#d5c2b8" stroke="#ffffff" stroke-opacity="0.12"/>
+<text x="840" y="1818" font-family="ui-monospace, Menlo, monospace" font-size="10" font-weight="500" text-anchor="start" fill="#bcb7c9">--dry</text>
+<rect x="504" y="1828" width="100" height="24" rx="4" fill="#b78ae6" stroke="#ffffff" stroke-opacity="0.12"/>
+<text x="504" y="1866" font-family="ui-monospace, Menlo, monospace" font-size="10" font-weight="500" text-anchor="start" fill="#bcb7c9">--tangle</text>
+<rect x="616" y="1828" width="100" height="24" rx="4" fill="#a093ab" stroke="#ffffff" stroke-opacity="0.12"/>
+<text x="616" y="1866" font-family="ui-monospace, Menlo, monospace" font-size="10" font-weight="500" text-anchor="start" fill="#bcb7c9">--load</text>
+<rect x="728" y="1828" width="100" height="24" rx="4" fill="#6ff2bd" stroke="#ffffff" stroke-opacity="0.12"/>
+<text x="728" y="1866" font-family="ui-monospace, Menlo, monospace" font-size="10" font-weight="500" text-anchor="start" fill="#bcb7c9">--sprout</text>
+<rect x="840" y="1828" width="100" height="24" rx="4" fill="#2fa577" stroke="#ffffff" stroke-opacity="0.12"/>
+<text x="840" y="1866" font-family="ui-monospace, Menlo, monospace" font-size="10" font-weight="500" text-anchor="start" fill="#bcb7c9">--sprout-line</text>
+<rect x="504" y="1876" width="100" height="24" rx="4" fill="#6ff2bd" stroke="#ffffff" stroke-opacity="0.12"/>
+<text x="504" y="1914" font-family="ui-monospace, Menlo, monospace" font-size="10" font-weight="500" text-anchor="start" fill="#bcb7c9">--tree-glow</text>
+<rect x="616" y="1876" width="100" height="24" rx="4" fill="#ffabc9" stroke="#ffffff" stroke-opacity="0.12"/>
+<text x="616" y="1914" font-family="ui-monospace, Menlo, monospace" font-size="10" font-weight="500" text-anchor="start" fill="#bcb7c9">--bloom</text>
+<rect x="728" y="1876" width="100" height="24" rx="4" fill="#fff0c4" stroke="#ffffff" stroke-opacity="0.12"/>
+<text x="728" y="1914" font-family="ui-monospace, Menlo, monospace" font-size="10" font-weight="500" text-anchor="start" fill="#bcb7c9">--bloom-eye</text>
+<rect x="840" y="1876" width="100" height="24" rx="4" fill="#f0dfd8" stroke="#ffffff" stroke-opacity="0.12"/>
+<text x="840" y="1914" font-family="ui-monospace, Menlo, monospace" font-size="10" font-weight="500" text-anchor="start" fill="#bcb7c9">--cut</text>
+<rect x="504" y="1924" width="100" height="24" rx="4" fill="#17142a" stroke="#ffffff" stroke-opacity="0.12"/>
+<text x="504" y="1962" font-family="ui-monospace, Menlo, monospace" font-size="10" font-weight="500" text-anchor="start" fill="#bcb7c9">--view-high</text>
+<rect x="616" y="1924" width="100" height="24" rx="4" fill="#3a2f4d" stroke="#ffffff" stroke-opacity="0.12"/>
+<text x="616" y="1962" font-family="ui-monospace, Menlo, monospace" font-size="10" font-weight="500" text-anchor="start" fill="#bcb7c9">--view-low</text>
+<rect x="728" y="1924" width="100" height="24" rx="4" fill="#5bb089" stroke="#ffffff" stroke-opacity="0.12"/>
+<text x="728" y="1962" font-family="ui-monospace, Menlo, monospace" font-size="10" font-weight="500" text-anchor="start" fill="#bcb7c9">--view-far</text>
+<rect x="840" y="1924" width="100" height="24" rx="4" fill="#241f33" stroke="#ffffff" stroke-opacity="0.12"/>
+<text x="840" y="1962" font-family="ui-monospace, Menlo, monospace" font-size="10" font-weight="500" text-anchor="start" fill="#bcb7c9">--view-land</text>
 </svg>

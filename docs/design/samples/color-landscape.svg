@@ -293,10 +293,6 @@
 <text x="360" y="2346" font-family="ui-monospace, Menlo, monospace" font-size="10" font-weight="500" text-anchor="start" fill="#46596a">--view-far</text>
 <rect x="24" y="2356" width="100" height="24" rx="4" fill="#16303a" stroke="#0f2a3f" stroke-opacity="0.13"/>
 <text x="24" y="2394" font-family="ui-monospace, Menlo, monospace" font-size="10" font-weight="500" text-anchor="start" fill="#46596a">--view-land</text>
-<text x="186" y="2372" font-family="ui-monospace, Menlo, monospace" font-size="11" font-weight="500" text-anchor="middle" fill="#0f2a3f">path(evenodd, &quot;M0 96 40 66 66 84 104 50 150 92 196 62 264 98V114H0Z&quot;)</text>
-<text x="136" y="2394" font-family="ui-monospace, Menlo, monospace" font-size="10" font-weight="500" text-anchor="start" fill="#46596a">--view-far-shape</text>
-<text x="298" y="2372" font-family="ui-monospace, Menlo, monospace" font-size="11" font-weight="500" text-anchor="middle" fill="#0f2a3f">path(&quot;M0 104Q66 88 132 100T264 98V114H0Z&quot;)</text>
-<text x="248" y="2394" font-family="ui-monospace, Menlo, monospace" font-size="10" font-weight="500" text-anchor="start" fill="#46596a">--view-land-shape</text>
 <rect x="480" y="0" width="480" height="2420" rx="0" fill="#0b1a27"/>
 <filter id="drop-dark" x="-50%" y="-50%" width="200%" height="200%"><feDropShadow dx="0" dy="6" stdDeviation="6.25" flood-color="#000000" flood-opacity="0.42"/></filter>
 <text x="504" y="40" font-family="-apple-system, 'Apple SD Gothic Neo', 'Hiragino Sans', 'PingFang SC', sans-serif" font-size="18" font-weight="750" text-anchor="start" fill="#f6eedf">풍경 · 어두움</text>
@@ -589,8 +585,4 @@
 <text x="840" y="2346" font-family="ui-monospace, Menlo, monospace" font-size="10" font-weight="500" text-anchor="start" fill="#c2c4bd">--view-far</text>
 <rect x="504" y="2356" width="100" height="24" rx="4" fill="#16303a" stroke="#f6eedf" stroke-opacity="0.14"/>
 <text x="504" y="2394" font-family="ui-monospace, Menlo, monospace" font-size="10" font-weight="500" text-anchor="start" fill="#c2c4bd">--view-land</text>
-<text x="666" y="2372" font-family="ui-monospace, Menlo, monospace" font-size="11" font-weight="500" text-anchor="middle" fill="#f6eedf">path(evenodd, &quot;M0 96 40 66 66 84 104 50 150 92 196 62 264 98V114H0Z&quot;)</text>
-<text x="616" y="2394" font-family="ui-monospace, Menlo, monospace" font-size="10" font-weight="500" text-anchor="start" fill="#c2c4bd">--view-far-shape</text>
-<text x="778" y="2372" font-family="ui-monospace, Menlo, monospace" font-size="11" font-weight="500" text-anchor="middle" fill="#f6eedf">path(&quot;M0 104Q66 88 132 100T264 98V114H0Z&quot;)</text>
-<text x="728" y="2394" font-family="ui-monospace, Menlo, monospace" font-size="10" font-weight="500" text-anchor="start" fill="#c2c4bd">--view-land-shape</text>
 </svg>
