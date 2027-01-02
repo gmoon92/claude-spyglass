@@ -17,7 +17,7 @@
 주소가 화면을 정한다. 새로 고치거나 주소를 다시 열어도 같은 것이 보인다.
 
 - 주소로 장면을 고르는 곳은 [pages.ts](../../../packages/web/src/app/window/pages.ts) 하나다. 메뉴의 이름도 여기에 있다.
-- **그림에서 누른 것을 주소로 바꾸는 곳은 [hit-path.ts](../../../packages/web/src/app/hit-path.ts) 하나다.** 세 테마가 저마다 정하면 같은 조각이 테마마다 다른 데로 간다.
+- **그림에서 누른 것을 주소로 바꾸는 곳은 [hit-path.ts](../../../packages/web/src/app/hit-path.ts) 하나다.** 테마가 저마다 정하면 같은 조각이 테마마다 다른 데로 간다.
 - 「오늘」의 주소는 [today-route.ts](../../../packages/web/src/app/today-route.ts)가 만들고 읽는다.
 - 옛 주소는 `currentRoute`([browse-route.ts](../../../packages/web/src/app/browse-route.ts)) 한 곳에서 바꿔 보낸다. 먼저 깔린 앱의 메뉴 막대와 알림도 옛 주소를 보내므로 지우지 않는다. 옛 주소를 하나 없앨 때마다 여기에 갈 곳을 적는다.
 - 읽지 못하는 주소는 「오늘」의 그림이다. 오류 화면을 만들지 않는다.

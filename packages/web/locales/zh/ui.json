@@ -2079,6 +2079,7 @@
   "themes.stone": "石头",
   "themes.stone-line": "每个对话是一块纹理不同的石头",
   "themes.title": "主题",
+  "themes.tree": "树",
   "today.again-said": "重复的请求“{{name}}”",
   "today.again-stuck": "反复出现的错误“{{name}}”",
   "today.answered": "已有回答 · {{ago}}",

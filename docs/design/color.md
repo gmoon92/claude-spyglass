@@ -6,9 +6,9 @@
 
 ## 정한 것
 
-이름마다의 색 조각, 색 번호, 바탕 위 대비는 테마의 견본에 있다: [풍경](samples/color-landscape.md), [돌](samples/color-stone.md), [시계](samples/color-clock.md).
+이름마다의 색 조각, 색 번호, 바탕 위 대비는 테마의 견본에 있다: [풍경](samples/color-landscape.md), [돌](samples/color-stone.md), [시계](samples/color-clock.md), [나무](samples/color-tree.md).
 
-![테마 셋의 메인 색, 바탕, 대화의 다섯 색](samples/overview.svg)
+![테마 넷의 메인 색, 바탕, 대화의 다섯 색](samples/overview.svg)
 
 ### 뜻이 있는 색
 
@@ -63,7 +63,7 @@
 
 - 뜻 있는 색이 많으면 무엇이 중요한지 안 보인다.
 - 입력이 필요한 대화는 보통 없다. 주홍이 드물어야 하나가 섰을 때 먼저 보인다.
-- 지금과 고른 것이 그림과 섞이면 안 된다. 그래서 돌의 초록은 하늘빛에 없고, 시계는 대화 색에서 노랑과 주황을 뺀다.
+- 지금과 고른 것이 그림과 섞이면 안 된다. 그래서 돌의 초록은 하늘빛에 없고, 시계는 대화 색에서 노랑과 주황을 뺀다. 나무의 대화 색에는 열매의 금빛이 없다.
 - 색은 `data-theme` 을 단 요소 안에서만 산다. 같은 이름의 다른 값과 섞이지 않는다.
 
 ## 고칠 때 볼 곳

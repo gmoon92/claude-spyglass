@@ -21,7 +21,7 @@ const ROOT_FROM_HERE = '../..';
 const COMMAND = 'bun tools/design-samples/design-samples.mjs';
 
 // ───── 사람이 적는 것: 이름마다 쓰는 자리. 새 기호를 더하면 ICON_USE 에 한 줄 ─────
-const THEME_NAMES = { landscape: '풍경', stone: '돌', clock: '시계' };
+const THEME_NAMES = { landscape: '풍경', stone: '돌', clock: '시계', tree: '나무' };
 const ICON_USE = {
   today: '메뉴 「오늘」', sessions: '메뉴 「대화」', docs: '메뉴 「문서」', settings: '메뉴 맨 아래의 설정',
   find: '찾는 칸', panel: '패널을 켜고 끄는 단추', copy: '복사 단추', shell: '대화가 있는 앱 열기',

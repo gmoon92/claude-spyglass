@@ -1,5 +1,5 @@
 /**
- * components/picture/seats.ts — 그림 안의 글자가 앉을 자리. 세 테마가 이것 하나로 겹침을 막는다.
+ * components/picture/seats.ts — 그림 안의 글자가 앉을 자리. 모든 테마가 이것 하나로 겹침을 막는다.
  * 테마는 앉을 수 있는 자리를 대고, 돌려받은 자리에 그린다. 못 앉은 글은 그리지 않는다.
  */
 export interface Box { left: number; top: number; right: number; bottom: number }
