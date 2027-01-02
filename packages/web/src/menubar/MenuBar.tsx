@@ -53,10 +53,11 @@ const ICONS = {
 };
 const Icon = ({ name }: { name: keyof typeof ICONS }): ReactElement => <svg className={name} viewBox="0 0 20 20" aria-hidden="true">{ICONS[name]}</svg>;
 
-/** 글이 설 자리를 비우고 남는 그림의 안쪽. 적지 않은 테마는 글 뒤까지 그린다. 둥근 시계는 글의 오른쪽에, 돌과 나무는 물음이 서서 낮아졌을 때만 오른쪽에 선다. */
-const BELOW = { left: 4, right: 4, top: 60, bottom: 20 }, BESIDE = { left: 148, right: 4, top: 12, bottom: 20 };
+/** 글이 설 자리를 비우고 남는 그림의 안쪽. 풍경은 글 뒤까지 그리고, 오른쪽 끝에 서는 해와 달과 지금의 산이 잘리지 않을 만큼만 비운다. 둥근 시계는 글의 오른쪽에, 돌과 나무는 물음이 서서 낮아졌을 때만 오른쪽에 선다. */
+const BELOW = { left: 4, right: 4, top: 60, bottom: 20 }, BESIDE = { left: 148, right: 4, top: 12, bottom: 20 }, EDGE = { left: 0, right: 48, top: 0, bottom: 0 };
 const INSETS: Record<string, Record<'tall' | 'low', PictureProps<'day'>['inset']>> = {
   clock: { tall: { left: 156, right: 12, top: 8, bottom: 8 }, low: { left: 212, right: 12, top: 8, bottom: 8 } },
+  landscape: { tall: EDGE, low: EDGE },
   stone: { tall: BELOW, low: BESIDE },
   tree: { tall: BELOW, low: BESIDE },
 };

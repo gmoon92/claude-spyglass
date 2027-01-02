@@ -156,6 +156,18 @@ it('다 선 뒤에 온 한도 줄은 앞의 해를 겹치지 않고 새 자리�
   document.body.replaceChildren();
 });
 
+/** 메뉴 막대의 작은 창. 낮은 그림의 해는 반지름이 9 다. */
+it.each([[168, 23], [168, 0], [168, 13], [112, 23], [112, 0]])('높이 %i 의 작은 그림, %i시: 오른쪽을 비운 만큼 해와 달이 안으로 들어온다', async (height, hour) => {
+  const at = async (right: number): Promise<number> => {
+    (await draw('물음이 없는 하루', { left: 0, right, top: 0, bottom: 0 }, hour, { width: 380, height })).destroy();
+    return arcs.find((a) => a.r === 9)!.x;
+  };
+  const [edge, inside] = [await at(8), await at(48)];
+  expect(edge + 9).toBeGreaterThan(380 - 16);
+  expect(inside + 9).toBeLessThan(380 - 30);
+  document.body.replaceChildren();
+});
+
 it.each([10, 11, 12, 13, 14])('%i시: 한도 줄 밑으로 내려온 해가 등불에 붙는 대화 이름을 밀어내지 않는다', async (hour) => {
   const { values } = drawings('ko', ko).find((d) => d.name === '하루')! as { values: { now: number; marks: { kind: string; at: number }[]; hours: { hour_ts: number; a: number }[] } };
   const earlier = (new Date(values.now).getHours() - hour) * 3_600_000;
