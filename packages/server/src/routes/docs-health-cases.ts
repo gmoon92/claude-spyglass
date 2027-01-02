@@ -18,6 +18,10 @@
  *   GET /api/docs-health/docs/:docId/asks?from=&to=&project=
  *     문서를 부른 부탁과 불렀어야 했던 부탁(@spyglass/types DocAsks). 기간과 상태는 /cases 와 같다.
  *
+ *   GET /api/docs-health/docs/:docId/runs?from=&to=&project=
+ *     에이전트 문서가 실행된 횟수와 쓴 양, 실제로 쓴 모델(@spyglass/types DocRuns). 기간은 /cases 와 같다. 저장된 표만 읽어 늘 200.
+ *     상태: 200, 404 모르는 docId.
+ *
  *   GET /api/docs-health/docs/:docId/effect?project=   (HR6 고친 뒤 효과, 5.2)
  *     기간과 무관하다(고친 날 전후 14일 고정 창). project 는 비교 프로젝트 요청(없으면 서버가 고른다).
  *     응답 data: docs-health/doc-effect DocEffectData, 고친 적 없으면 { changed_at: null }. 저장된 표만 읽어 늘 200(계산 대기 없음).
@@ -35,7 +39,7 @@
 
 import type { Database } from 'bun:sqlite';
 import type { DocAsk, DocAsks } from '@spyglass/types';
-import { listDocVerdicts, listFlowCalls, listFlowTurnInfo, listTurnToolCounts } from '@spyglass/storage';
+import { getDocRuns, listDocVerdicts, listFlowTurnInfo, listTurnToolCounts } from '@spyglass/storage';
 import { copiesOfId, resolveDoc } from '../docs-health/doc-copies';
 import { buildDocEffect } from '../docs-health/doc-effect';
 import { getDocProjectsState, missesByProject } from '../docs-health/doc-projects';
@@ -48,6 +52,7 @@ import { jsonResponse, workerStateResponse, type RouteHandler } from './_shared'
 const CASES_PATH = /^\/api\/docs-health\/docs\/(\d+)\/(cases|asks)$/;
 const EFFECT_PATH = /^\/api\/docs-health\/docs\/(\d+)\/effect$/;
 const NAME_PATH = /^\/api\/docs-health\/docs\/(\d+)\/name$/;
+const RUNS_PATH = /^\/api\/docs-health\/docs\/(\d+)\/runs$/;
 const PROJECTS_PATH = /^\/api\/docs-health\/docs\/(\d+)\/projects$/;
 
 function casesOf(db: Database, docId: number, value: DocsHealthResult, range: { from: number; to: number; project?: string }) {
@@ -86,13 +91,10 @@ const WORD_MIN = 2;
 function asksOf(db: Database, docId: number, value: DocsHealthResult, range: { from: number; to: number; project?: string }): DocAsks | null {
   const doc = resolveDoc(db, docId, range.project);
   if (!doc) return null;
-  const turns = new Map<string, { session_id: string; turn_id: string; at: number }>();
-  for (const c of listFlowCalls(db, { fromTs: range.from, toTs: range.to, project: range.project })) {
-    const key = `${c.session_id}\u0000${c.turn_id}`;
-    if (c.kind === doc.kind && c.name === doc.name && !turns.has(key)) turns.set(key, { session_id: c.session_id, turn_id: c.turn_id, at: c.timestamp });
-  }
   const newest = (rows: ReadonlyArray<{ session_id: string; turn_id: string; at: number }>): typeof rows => [...rows].sort((a, b) => b.at - a.at);
-  const called = newest([...turns.values()]).slice(0, CALLED_MAX);
+  // 그림(앞뒤로 사용된 문서)과 같은 값이다. 여기서 다시 모으면 둘의 수가 갈라진다.
+  const used = (value.pairs.uses.get(`${doc.kind}:${doc.name}`) ?? []).map((u) => ({ ...u, at: u.times[0]! }));
+  const called = used.sort((a, b) => b.at - a.at).slice(0, CALLED_MAX);
   const missed = newest(doc.kind === 'skill' ? value.missed[doc.name] ?? [] : []);
   const info = listFlowTurnInfo(db, [...missed, ...called]);
   const askOf = ({ session_id, turn_id, at }: { session_id: string; turn_id: string; at: number }): DocAsk => {
@@ -103,7 +105,7 @@ function asksOf(db: Database, docId: number, value: DocsHealthResult, range: { f
   return {
     description: doc.description?.trim() || null,
     missed: asks,
-    called: called.map(askOf),
+    called: called.map((u) => ({ ...askOf(u), times: u.times })),
     words: wordsToAdd(asks.flatMap((a) => a.text ?? []), doc.description, WORD_MIN),
   };
 }
@@ -124,6 +126,12 @@ export const docsHealthCasesRouter: RouteHandler = (_req, db, url, path, method)
   }
   const now = Date.now();
   const { range, key } = docsRange(now, url.searchParams);
+
+  const rn = RUNS_PATH.exec(path);
+  if (rn) {
+    const doc = resolveDoc(db, Number(rn[1]), range.project);
+    return doc ? jsonResponse({ success: true, data: getDocRuns(db, doc.name, range) }) : jsonResponse({ success: false, error: 'doc not found' }, 404);
+  }
 
   const pj = PROJECTS_PATH.exec(path);
   if (pj) {
