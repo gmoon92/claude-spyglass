@@ -183,21 +183,21 @@ it('아직 모으는 중인 파일은 기록이 없다고 하지 않는다', asy
   expect([text('.talks-none b'), text('.code-edits')]).toEqual(['ui:talks.filling', undefined]);
 });
 
-it('모으는 동안에는 수와 내보내기 대신 모으는 중이라고 하고, 다 모이면 누르지 않아도 바뀐다', async () => {
+it('모으는 동안에는 수 대신 모으는 중이라고 하고 내보낼 수 없다. 다 모이면 누르지 않아도 바뀐다', async () => {
   skipTime();
   file = { ...file!, filling: true };
   await open(codePath(FILE));
-  const seen = (): unknown[] => [text('.code-board header p'), all('.code-key > span').at(-1), all('.code-acts button').includes('ui:dev.export')];
-  expect(seen()).toEqual(['ui:code.filling', 'ui:talks.filling', false]);
+  const seen = (): unknown[] => [text('.code-board header p'), all('.code-key > span').at(-1), [...host.querySelectorAll<HTMLButtonElement>('.code-acts button')].find((b) => b.textContent === 'ui:dev.export')?.disabled];
+  expect(seen()).toEqual(['ui:code.filling', 'ui:talks.filling', true]);
   expect(text('.code-lines [aria-current] code')).toBe(LINE);
   // 다시 읽다 한 번 실패해도 멈추지 않는다.
   down = true;
   await settle(REREAD_MS);
-  expect(seen()).toEqual(['ui:code.filling', 'ui:talks.filling', false]);
+  expect(seen()).toEqual(['ui:code.filling', 'ui:talks.filling', true]);
   down = false;
   file = { ...file, filling: false };
   await settle(REREAD_MS);
-  expect(seen()).toEqual(['ui:code.title · ui:code.span', 'ui:code.no-request', true]);
+  expect(seen()).toEqual(['ui:code.title · ui:code.span', 'ui:code.no-request', false]);
 });
 
 it('모으는 동안에는 10초에 한 번만 묻고, 다 모이면 묻지 않는다', async () => {
@@ -217,7 +217,10 @@ it('모으는 동안에는 10초에 한 번만 묻고, 다 모이면 묻지 않�
   expect(times()).toBe(5);
 });
 
-it.each([[true, 'ui:talks.filling'], [false, 'ui:again.cell-said']])('날마다의 그림에 올리면 모으는 동안에는 수를 말하지 않는다: 모으는 중 %s', async (filling, words) => {
+it.each([
+  [true, ['ui:talks.filling', 'ui:talks.filling', 'ui:talks.filling']],
+  [false, ['ui:again.cell-said', 'ui:again.cell-said', 'ui:again.cell-unknown']],
+])('날마다의 그림에 올리면 모으는 동안에는 수를 말하지 않고, 기록이 없던 날을 0 이라고 하지 않는다: 모으는 중 %s', async (filling, words) => {
   // 처음 읽는 데 걸리는 시간을 기다리지 않게 미리 읽어 둔다.
   await Promise.all([import('../../../test-support/plain-theme/pictures.js'), import('../../../test-support/plain-theme/tokens.css')]);
   const product = { ...folders };
@@ -229,13 +232,13 @@ it.each([[true, 'ui:talks.filling'], [false, 'ui:again.cell-said']])('날마다�
   vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockReturnValue(440);
   vi.spyOn(HTMLElement.prototype, 'clientHeight', 'get').mockReturnValue(200);
   try {
-    file = { ...file!, filling };
+    file = { ...file!, filling, from: NOW - 2 * 86_400_000 };
     await open(codePath(FILE));
     expect(host.querySelector('.code-days .picture-stage > div')).not.toBeNull();
-    // End 는 요청이 있는 오늘, Home 은 없는 첫날이다.
-    for (const key of ['End', 'Home']) {
+    // 요청이 있는 오늘, 기록은 있지만 요청이 없는 어제, 기록을 시작하기 전의 날
+    for (const [i, key] of ['End', 'ArrowLeft', 'Home'].entries()) {
       await act(async () => { host.querySelector('.code-days .picture')!.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true })); });
-      expect(host.querySelector('.code-days .picture-note')!.lastChild!.textContent).toBe(words);
+      expect(host.querySelector('.code-days .picture-note')!.lastChild!.textContent).toBe(words[i]);
     }
   } finally {
     Object.assign(folders, product);

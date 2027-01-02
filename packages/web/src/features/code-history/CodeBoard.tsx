@@ -3,7 +3,7 @@
  *
  * 왼쪽은 지금 그 파일이고 줄 왼쪽의 색이 대화다. 줄을 누르면 오른쪽에 그 줄을 추가한 요청이 선다.
  * 파일을 볼 수 없으면(지워짐, 맥이 허락을 묻는 폴더, 너무 큼) 고친 기록만 세운다.
- * 서버가 지난 기록을 모으는 동안에는 수가 모자라므로 수와 내보내기 대신 그렇다고 적는다.
+ * 서버가 지난 기록을 모으는 동안에는 수가 모자라므로 수 대신 그렇다고 적고, 내보내기는 자리에 둔 채 누를 수 없게 한다.
  *
  * 호출 흐름: TalksScreen → <CodeBoard key={파일}/> → CodeChangeView.
  */
@@ -47,7 +47,7 @@ export function CodeBoard({ file, line, at, onClose }: CodeBoardProps): ReactEle
             : <p className="kit-sub kit-num">{t('ui:code.title')}{days && ` · ${t('ui:code.span', { a: days.talks, b: days.requests })}`}</p>}
         </div>
         <div className="code-acts">
-          {value && value !== 'gone' && !filling && <button type="button" className="kit-btn plain" data-tip={t('ui:dev.masked')} onClick={() => exportJson(fileName(file), value)}>{t('ui:dev.export')}</button>}
+          {value && value !== 'gone' && <button type="button" className="kit-btn plain" disabled={value.filling} data-tip={t('ui:dev.masked')} onClick={() => exportJson(fileName(file), value)}>{t('ui:dev.export')}</button>}
           <button type="button" className="kit-btn text" onClick={onClose}>{t('ui:now.close')}</button>
         </div>
       </header>
@@ -90,8 +90,10 @@ function Lines({ value, days, line, at, now }: { value: CodeFileResponse; days: 
     if (to >= 0) pick(to);
   };
   const dayWords = (cell: number): string => {
+    if (value.filling) return t('ui:talks.filling');
     const n = days[cell] ?? 0;
-    return value.filling ? t('ui:talks.filling') : t('ui:again.cell-said', { n, count: n });
+    // 모르는 날을 0 이라고 하지 않는다.
+    return n === 0 && (value.from === null || cell < dayCell(value.from, now)) ? t('ui:again.cell-unknown') : t('ui:again.cell-said', { n, count: n });
   };
   return (
     <>
