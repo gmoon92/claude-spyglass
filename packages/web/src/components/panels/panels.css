@@ -4,6 +4,8 @@
 /* 처음 여는 동안: 크기를 정하는 답이 다 올 때까지 자리에만 있다(stand-store.ts) */
 .panels[data-waiting] { position: relative; }
 .panels[data-waiting] > .panel { visibility: hidden; }
+/* 「다듬기」의 패널 둘은 한 답을 함께 기다린다. 위의 것이 서기 전에 아래의 것을 보이면 밀린다 */
+.panel[data-panel^=trim-]:not(:has(.trim-list, div.panel-say)) ~ .panel { visibility: hidden; }
 .panels-wait { position: absolute; top: 0; left: 0; margin: 0; padding: var(--space-4); color: var(--sub); font-size: var(--text-small); }
 /* 좁은 창: 본문을 밀지 않고 위에 뜬다. 비치면 밑의 글과 섞여 비치지 않는다 */
 .panels[data-over] { position: fixed; z-index: 6; top: var(--bar-h); right: 0; bottom: 0; }
