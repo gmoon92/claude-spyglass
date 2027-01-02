@@ -2029,6 +2029,7 @@
   "themes.stone": "石",
   "themes.stone-line": "会話ごとに模様の違う石が並びます",
   "themes.title": "テーマ",
+  "themes.tree": "木",
   "today.again-said": "繰り返したリクエスト「{{name}}」",
   "today.again-stuck": "繰り返し起きたエラー「{{name}}」",
   "today.answered": "回答あり · {{ago}}",
