@@ -3,14 +3,15 @@
  *
  * 색인을 만드는 동안 훅 저장이 쓰기 잠금을 기다린다. 표가 디스크에 있으면 그 시간이 저장의 한도(busy_timeout 5초)를 넘어 기록이 빠진다.
  *   그래서 잠그지 않는 읽기로 표를 먼저 메모리에 올리고, 올라온 것을 확인한 뒤에만 만든다.
- * 정리의 지우기처럼 오래 쓰는 일에 막히거나 메모리가 잠깐 빠듯하면 쉬었다 다시 한다. 그래도 만들지 못한 것은 다음에 켤 때 이어 만든다. 표가 메모리에 남지 않는 컴퓨터에서는 켤 때마다 큰 표를 읽지 않게 하루에 한 번만 해 본다. 그동안 조회는 색인 없이 같은 값을 준다.
+ * 정리의 지우기처럼 오래 쓰는 일에 막히거나 메모리가 잠깐 빠듯하면 쉬었다 다시 한다. 그래도 만들지 못한 것은 다음에 켤 때 이어 만든다.
+ * 한 표가 메모리에 남지 않으면 그 표만 건너뛰고 다른 표의 색인은 만든다. 건너뛴 표는 켤 때마다 읽지 않게 하루에 한 번만 해 보고, 새 판에서는 바로 다시 해 본다. 그동안 조회는 그 색인 없이 같은 값을 준다.
  * 호출 흐름: lifecycle startServer → startIndexBuild → index-build-worker.ts → buildIndexes
  */
 import { statSync } from 'node:fs';
 import type { Database, SQLiteError } from 'bun:sqlite';
 import {
-  createIndex, FIRST_SCREEN_INDEXES, getDiskFreeBytes, getDiskMinFreeBytes, getMetadata, hasIndex, logVerbose, readForIndex, setMetadata,
-  type FirstScreenIndex,
+  createIndex, FIRST_SCREEN_INDEXES, FIRST_SCREEN_LEFT_KEY, getDiskFreeBytes, getDiskMinFreeBytes, getMetadata, hasIndex, logVerbose, readForIndex, setMetadata,
+  type FirstScreenIndex, type FirstScreenLeft,
 } from '@spyglass/storage';
 import { runtimeWorkerSpec } from './worker-code';
 
@@ -22,8 +23,8 @@ const WARM_MS = 2_000;
 const GAIN = 0.8;
 /** 색인 여덟과, 만드는 동안 WAL 에 한 번 더 적히는 몫 — DB 크기에 견준 비율. */
 const ROOM = 0.05;
-/** 표가 메모리에 남지 않아 미룬 날(metadata). */
-const PUT_OFF_KEY = 'first_screen_indexes_put_off';
+/** 표가 메모리에 남지 않아 건너뛴 판과 날(metadata). 표마다 적는다. */
+export const putOffKey = (table: string): string => `first_screen_indexes_put_off:${table}`;
 /** 색인 사이에 쉬는 시간 — 기다리던 저장이 먼저 쓴다. */
 const PAUSE_MS = 200;
 /** 쓰기 잠금을 얻지 못했을 때 쉬는 시간과 다시 하는 횟수 — 그날의 첫 켜기에는 정리의 지우기와 겹친다. */
@@ -50,35 +51,61 @@ export const realIo = {
   },
 };
 
-/** 없는 색인을 만든다. 미루면 까닭을, 다 만들었거나 멈추면 null 을 돌려준다. */
-export async function buildIndexes(db: Database, io: IndexBuildIo): Promise<string | null> {
-  const today = new Date().toDateString();
-  if (getMetadata(db, PUT_OFF_KEY) === today) return 'already tried today, the tables did not stay in memory';
+/** 없는 색인을 만든다. 남긴 것이 있으면 까닭을, 다 만들었거나 멈추면 null 을 돌려준다. */
+export async function buildIndexes(db: Database, version: string, io: IndexBuildIo): Promise<string | null> {
+  try {
+    const left = await buildEach(db, `${version} ${new Date().toDateString()}`, io);
+    if (left !== 'stopped') noteLeft(db, left?.reason ?? null);
+    return left === 'stopped' ? null : left?.why ?? null;
+  } catch (error) {
+    noteLeft(db, 'error');
+    throw error;
+  }
+}
+
+/** 상태 조회가 보일 까닭. 적지 못해도 만든 색인은 그대로다. */
+function noteLeft(db: Database, reason: FirstScreenLeft | null): void {
+  try {
+    setMetadata(db, FIRST_SCREEN_LEFT_KEY, reason ?? '');
+  } catch (error) {
+    console.warn('[Server] first screen index state not saved:', error instanceof Error ? error.message : error);
+  }
+}
+
+async function buildEach(db: Database, attempt: string, io: IndexBuildIo): Promise<{ reason: FirstScreenLeft; why: string } | 'stopped' | null> {
   let busy = 0;
-  const coldReads: string[] = [];
+  const skipped = new Map<string, string>();
+  const coldReads = new Map<string, string[]>();
   for (const index of FIRST_SCREEN_INDEXES) {
-    while (!hasIndex(db, index.name)) {
+    const { table } = index;
+    while (!hasIndex(db, index.name) && !skipped.has(table)) {
+      if (getMetadata(db, putOffKey(table)) === attempt) {
+        skipped.set(table, `${table} did not stay in memory earlier today`);
+        break;
+      }
       const free = io.freeBytes(db.filename);
-      if (free !== null && free < getDiskMinFreeBytes() + statSync(db.filename).size * ROOM) return 'not enough free disk space';
+      if (free !== null && free < getDiskMinFreeBytes() + statSync(db.filename).size * ROOM) return { reason: 'disk', why: 'not enough free disk space' };
       const reads = readUntilWarm(db, index, io);
       let rest = PAUSE_MS;
       if (reads.at(-1)! > WARM_MS) {
-        coldReads.push(reads.map(Math.round).join(' '));
-        if (coldReads.length > COLD_RETRIES) {
-          setMetadata(db, PUT_OFF_KEY, today);
-          return `${index.table} does not stay in memory (reads took ${coldReads.join(' / ')} ms)`;
+        const tries = [...coldReads.get(table) ?? [], reads.map(Math.round).join(' ')];
+        coldReads.set(table, tries);
+        if (tries.length > COLD_RETRIES) {
+          setMetadata(db, putOffKey(table), attempt);
+          skipped.set(table, `${table} does not stay in memory (reads took ${tries.join(' / ')} ms)`);
+          break;
         }
         rest = COLD_MS;
       } else if (createUnlessBusy(db, index)) {
         db.run('PRAGMA wal_checkpoint(PASSIVE)'); // 안 하면 다음에 저장하는 훅이 이 색인을 본 파일로 옮긴다
       } else {
-        if (++busy > BUSY_RETRIES) return 'the database stayed busy';
+        if (++busy > BUSY_RETRIES) return { reason: 'busy', why: 'the database stayed busy' };
         rest = BUSY_MS;
       }
-      if (!(await io.pause(rest))) return null;
+      if (!(await io.pause(rest))) return 'stopped';
     }
   }
-  return null;
+  return skipped.size > 0 ? { reason: 'memory', why: [...skipped.values()].join(', ') } : null;
 }
 
 function createUnlessBusy(db: Database, index: FirstScreenIndex): boolean {
@@ -103,7 +130,7 @@ function readUntilWarm(db: Database, index: FirstScreenIndex, io: IndexBuildIo):
 }
 
 /** 켠 뒤에 없는 색인을 만들기 시작하고, 멈추는 함수를 돌려준다. 실패해도 이번에는 다시 하지 않는다. */
-export function startIndexBuild(db: Database, startMs = START_MS): () => void {
+export function startIndexBuild(db: Database, version: string, startMs = START_MS): () => void {
   if (FIRST_SCREEN_INDEXES.every((index) => hasIndex(db, index.name))) return () => {};
   const dbPath = db.filename;
   let worker: Worker | null = null;
@@ -120,7 +147,7 @@ export function startIndexBuild(db: Database, startMs = START_MS): () => void {
       w.onmessage = ({ data }: MessageEvent<{ ready: true } | { left: string | null }>) => {
         if ('ready' in data) {
           ready = true;
-          w.postMessage(stopped ? { type: 'close' } : { dbPath });
+          w.postMessage(stopped ? { type: 'close' } : { dbPath, version });
           return;
         }
         if (data.left !== null) later(data.left);

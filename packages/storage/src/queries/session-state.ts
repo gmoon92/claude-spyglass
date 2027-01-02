@@ -15,6 +15,7 @@
 import type { Database } from 'bun:sqlite';
 import { projectAliasNumbers } from './alias-numbers';
 import { getEventsByTypesInRange, parsePayload, type ClaudeEvent } from './event';
+import { hasIndex, indexedBy } from './first-screen-indexes';
 import { canonicalProjectNameExpr } from './project-alias';
 import { LIVE_STALE_THRESHOLD_MS } from './session';
 
@@ -55,8 +56,10 @@ const NOT_WORK = [
   'SessionStart', 'SessionEnd', 'PreCompact', 'PostCompact',
 ];
 const sqlList = (types: readonly string[]): string => types.map((t) => `'${t}'`).join(', ');
+/** 알림의 종류. 이 칸은 큰 payload 뒤에 있어, 알림이 아닌 행에서는 읽지 않는다 — 읽으면 행마다 payload 를 지나간다. */
+const NOTE_SQL = "CASE event_type WHEN 'Notification' THEN notification_type END";
 /** 허락 알림은 물음(PermissionRequest)을 뒤따를 뿐이고, 누가 물었는지도 없다. */
-const WORK_SQL = (notWork: readonly string[]): string => `event_type NOT IN (${sqlList(notWork)}) AND notification_type IS NOT 'permission_prompt'`;
+const WORK_SQL = (notWork: readonly string[]): string => `event_type NOT IN (${sqlList(notWork)}) AND ${NOTE_SQL} IS NOT 'permission_prompt'`;
 
 /** 상태가 시작된 때를 찾느라 거슬러 볼 이벤트 수 — 답과 알림이 짝을 이룬다. */
 const LOOK_BACK = 6;
@@ -73,14 +76,14 @@ const ASKED_CALL_MS = 60_000;
 /** 그때 뒤로 그 에이전트가 다른 일로 넘어갔는가. 나란히 부른 다른 호출이 시작하거나 실패한 것은 넘어간 것이 아니다. */
 export function movedOnReader(db: Database): (call: { sessionId: string; agent: string; at: number; now: number }) => boolean {
   const query = db.query(`
-    SELECT 1 FROM claude_events
+    SELECT 1 FROM claude_events ${indexedBy(db, 'idx_events_session_recent', 'idx_events_session_time')}
      WHERE session_id = ?1 AND timestamp > ?3 AND timestamp <= ?4 AND (
        (event_type = 'SessionEnd' AND ?2 <> '')
        OR (COALESCE(agent_id, '') = ?2 AND event_type NOT IN ('PermissionRequest', 'PostToolUseFailure')
            AND ${WORK_SQL(NOT_WORK.filter((t) => t !== 'SubagentStop'))})
      )
     UNION ALL
-    SELECT 1 FROM requests
+    SELECT 1 FROM requests ${indexedBy(db, 'idx_requests_session_time_type', 'idx_requests_session_timestamp')}
      WHERE session_id = ?1 AND timestamp > ?3 AND timestamp <= ?4 AND source IS NOT 'subagent-transcript' AND (
        (type = 'tool_call' AND COALESCE(agent_id, '') = ?2 AND timestamp > ?3 + ${SIDE_BY_SIDE_MS})
        OR (type = 'prompt' AND (?2 = '' OR prompt_origin = 'human'))
@@ -121,12 +124,12 @@ interface AskedCall { id: string; useId: string | null; detail: string | null; d
  */
 function pendingAsks(db: Database, { now, activeSince, sessionIds }: { now: number; activeSince: number; sessionIds: ReadonlySet<string> }): Map<string, PendingAsk[]> {
   const asks = db.query(`
-    SELECT session_id AS id, COALESCE(agent_id, '') AS agent, timestamp AS at FROM claude_events
+    SELECT session_id AS id, COALESCE(agent_id, '') AS agent, timestamp AS at FROM claude_events INDEXED BY idx_events_type_time
      WHERE event_type = 'PermissionRequest' AND timestamp >= ? AND timestamp <= ? ORDER BY timestamp
   `).all(activeSince, now) as Array<{ id: string; agent: string; at: number }>;
   const movedOn = movedOnReader(db);
   const calls = db.query(`
-    SELECT id, tool_use_id AS useId, tool_detail AS detail, event_type IS NOT 'pre_tool' AS done FROM requests
+    SELECT id, tool_use_id AS useId, tool_detail AS detail, event_type IS NOT 'pre_tool' AS done FROM requests ${indexedBy(db, 'idx_requests_tool_runs', 'idx_requests_session_type_ts_asc')}
      WHERE session_id = ? AND type = 'tool_call' AND COALESCE(agent_id, '') = ? AND tool_name = ? AND timestamp BETWEEN ? AND ?
      ORDER BY timestamp DESC LIMIT 20
   `);
@@ -149,6 +152,15 @@ function pendingAsks(db: Database, { now, activeSince, sessionIds }: { now: numb
   return pending;
 }
 
+/** 그 사이에 기록이 있는 내 대화. 맡긴 대화를 뺀 것이라, 하루치 행을 읽기 전에 이것으로 좁힌다. */
+export function myTalksBetween(db: Database, from: number, to: number): string[] {
+  return (db.query(`
+    SELECT s.id FROM sessions s WHERE s.hub_role IS NOT 'worker' AND (
+      EXISTS (SELECT 1 FROM requests INDEXED BY idx_requests_session_timestamp WHERE session_id = s.id AND timestamp >= ?1 AND timestamp <= ?2)
+      OR EXISTS (SELECT 1 FROM claude_events INDEXED BY idx_events_session_time WHERE session_id = s.id AND timestamp >= ?1 AND timestamp <= ?2))
+  `).all(from, to) as Array<{ id: string }>).map((s) => s.id);
+}
+
 /** activeSince 뒤에 기록이 있거나 나를 기다리는 세션의 상태. now 뒤의 기록은 보지 않는다. sessionIds 를 주면 그 세션만 읽는다. */
 export function listSessionStates(
   db: Database, { now, activeSince, sessionIds }: { now: number; activeSince: number; sessionIds?: readonly string[] },
@@ -158,21 +170,21 @@ export function listSessionStates(
   const seen = db.query(`
     SELECT * FROM (
       SELECT s.id, ${canonicalProjectNameExpr(db, 's.project_name')} AS project, s.hub_role AS hubRole, s.ended_at AS endedAt,
-             MAX(COALESCE((SELECT MAX(timestamp) FROM claude_events WHERE session_id = s.id AND timestamp <= ?1), 0),
-                 COALESCE((SELECT MAX(timestamp) FROM requests WHERE session_id = s.id AND timestamp <= ?1), 0)) AS seenAt
+             MAX(COALESCE((SELECT MAX(timestamp) FROM claude_events ${indexedBy(db, 'idx_events_session_recent', 'idx_events_session_time')} WHERE session_id = s.id AND timestamp <= ?1), 0),
+                 COALESCE((SELECT MAX(timestamp) FROM requests ${indexedBy(db, 'idx_requests_session_time_type', 'idx_requests_session_timestamp')} WHERE session_id = s.id AND timestamp <= ?1), 0)) AS seenAt
         FROM sessions s ${sessionIds ? 'WHERE s.id IN (SELECT value FROM json_each(?3))' : ''}
     ) WHERE seenAt > 0 AND seenAt >= ?2
   `).all(now, askedSince, ...(sessionIds ? [JSON.stringify(sessionIds)] : [])) as Array<{ id: string; project: string; hubRole: string | null; endedAt: number | null; seenAt: number }>;
   const events = db.query(`
-    SELECT event_type, notification_type, timestamp FROM claude_events
+    SELECT event_type, ${NOTE_SQL} AS notification_type, timestamp FROM claude_events ${indexedBy(db, 'idx_events_session_recent', 'idx_events_session_time')}
      WHERE session_id = ? AND timestamp <= ? AND ${WORK_SQL(NOT_WORK)}
      ORDER BY timestamp DESC, id DESC LIMIT ${LOOK_BACK}
   `);
   // 답(response)은 뺀다 — 답을 마친 것은 Stop 이 말한다.
-  const lastRequest = db.query(`
-    SELECT timestamp FROM requests WHERE session_id = ? AND timestamp <= ? AND type IN ('prompt', 'tool_call')
-     ORDER BY timestamp DESC LIMIT 1
-  `);
+  const lastOf = (type: string): string => `SELECT MAX(timestamp) AS at FROM requests INDEXED BY idx_requests_session_type_ts_asc WHERE session_id = ?1 AND type = '${type}' AND timestamp <= ?2`;
+  const lastRequest = db.query(hasIndex(db, 'idx_requests_session_time_type')
+    ? "SELECT COALESCE(MAX(timestamp), 0) AS at FROM (SELECT timestamp FROM requests INDEXED BY idx_requests_session_time_type WHERE session_id = ?1 AND timestamp <= ?2 AND type IN ('prompt', 'tool_call') ORDER BY timestamp DESC LIMIT 1)"
+    : `SELECT COALESCE(MAX(at), 0) AS at FROM (${lastOf('prompt')} UNION ALL ${lastOf('tool_call')})`);
 
   const asked = pendingAsks(db, { now, activeSince: askedSince, sessionIds: new Set(seen.map((s) => s.id)) });
   const sessions = seen.filter((s) => s.seenAt >= activeSince || asked.has(s.id));
@@ -180,7 +192,7 @@ export function listSessionStates(
 
   return sessions.flatMap(({ id, project, hubRole, endedAt }) => {
     const recent = events.all(id, now) as EventRow[];
-    const requestAt = (lastRequest.get(id, now) as { timestamp: number } | null)?.timestamp ?? 0;
+    const requestAt = (lastRequest.get(id, now) as { at: number }).at;
     const lastAt = Math.max(recent[0]?.timestamp ?? 0, requestAt);
     const quiet = now - lastAt > LIVE_STALE_THRESHOLD_MS;
     const unanswered = asked.get(id) ?? [];

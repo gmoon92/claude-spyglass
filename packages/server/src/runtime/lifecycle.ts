@@ -217,7 +217,7 @@ export function startServer(options: {
   // Migration 094: 모델 호출 표를 쓰기 Worker 가 채우고, 새 기록의 표시를 비운다.
   stopUsageSync = startUsageSync(db.instance);
   stopAgainWatch = startAgainWatch(db.instance);
-  stopIndexBuild = startIndexBuild(db.instance);
+  stopIndexBuild = startIndexBuild(db.instance, getVersionCache().runningVersion);
 
   // Migration 082: 이전 Bash 행의 원문 명령을 배경에서 채운다 — 문서 건강 계산이 행마다 payload 를 읽지 않게. 시작을 막지 않는다.
   {

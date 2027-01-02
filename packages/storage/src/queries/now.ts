@@ -15,6 +15,7 @@ import { decodeText } from '../payload-codec';
 import { getActiveKey } from '../runtime/encryption';
 import { firstSentence } from './answer-text';
 import { getEventsByTypesInRange, parsePayload as parse } from './event';
+import { indexedBy } from './first-screen-indexes';
 import { getFrictionSummary, type FrictionRepeatRow } from './friction';
 import type { FrictionCause } from './friction-cause';
 import { isPutAway } from './now-away';
@@ -100,8 +101,8 @@ export function shownStates(db: Database, now: number, sessions: SessionStateRow
 /** 답을 마친 뒤로 새 일이 없는가. 설정이 바뀐 기록 따위가 뒤에 남으면 마지막 기록만으로는 알 수 없다. */
 export function hasAnswered(db: Database, sessionId: string): boolean {
   return db.query(`
-    SELECT 1 FROM claude_events WHERE session_id = ?1 AND event_type IN ('Stop', 'StopFailure')
-       AND timestamp >= COALESCE((SELECT MAX(timestamp) FROM requests WHERE session_id = ?1 AND type IN ('prompt', 'tool_call')), 0) LIMIT 1
+    SELECT 1 FROM claude_events ${indexedBy(db, 'idx_events_session_recent', 'idx_events_session_time')} WHERE session_id = ?1 AND event_type IN ('Stop', 'StopFailure')
+       AND timestamp >= COALESCE((SELECT MAX(timestamp) FROM requests INDEXED BY idx_requests_session_type_ts_asc WHERE session_id = ?1 AND type IN ('prompt', 'tool_call')), 0) LIMIT 1
   `).get(sessionId) !== null;
 }
 
@@ -154,7 +155,7 @@ function stuckRows(db: Database, now: number, sessions: SessionStateRow[]): Wait
   // 묶음은 창 앞에서 시작했을 수 있어 한 창만큼 더 읽는다.
   const runs = getFrictionSummary(db, { fromTs: from - LIVE_STALE_THRESHOLD_MS, toTs: now, causes: true }).repeated_failures;
   const movedOn = db.query(`
-    SELECT 1 FROM requests WHERE session_id = ? AND timestamp > ? AND timestamp <= ?
+    SELECT 1 FROM requests ${indexedBy(db, 'idx_requests_session_time_type', 'idx_requests_session_timestamp')} WHERE session_id = ? AND timestamp > ? AND timestamp <= ?
        AND (type = 'prompt' OR (type = 'tool_call' AND (event_type IS NULL OR event_type = 'tool'))) LIMIT 1
   `);
   // 하위 에이전트 둘이 같은 도구에서 막히면 열쇠가 같다. 가장 길게 막힌 것만 올린다.
@@ -206,12 +207,12 @@ const finishedKey = (sessionId: string): string => `finished:${sessionId}`;
 function finishedRows(db: Database, now: number, since: number, states: SessionStateRow[]): NowSummary['finished'] {
   const done = states.filter((s) => s.state !== 'ended' && s.last === 'resting' && s.startedAt >= since && now - s.startedAt >= QUIET_MS);
   const spoken = db.query(`
-    SELECT 1 FROM requests WHERE session_id = ? AND type = 'prompt' AND (prompt_origin = 'human' OR prompt_origin IS NULL) LIMIT 1
+    SELECT 1 FROM requests ${indexedBy(db, 'idx_requests_prompts', 'idx_requests_session_type_ts_asc')} WHERE session_id = ? AND type = 'prompt' AND (prompt_origin = 'human' OR prompt_origin IS NULL) LIMIT 1
   `);
   const mine = done.filter((s) => !isHubWorker(s) && spoken.get(s.id) && !isPutAway(db, 'finished', { key: finishedKey(s.id), at: s.startedAt }))
     .sort((a, b) => b.startedAt - a.startedAt);
   const edited = db.query(`
-    SELECT COUNT(DISTINCT tool_detail) AS n FROM requests
+    SELECT COUNT(DISTINCT tool_detail) AS n FROM requests ${indexedBy(db, 'idx_requests_tool_runs', 'idx_requests_session_type_ts_asc')}
      WHERE session_id = ? AND type = 'tool_call' AND timestamp >= ? AND timestamp <= ? AND ${EDIT_SQL}
   `);
   return {
@@ -231,7 +232,7 @@ const EDIT_SQL = `tool_name IN ('Edit', 'Write') AND event_type = 'tool' AND too
 /** 도는 대화가 지금 하는 일. */
 export function doingOf(db: Database, sessionId: string, now: number): string | null {
   const row = db.query(`
-    SELECT id, timestamp, type, tool_name, tool_detail FROM requests
+    SELECT id, timestamp, type, tool_name, tool_detail FROM requests ${indexedBy(db, 'idx_requests_session_time_type', 'idx_requests_session_timestamp')}
      WHERE session_id = ? AND timestamp <= ? AND type IN ('prompt', 'tool_call') ORDER BY timestamp DESC LIMIT 1
   `).get(sessionId, now) as { id: string; timestamp: number; type: string; tool_name: string | null; tool_detail: string | null } | null;
   if (row) refreshMcpDetails(db, [row]);
@@ -241,7 +242,7 @@ export function doingOf(db: Database, sessionId: string, now: number): string | 
 /** 그때까지의 입력 가운데 사람 것이거나 아직 분류 전인 것, 늦은 것부터. 사람 것인지는 서버가 가린다. */
 export function getLastPromptPreviews(db: Database, sessionId: string, at: number): SessionPromptPreview[] {
   const rows = db.query(`
-    SELECT id, timestamp, preview, preview_algo, prompt_origin FROM requests
+    SELECT id, timestamp, preview, preview_algo, prompt_origin FROM requests ${indexedBy(db, 'idx_requests_prompts', 'idx_requests_session_type_ts_asc')}
      WHERE session_id = ? AND type = 'prompt' AND timestamp <= ? AND (prompt_origin = 'human' OR prompt_origin IS NULL)
      ORDER BY timestamp DESC LIMIT ${ASK_CANDIDATES}
   `).all(sessionId, at) as Array<{ id: string; timestamp: number; preview: string | null; preview_algo: string | null; prompt_origin: 'human' | null }>;
@@ -253,7 +254,7 @@ export function getLastPromptPreviews(db: Database, sessionId: string, at: numbe
 /** 나에게 마지막으로 한 말. 그 뒤에 한 일이 더 있으면 답이 아니라 도중의 말이다(talks.ts 의 답과 같은 기준). */
 function lastAnswer(db: Database, sessionId: string, now: number): string | null {
   const row = db.query(`
-    SELECT timestamp AS at, preview, preview_algo FROM requests
+    SELECT timestamp AS at, preview, preview_algo FROM requests INDEXED BY idx_requests_session_type_ts_asc
      WHERE session_id = ? AND type = 'response' AND timestamp <= ? AND agent_id IS NULL ORDER BY timestamp DESC LIMIT 1
   `).get(sessionId, now) as { at: number; preview: string | null; preview_algo: string | null } | null;
   return row && !hasWorkedAfter(db, sessionId, row.at) ? firstSentence(readable(row.preview, row.preview_algo) ?? '') : null;
@@ -271,7 +272,7 @@ export function readable(value: string | null, algo: string | null): string | nu
 /** 그때 돌던 턴. */
 export function turnAt(db: Database, sessionId: string, at: number): string | null {
   const row = db.query(`
-    SELECT turn_id FROM requests WHERE session_id = ? AND timestamp <= ? AND turn_id IS NOT NULL ORDER BY timestamp DESC LIMIT 1
+    SELECT turn_id FROM requests ${indexedBy(db, 'idx_requests_session_time_type', 'idx_requests_session_timestamp')} WHERE session_id = ? AND timestamp <= ? AND turn_id IS NOT NULL ORDER BY timestamp DESC LIMIT 1
   `).get(sessionId, at) as { turn_id: string } | null;
   return row?.turn_id ?? null;
 }
@@ -282,7 +283,7 @@ export function folderOf(db: Database, sessionId: string, at: number): string | 
   // 압축 뒤의 시작은 그때 일하던 폴더를 적는다.
   const opened = starts.find((e) => e.cwd && e.source !== 'compact')?.cwd;
   const cwd = opened ?? (db.query(`
-    SELECT cwd FROM claude_events WHERE session_id = ? AND timestamp <= ? AND cwd IS NOT NULL ORDER BY timestamp DESC LIMIT 1
+    SELECT cwd FROM claude_events INDEXED BY idx_events_session_time WHERE session_id = ? AND timestamp <= ? AND cwd IS NOT NULL ORDER BY timestamp DESC LIMIT 1
   `).get(sessionId, at) as { cwd: string } | null)?.cwd;
   return cwd ? folderName(cwd) : null;
 }
@@ -292,7 +293,7 @@ const folderName = (cwd: string): string | null => cwd.split(/[\\/]/).findLast((
 /** 여러 대화의 folderOf. 창을 연 기록은 모든 대화의 것을 훑어야 나와서, 대화마다 따로 읽으면 줄 수만큼 느려진다. */
 export function foldersOf(db: Database, sessionIds: string[], at: number): Map<string, string | null> {
   const starts = db.query(`
-    SELECT session_id AS id, cwd FROM claude_events
+    SELECT session_id AS id, cwd FROM claude_events NOT INDEXED
      WHERE rowid IN (SELECT rowid FROM claude_events INDEXED BY idx_events_type_time WHERE event_type = 'SessionStart'
        INTERSECT SELECT rowid FROM claude_events INDEXED BY idx_events_session_time WHERE session_id IN (SELECT value FROM json_each(?)))
        AND timestamp <= ? AND cwd <> '' AND source IS NOT 'compact' ORDER BY timestamp, rowid
