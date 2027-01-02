@@ -14,7 +14,7 @@ import { useView } from '../../components/pane/use-view';
 import { useBeforePaint } from '../../hooks/use-before-paint';
 import { copyTarget } from '../../lib/copy-target';
 import { usePrivacyAlias } from '../../lib/privacy-alias';
-import { useRowsSlide } from '../../lib/settling';
+import { useRowsSlide } from '../../hooks/use-settling';
 import { whenName } from '../../lib/when';
 import { Lit } from './talk-parts';
 import { namesOf } from './talks-rows';

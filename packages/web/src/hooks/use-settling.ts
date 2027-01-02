@@ -1,13 +1,13 @@
 /**
- * lib/settling.ts — 누른 뒤 제자리를 찾아가는 모습: 남는 것은 미끄러지고, 새것은 옅게 나타나고, 빠지는 것은 있던 자리에서 옅어진다
+ * hooks/use-settling.ts — 누른 뒤 제자리를 찾아가는 모습: 남는 것은 미끄러지고, 새것은 옅게 나타나고, 빠지는 것은 있던 자리에서 옅어진다
  *
  * 바뀐 것은 한 번에 다 바뀌어 있고 보이는 자리와 짙기만 움직인다. 도중에 또 누르면 지금 보이는 자리와 짙기에서 다시 간다.
  * 사라지는 것은 베낀 모습이라 눌리지도 읽히지도 않는다. 「동작 줄이기」이거나 animate 가 없으면 바로 바뀐다.
  * 길이는 themes/base.css 의 --move(자리)와 --quick(짙기)이다. 열고 펼치는 것은 lib/opening.ts.
  */
 import { useEffect, useRef, type RefObject } from 'react';
-import { useBeforePaint } from '../hooks/use-before-paint';
-import { canMove, EASE, EASE_SHUT, msOf } from './opening';
+import { useBeforePaint } from './use-before-paint';
+import { canMove, EASE, EASE_SHUT, msOf } from '../lib/opening';
 
 interface Seen { el: HTMLElement; box: DOMRect; dim: number; scrolled: [number, number][] }
 type Looked = Map<string, Seen>;

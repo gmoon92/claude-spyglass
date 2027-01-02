@@ -2,7 +2,7 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { act, useRef, type ReactElement } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
-import { useFadeShut, useFoldSlide, usePanelSlide, useRowsSlide } from '../settling';
+import { useFadeShut, useFoldSlide, usePanelSlide, useRowsSlide } from '../use-settling';
 
 interface Move { el: HTMLElement; name: string; frames: Keyframe[]; cancelled: boolean; onfinish: (() => void) | null; cancel: () => void }
 

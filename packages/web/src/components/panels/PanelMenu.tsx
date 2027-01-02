@@ -3,7 +3,7 @@ import { useEffect, useRef, useState, type KeyboardEvent, type ReactElement, typ
 import { ScreenPortal } from '../ScreenPortal';
 import { useFloatingMenuPosition } from '../use-floating-menu-position';
 import { useWhenHidden } from '../../lib/screen-visible';
-import { useFadeShut } from '../../lib/settling';
+import { useFadeShut } from '../../hooks/use-settling';
 import { useTheme } from '../../themes/theme-store';
 
 export interface PanelMenuItem {

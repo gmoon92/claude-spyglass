@@ -3,7 +3,7 @@ import { useEffect, useRef, useState, type ReactElement, type ReactNode } from '
 import { useTranslation } from 'react-i18next';
 import type { DayUsed } from '@spyglass/types';
 import { usedName } from '../../components/picture/words';
-import { useFadeShut } from '../../lib/settling';
+import { useFadeShut } from '../../hooks/use-settling';
 
 const KINDS = [['input', 'ui:today.kind-input'], ['cache_write', 'ui:today.kind-cache-write'], ['cache_read', 'ui:today.kind-cache-read'], ['output', 'ui:today.kind-output']] as const;
 
