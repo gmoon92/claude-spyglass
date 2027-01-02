@@ -1906,7 +1906,7 @@
   "stat-tooltip.badge.loop": "同一工具连续调用 3次以上",
   "stat-tooltip.badge.slow": "执行时间位于前 5%",
   "stat-tooltip.badge.spike": "token 数超过会话平均值的 2倍",
-  "stat-tooltip.context-growth.desc": "显示此会话在对话过程中发送给 Claude 的内容（上下文）累积了多少。\n• 深色区域是目前已累积的量，浅色区域是距上限的剩余量。\n• 上限是自动压缩基准。基准未知或已超过基准的会话，显示到模型的上限。\n• 接近上限时 Claude Code 会总结之前的对话来缩减（压缩，也可用 /compact）。竖向虚线标出该时点，下一轮次起显示缩减后的用量。悬停该轮次可查看压缩前 → 后的 token。",
+  "stat-tooltip.context-growth.desc": "显示此会话在对话过程中发送给 Claude 的内容（上下文）累积了多少。\n• 深色区域是目前已累积的量，浅色区域是距上限的剩余量。\n• 上限是自动压缩基准。已关闭自动压缩、基准未知或已超过基准的会话，显示到模型的上限。\n• 接近上限时 Claude Code 会总结之前的对话来缩减（压缩，也可用 /compact）。竖向虚线标出该时点，下一轮次起显示缩减后的用量。悬停该轮次可查看压缩前 → 后的 token。",
   "stat-tooltip.context-growth.title": "累计 token",
   "stat-tooltip.err.desc": "工具执行中实际失败的比例。用户主动中断的执行不计入。\n超过 0% 时数字变红，超过 1% 时整个卡片以红色突出显示。",
   "stat-tooltip.err.title": "错误率",
