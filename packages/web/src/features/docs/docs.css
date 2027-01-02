@@ -74,7 +74,7 @@
 .docs-cells s { align-self: start; border-radius: var(--radius-bar); background: var(--call); }
 .docs-cells [data-on] { outline: 1px solid var(--brand-mark); outline-offset: 1px; }
 .docs-tail { text-align: end; font-weight: var(--w-mid); }
-.docs-row[data-fix] .docs-tail { color: var(--call); }
+.docs-tail[data-bad] { color: var(--call); }
 
 /* ── 「또」 하나 ── */
 .docs-head { display: flex; align-items: center; justify-content: space-between; gap: var(--space-4); }

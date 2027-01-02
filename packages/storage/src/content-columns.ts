@@ -89,7 +89,7 @@ export const CONTENT_COLUMNS: Record<string, ContentPolicy> = {
   'anomaly_thresholds.notes': small(2_048),
   'model_limits.notes': small(2_048),
   'project_aliases.note': small(1_024),
-  'metadata.value': small(32_768), // 가장 큰 것은 알림 기록(alerts.log) 50개
+  'metadata.value': small(262_144), // 가장 큰 것은 「문서」의 지난 목록(docs_health.list). 문서 하나에 200바이트쯤
   '_migrations.filename': small(256),
   '_migrations.app_version': small(64),
 };

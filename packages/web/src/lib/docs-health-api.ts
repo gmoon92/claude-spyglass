@@ -270,6 +270,9 @@ export interface DocsHealth {
   project_alias_no?: Record<string, number>;
 }
 
+/** 목록이 쓰는 것만. 세는 동안 서버가 마지막 셈에서 남긴 것을 이 모양으로 준다. */
+export type DocsList = Pick<DocsHealth, 'rule_hits'> & { overview: Pick<DocsOverview, 'docs' | 'uses'> | null };
+
 // ── 정규화 ────────────────────────────────────────────────────────────────────
 type Obj = Record<string, unknown>;
 
@@ -450,6 +453,12 @@ export function docPathOf(row: Pick<DocHealthRow, 'real_path' | 'locations'>): s
   return row.real_path ?? row.locations.find((l) => l.file_path)?.file_path ?? null;
 }
 
+/** 세는 동안 받은 지난 목록. 없거나 모양이 틀리면 null. */
+function parseList(raw: unknown): DocsList | null {
+  if (!isObj(raw) || !Array.isArray(raw.uses)) return null;
+  return { rule_hits: rows(raw.rule_hits, parseRuleHit), overview: { docs: rows(raw.docs, parseDocRow), uses: rows(raw.uses, parseUse) } };
+}
+
 /** 응답 data → DocsHealth. 모양이 틀리면 null(읽지 못함). */
 export function parseDocsHealth(raw: unknown): DocsHealth | null {
   if (!isObj(raw)) return null;
@@ -579,14 +588,14 @@ function buildUrl(q: DocsHealthQuery): string {
 
 /**
  * 한 번 읽은 결과. 서버는 계산을 Worker 로 돌리고 지난 값을 먼저 준다(stale-while-revalidate):
- *  - 202 `{status:'computing', retry_after_ms}` = 이 매개변수 값이 아직 없다(계산 시작함) → computing
+ *  - 202 `{status:'computing', retry_after_ms, list}` = 이 매개변수 값이 아직 없다(계산 시작함) → computing. list 는 지난 목록
  *  - 200 `{status:'stale', data}` = 지난 값, 서버가 다시 계산 중 → ready + stale
  *  - 200 `{status:'ready' | 없음, data}` = 지금 값(옛 서버는 status 가 없다) → ready
  * 실패(HTTP 오류·!success·모양 틀림·네트워크·abort·시간 초과)는 null.
  */
 export type DocsHealthRead =
   | { kind: 'ready'; data: DocsHealth; stale: boolean; retryAfterMs: number }
-  | { kind: 'computing'; retryAfterMs: number };
+  | { kind: 'computing'; retryAfterMs: number; list: DocsList | null };
 
 export function retryAfter(v: unknown): number {
   if (!isNum(v) || v <= 0) return RETRY_DEFAULT_MS;
@@ -602,10 +611,10 @@ const sharedHealth = sharedRead<DocsHealthRead>(async (url, signal) => {
     const timeout = AbortSignal.timeout(TIMEOUT_MS);
     const res = await fetch(url, { signal: AbortSignal.any([signal, timeout]) });
     if (!res.ok) return null;
-    const json = (await res.json()) as { success?: boolean; status?: unknown; data?: unknown; retry_after_ms?: unknown };
+    const json = (await res.json()) as { success?: boolean; status?: unknown; data?: unknown; list?: unknown; retry_after_ms?: unknown };
     if (!json.success) return null;
     const retryAfterMs = retryAfter(json.retry_after_ms);
-    if (res.status === 202 || json.status === 'computing') return { kind: 'computing', retryAfterMs };
+    if (res.status === 202 || json.status === 'computing') return { kind: 'computing', retryAfterMs, list: parseList(json.list) };
     const data = parseDocsHealth(json.data);
     return data ? { kind: 'ready', data, stale: json.status === 'stale', retryAfterMs } : null;
   } catch {
@@ -626,6 +635,11 @@ export interface DocsHealthState {
   status: DocsHealthStatus;
   /** ready 일 때만 값이 있다. */
   data: DocsHealth | null;
+  /**
+   * 세는 동안(loading) 먼저 보일 지난 목록. 다른 값은 없으니 목록에만 쓴다. 아직 모르면 없고, 없는 것을 알았으면 null 이다.
+   * null 은 두 번째 물음에도 세는 중일 때 준다. 첫 셈이 금방 끝나면 제 차례로 세우는 것이 낫다.
+   */
+  early?: DocsList | null;
   /** refresh() 로 다시 읽는 중이거나 서버가 지난 값을 주고 다시 계산하는 중 — 보던 값은 그대로 둔다. */
   refreshing: boolean;
   /** 마지막 읽기가 실패했는데 보던 값(data)을 두고 있다. */
@@ -659,7 +673,7 @@ export function useDocsHealth(query: DocsHealthQuery, rangeName?: string): DocsH
   const key = buildUrl({ from, to, project });
   const view = viewKey('docs-health', rangeName ?? `${from}-${to}`, project);
 
-  const initial = (k: string): { key: string; status: DocsHealthStatus; data: DocsHealth | null; refreshing: boolean; failed?: boolean } => {
+  const initial = (k: string): { key: string; status: DocsHealthStatus; data: DocsHealth | null; refreshing: boolean; failed?: boolean; early?: DocsList | null } => {
     const cached = lastOf(view);
     return cached ? { key: k, status: 'ready', data: cached, refreshing: true } : { key: k, status: 'loading', data: null, refreshing: false };
   };
@@ -679,7 +693,9 @@ export function useDocsHealth(query: DocsHealthQuery, rangeName?: string): DocsH
     let here = true;
     const started = Date.now();
     let timer: ReturnType<typeof setTimeout> | undefined;
+    let asked = 0;
     const read = (): void => {
+      asked++;
       void latestRead('docs-health', view, (signal) => readDocsHealth({ from, to, project }, signal)).then((r) => {
         if (r?.kind === 'ready') putView(view, r.data);
         if (!here) return;
@@ -692,6 +708,7 @@ export function useDocsHealth(query: DocsHealthQuery, rangeName?: string): DocsH
               : { key, status: 'unreadable', data: null, refreshing: false }));
             return;
           }
+          if (r.list || asked > 1) setState((prev) => (prev.key === key && prev.status === 'loading' && !prev.early ? { ...prev, early: r.list } : prev));
           timer = setTimeout(read, r.retryAfterMs);
           return;
         }
@@ -718,5 +735,5 @@ export function useDocsHealth(query: DocsHealthQuery, rangeName?: string): DocsH
   if (state.key !== key || cached) {
     return cached ? { status: 'ready', data: cached, refreshing: true, view, refresh } : { status: 'loading', data: null, refreshing: false, view, refresh };
   }
-  return { status: state.status, data: state.data, refreshing: state.refreshing, failed: state.failed, view, refresh };
+  return { status: state.status, data: state.data, early: state.early, refreshing: state.refreshing, failed: state.failed, view, refresh };
 }

@@ -40,6 +40,8 @@ export const sorted = (rows: readonly WeaveRow[], order: Order): WeaveRow[] => [
 
 /** 접어 두는 줄들. */
 export const FOLDS = ['once', 'unused', 'unsure', 'gone'] as const;
+/** 줄이 선 뒤에 늦게 온 줄이 들 곳. 먼저 선 줄이 밀리지 않게 접은 줄과 맨 끝에만 든다. */
+export const lateFold = ({ state, days }: WeaveRow): (typeof FOLDS)[number] | 'rest' => (state !== 'used' ? state : days === 1 ? 'once' : 'rest');
 
 export interface FirstLook extends Record<(typeof FOLDS)[number], WeaveRow[]> {
   /** 고칠 것. 안 불린 때가 많은 것부터이고, 같으면 한 번도 안 불린 것이 먼저다. */
