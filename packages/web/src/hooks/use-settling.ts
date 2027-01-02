@@ -114,43 +114,28 @@ function look(els: Iterable<HTMLElement>, nameOf: (el: HTMLElement) => string, p
   return seen;
 }
 
-const isSame = (a: DOMRect, b: DOMRect): boolean => Math.abs(a.top - b.top) < 1 && Math.abs(a.left - b.left) < 1;
-
 /**
- * 본 것에서 지금 있는 것으로 잇는다.
+ * 본 것에서 지금 있는 것으로 잇는다. 패널과, 접고 펴는 것의 밑이 쓴다.
  * @param how.from 새것이 나타나는 모습. 안 주면 옅은 데서 나타난다.
  * @param how.isCut 속을 잘라 보여 겹치지 않는다. 비치는 패널에서 네모가 보이지 않게 줄에 바탕을 입히지 않는다.
  */
-function settle(was: Looked, els: readonly HTMLElement[], nameOf: (el: HTMLElement) => string, place: Element, { from, isCut = false }: { from?: Keyframe; isCut?: boolean } = {}): void {
+function settle(was: Looked, els: readonly HTMLElement[], nameOf: (el: HTMLElement) => string, place: Element, { from, isCut = false }: { from?: Keyframe; isCut?: boolean }): void {
   const view = windowOf(place);
   els.forEach(stop);
   const now = els.map((el): [HTMLElement, DOMRect] => [el, el.getBoundingClientRect()]);
   const stays = new Set(els.map(nameOf));
-  const isNew = (el: HTMLElement): boolean => { const seen = was.get(nameOf(el)); return !seen || !isIn(seen.box, view); };
-  const fresh = from || isCut ? [] : now.filter(([el]) => isNew(el)).map(([, box]) => box);
-  const left: DOMRect[] = [];
   for (const [name, seen] of was) {
     const isGhost = ghosts.has(seen.el);
-    // 바로 그 자리에 새 줄이 서면 둘을 함께 옅게 하지 않는다. 두 글이 포개진다.
-    if (isGhost && (stays.has(name) || fresh.some((box) => isSame(box, seen.box)))) gone(seen.el);
-    else if (!stays.has(name) && fresh.some((box) => isSame(box, seen.box))) continue;
-    else if (!isGhost && !stays.has(name) && !seen.el.isConnected && isIn(seen.box, view)) { fade(seen, place, name); left.push(seen.box); }
+    if (isGhost && stays.has(name)) gone(seen.el);
+    else if (!isGhost && !stays.has(name) && !seen.el.isConnected && isIn(seen.box, view)) fade(seen, place, name);
   }
   const ground = isCut ? '' : groundOf(place);
-  const stood = [...was.values()].filter((seen) => isIn(seen.box, view) && !now.some(([el, box]) => el === seen.el && isIn(box, view))).map((seen) => seen.box);
   for (const [el, box] of now) {
     if (!canMove(el) || !isIn(box, view)) continue;
     const seen = was.get(nameOf(el));
-    const worn = ground && solidOf(getComputedStyle(el).backgroundColor) === 0 ? { backgroundColor: ground } : {};
     if (!seen && from) { play(el, [from, { transform: 'none', opacity: 1 }], '--move'); continue; }
-    // 긴 목록의 먼 데서 오는 줄은 미끄러지지 않는다. 빠진 줄의 자리에 서면 바탕으로 덮어 두 글이 포개지지 않게 한다.
-    if (!seen || (!from && isNew(el))) {
-      // 줄이 거의 다 바뀌는 정렬에서 목록이 비어 보이지 않게, 줄이 있던 자리는 반쯤 짙은 데서 시작한다.
-      const dim = fresh.length > 0 && stood.some((b) => isSame(b, box)) ? .5 : 0;
-      const over = left.some((b) => Math.abs(b.top - box.top) < box.height && Math.abs(b.left - box.left) < box.width) ? worn : {};
-      play(el, [{ opacity: dim, ...over }, { opacity: 1, ...over }], '--quick');
-      continue;
-    }
+    if (!seen || (!from && !isIn(seen.box, view))) { play(el, [{ opacity: 0 }, { opacity: 1 }], '--quick'); continue; }
+    const worn = ground && solidOf(getComputedStyle(el).backgroundColor) === 0 ? { backgroundColor: ground } : {};
     const [x, y] = [seen.box.left - box.left, seen.box.top - box.top];
     if (x || y) play(el, [{ transform: `translate(${x}px, ${y}px)`, ...worn }, { transform: 'none', ...worn }], '--move');
     if (seen.dim < 1) play(el, [{ opacity: seen.dim }, { opacity: 1 }], '--quick');
@@ -183,17 +168,45 @@ function isMostlySame(was: Looked, els: readonly HTMLElement[], place: Element):
   return same * 2 >= Math.max(before.length, now.size);
 }
 
-/** 남은 줄끼리의 차례가 그대로인가. 차례가 바뀌면 줄이 엇갈려 지나가며 글이 포개진다. */
-function isSameOrder(was: Looked, els: readonly HTMLElement[]): boolean {
-  const names = els.map(rowName), now = new Set(names);
-  const before = [...was].filter(([name, seen]) => now.has(name) && !ghosts.has(seen.el)).map(([name]) => name);
-  const kept = new Set(before);
-  return names.filter((name) => kept.has(name)).every((name, i) => name === before[i]);
+/** seen: 화면에서 보이던 줄이면 그때의 모습. y: 제자리에서 이만큼 벗어난 데서 떠난다. */
+interface Step { el: HTMLElement; box: DOMRect; seen: Seen | null; y: number }
+
+/**
+ * 줄마다 어디서 떠나나. 새 줄과 먼 데서 오는 줄은 바로 위의 줄과 같은 만큼 밀려 있다가 함께 간다.
+ * 모두 같은 곡선으로 가므로, 떠날 때 겹치지 않으면 가는 동안에도 겹치지 않는다. 떠날 때 겹치는 줄이 있으면 null.
+ */
+function stepsOf(was: Looked, els: readonly HTMLElement[], view: { top: number; bottom: number }): Step[] | null {
+  let y = 0;
+  const steps = els.map((el): Step => {
+    const [box, before] = [el.getBoundingClientRect(), was.get(rowName(el))];
+    const seen = before && isIn(before.box, view) ? before : null;
+    if (seen) y = seen.box.top - box.top;
+    return { el, box, seen, y };
+  }).filter(({ box }) => isIn(box, view));
+  return steps.every((to, i) => i === 0 || steps[i - 1].box.bottom + steps[i - 1].y <= to.box.top + to.y + 1) ? steps : null;
+}
+
+function slideRows(was: Looked, steps: readonly Step[], stays: ReadonlySet<string>, place: Element, view: { top: number; bottom: number }): void {
+  const left = [...was].filter(([name]) => !stays.has(name));
+  for (const [name, seen] of was) {
+    const { el, box } = seen;
+    // 다른 줄이 지나가는 자리에서는 옅어지지 않고 바로 없어진다. 두 글이 포개진다.
+    const isCrossed = steps.some((to) => to.box.top + Math.min(to.y, 0) < box.bottom - 1 && to.box.bottom + Math.max(to.y, 0) > box.top + 1);
+    if (ghosts.has(el)) { if (stays.has(name) || isCrossed) gone(el); }
+    else if (!stays.has(name) && !isCrossed && !el.isConnected && isIn(box, view)) fade(seen, place, name);
+  }
+  for (const { el, box, seen, y } of steps) {
+    if (!canMove(el)) continue;
+    if (y) play(el, [{ transform: `translate(0px, ${y}px)` }, { transform: 'none' }], '--move');
+    // 줄이 있던 자리에 서는 새 줄은 목록이 비어 보이지 않게 반쯤 짙은 데서 시작한다.
+    const dim = seen ? seen.dim : left.some(([, of]) => isIn(of.box, view) && Math.abs(of.box.top - box.top - y) < 1) ? .5 : 0;
+    if (dim < 1) play(el, [{ opacity: dim }, { opacity: 1 }], '--quick');
+  }
 }
 
 /**
  * 거르기, 제외와 되돌리기. 줄마다 data-slides 에 바뀌지 않는 이름을 적는다.
- * 줄이 거의 다 바뀌거나 차례가 바뀌면 눈으로 따라갈 수 없어 바로 바뀐다. 정렬은 key 에 넣지 않는다.
+ * 줄이 거의 다 바뀌거나, 차례가 바뀌거나 사이에 줄이 끼어 서로 겹치면 바로 바뀐다. 정렬은 key 에 넣지 않는다.
  * @param box 줄을 담은 칸. 빠지는 줄의 모습도 이 안에 잠깐 놓인다.
  * @param key 거른 것의 이름. 이것이 바뀐 그리기에서만 움직인다. 새 기록이 들어와 밀린 것으로는 움직이지 않게, 줄의 이름을 이어 붙여 주지 않는다.
  */
@@ -201,9 +214,10 @@ export function useRowsSlide(box: RefObject<HTMLElement>, key: string): void {
   useSettle(key, () => box.current && look(rowsIn(box.current), rowName, box.current), (was) => {
     const place = box.current;
     if (!place) return;
-    const rows = rowsIn(place);
-    if (isMostlySame(was, rows, place) && isSameOrder(was, rows)) { settle(was, rows, rowName, place); return; }
+    const [rows, view] = [rowsIn(place), windowOf(place)];
     rows.forEach(stop);
+    const steps = isMostlySame(was, rows, place) ? stepsOf(was, rows, view) : null;
+    if (steps) { slideRows(was, steps, new Set(rows.map(rowName)), place, view); return; }
     [...ghosts].filter(([, of]) => of.place === place).forEach(([copy]) => gone(copy));
   });
 }

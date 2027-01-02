@@ -1,4 +1,4 @@
-/** stone-carry.test.ts — 돌 테마: 기간을 바꾸면 기둥과 돌이 한 장 만에 갈리지 않고, 같은 자리에 서 있던 높이에서 이어진다. */
+/** stone-carry.test.ts — 돌 테마: 기간을 바꾸면 기둥과 뒤의 언덕이 한 장 만에 갈리지 않고, 같은 자리에 서 있던 높이에서 이어진다. 돌은 첫 장부터 제자리다. */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { paper } from '../../test-support/drawn-pictures';
 import { HOURS, MONTH, MOVE, WEEK, at, days, openDay, runFrames, today, type Day } from '../../test-support/range-pictures';
@@ -8,8 +8,10 @@ const GROUND = 630;
 type Bar = { x: number; h: number };
 /** 세운 기둥, 가는 동안 그린 기둥, 그린 돌(가운데), 적은 글. 세운 것은 새 그림을 만들 때만 생긴다. */
 let built: Bar[] = [], moving: Bar[] = [], stones: { x: number; y: number; r: number }[] = [], written: string[] = [];
+/** 그린 언덕의 높이. 가로로 2 마다 한 점씩 이은 길이다. */
+let hills: Bar[][] = [];
 let frames: ReturnType<typeof runFrames>;
-const clean = (): void => { built = []; moving = []; stones = []; written = []; };
+const clean = (): void => { built = []; moving = []; stones = []; written = []; hills = []; };
 const onGround = (y: number, h: number): boolean => Math.abs(y + h - GROUND) < .01;
 /** 그 자리를 차지한 기둥의 높이. 사이의 틈은 가까운 기둥의 것이고, 두 기둥의 경계이면 둘 다다. 쓰지 않은 날에는 기둥이 없다. */
 const heightsAt = (of: Bar[], x: number): number[] => {
@@ -32,6 +34,10 @@ beforeEach(() => {
       if (of.length === 5 && of[3] === of[4] && this.isConnected) stones.push({ x: of[1] + of[3] / 2, y: of[2] + of[3] / 2, r: of[3] / 1.5 * .415 });
     };
     page.fillRect = (x: number, y: number, w: number, h: number) => { if (w > 2 && w < 60 && h > .5 && onGround(y, h)) moving.push({ x: x + w / 2, h }); };
+    let path: Bar[] = [];
+    page.beginPath = () => { path = []; };
+    page.lineTo = (x: number, y: number) => { path.push({ x, h: GROUND - y }); };
+    page.fill = () => { if (path.length > 200) hills.push(path); };
     page.fillText = (text: string) => { written.push(text); };
     return page as never;
   } as never);
@@ -67,20 +73,16 @@ describe('돌은 앞 그림의 높이에서 이어진다', () => {
     expect(frames.waiting(), '다 서면 장마다 그리지 않는다').toBe(0);
     picture.destroy();
   });
-  it('하루로 바꾸면 돌이 앞 기둥의 높이 안에서 시작해 제자리로 간다', async () => {
+  it('하루로 바꾸면 돌은 첫 장부터 제자리에 있고, 뒤의 언덕만 앞 기둥의 높이에서 시작한다', async () => {
     const before = await stood(WEEK), after = await stood(HOURS), picture = await open(WEEK);
     picture.update(HOURS);
-    expect(stones).toHaveLength(after.stones.length);
-    for (const { x, y } of stones) expect(GROUND - y).toBeLessThan(Math.max(...heightsAt(before.built, x)) + 1);
-    const first = stones.map((s) => s.y);
-    frames.frame(60);
-    stones.forEach((s, i) => {
-      const ends = [first[i], after.stones[i].y].sort((p, q) => p - q);
-      expect(s.y).toBeGreaterThan(ends[0] - .01);
-      expect(s.y).toBeLessThan(ends[1] + .01);
-    });
-    frames.frame(MOVE);
-    expect(stones).toEqual(after.stones);
+    const hillAt = (x: number): number => Math.max(...hills.map((of) => of.reduce((best, q) => (Math.abs(q.x - x) < Math.abs(best.x - x) ? q : best)).h));
+    for (const { x, h } of before.built) expect(hillAt(x), `${x}`).toBeGreaterThan(h - 1);
+    for (const ms of [0, 40, 60, MOVE]) {
+      if (ms) frames.frame(ms);
+      expect(stones, `${ms}`).toEqual(after.stones);
+    }
+    expect(frames.waiting()).toBe(0);
     picture.destroy();
   });
   it('하루에서 한 주로 바꾸면 기둥이 쌓인 돌의 높이에서 시작한다', async () => {

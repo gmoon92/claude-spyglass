@@ -130,7 +130,7 @@ describe('다듬을 것', () => {
     await press(button('ui:pane.undo', row));
     expect(names()).toContain(first.name);
   });
-  it('제외하고 되돌릴 때 남은 줄과 그 밑의 것이 미끄러진다. 고르기만 하면 움직이지 않는다', async () => {
+  it('제외하면 남은 줄과 그 밑의 것이 미끄러지고, 되돌리면 사이에 끼어 바로 바뀐다. 고르기만 하면 움직이지 않는다', async () => {
     answer = { ...trimTwelve, items: trimTwelve.items.slice(0, 5) };
     await render(<TodoPanel />);
     const { slid, stop } = watchSlides();
@@ -145,7 +145,7 @@ describe('다듬을 것', () => {
       expect(slid).not.toContain(first);
       slid.length = 0;
       await press(button('ui:pane.undo'));
-      expect(slid).toContain(third);
+      expect([names().length, slid]).toEqual([5, []]);
     } finally { stop(); }
   });
   it('저장하지 못하면 그것이 펴진 채로 까닭이 보인다. 다섯 밖의 것과 하나뿐이던 되돌리기도 그렇다', async () => {
