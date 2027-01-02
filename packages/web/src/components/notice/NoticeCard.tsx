@@ -3,12 +3,13 @@
  *
  * 차례는 그림, 제목, 한 줄, 알릴 말, 링크, 큰 단추, 작은 단추다. 글은 한 칸에 152px 이고, 넘치면 글자를 줄이지 말고 글을 줄인다.
  * 네 언어의 높이가 같도록 알릴 말은 한 줄이어도 늘 두 줄의 자리를 잡는다. 없는 것은 자리도 없다.
- * 뜰 때 초점을 가져오지 않는다. Esc 는 초점이 카드 안에 있을 때만 닫는다.
+ * 뜰 때 초점을 가져오지 않는다. 안에 있던 초점은 use-notice-focus 가 지킨다. Esc 는 초점이 카드 안에 있을 때만 닫는다.
  * 어디에 놓을지는 app/window/SideMenu.tsx 가 정한다.
  */
 import { useState, type KeyboardEvent, type ReactElement } from 'react';
 import { Icon } from '../kit/Icon';
 import { NoticeView, type NoticePicture } from './NoticeView';
+import type { NoticeFocus } from './use-notice-focus';
 import '../kit/kit.css';
 import './notice.css';
 
@@ -38,7 +39,7 @@ export interface Notice {
 /** full: 그림까지, low: 낮은 그림, bare: 그림 없이, out: 메뉴 옆에 편 것. */
 export type NoticeFit = 'full' | 'low' | 'bare' | 'out';
 
-export function NoticeCard({ notice, fit }: { notice: Notice; fit: NoticeFit }): ReactElement {
+export function NoticeCard({ notice, fit, focus }: { notice: Notice; fit: NoticeFit; focus?: NoticeFocus }): ReactElement {
   const { title, picture, line, note, wrong, link, act, rest = [], more, onEsc } = notice;
   const [reading, setReading] = useState(false);
   const onKeyDown = (e: KeyboardEvent): void => {
@@ -49,7 +50,7 @@ export function NoticeCard({ notice, fit }: { notice: Notice; fit: NoticeFit }):
     onEsc();
   };
   return (
-    <section className="notice-card kit" aria-label={title} data-notice={notice.id} data-fit={fit} onKeyDown={onKeyDown}>
+    <section className="notice-card kit" aria-label={title} data-notice={notice.id} data-fit={fit} tabIndex={-1} onKeyDown={onKeyDown} {...focus}>
       {picture ? <NoticeView {...picture} /> : null}
       <div className="notice-say" role="status">
         <h3>{title}</h3>

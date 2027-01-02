@@ -11,7 +11,7 @@ import { useTranslation } from 'react-i18next';
 import { useShownShares } from '../../components/frame/rewind';
 import { TopTalks } from '../../components/frame/TopTalks';
 import { Icon } from '../../components/kit/Icon';
-import { NoticeCard, NoticeView, useNoticeFit, useUnfold, type Notice } from '../../components/notice';
+import { NoticeCard, NoticeView, useNoticeFit, useNoticeFocus, useUnfold, type Notice } from '../../components/notice';
 import { useTheme } from '../../themes/theme-store';
 import { PageIcon } from './icons';
 import { MENU_PAGES, PAGE_NAME_KEYS, type Page } from './pages';
@@ -49,10 +49,11 @@ export function SideMenu({ page, todo, note, card = null, asking = false, hidden
   const { open, toggle } = useUnfold(card);
   const rows = useShownShares().length;
   const fit = useNoticeFit(nav, card, slim || hidden, [i18n.language, attributes['data-theme'], talks && rows, note?.kind].join());
+  const focus = useNoticeFocus();
   const line = note && !(note.kind === 'update' && card && card.id !== 'star') ? <NoteLine note={note} asking={asking} onNote={onNote} /> : null;
   const chip = card && fit === 'chip' ? <NoticeChip notice={card} slim={slim} open={open} onToggle={toggle} /> : null;
   const out = card && chip && open ? (
-    <div className="notice-out" data-beside={hidden ? 'alone' : slim ? 'slim' : 'wide'} {...attributes}><NoticeCard notice={card} fit="out" /></div>
+    <div className="notice-out" data-beside={hidden ? 'alone' : slim ? 'slim' : 'wide'} {...attributes}><NoticeCard notice={card} fit="out" focus={focus} /></div>
   ) : null;
   const nameOf = (p: Page): string => t((slim && SHORT_NAME_KEYS[p]) || PAGE_NAME_KEYS[p]);
   if (hidden) return line || chip ? <><div className="win-note-alone" {...attributes}>{line}{chip}</div>{out}</> : null;
@@ -71,7 +72,7 @@ export function SideMenu({ page, todo, note, card = null, asking = false, hidden
       {talks && !slim ? <TopTalks /> : null}
       <div className="win-side-end">
         {line}
-        {card && fit !== 'chip' ? <NoticeCard notice={card} fit={fit} /> : chip}
+        {card && fit !== 'chip' ? <NoticeCard notice={card} fit={fit} focus={focus} /> : chip}
         {item('settings', slim ? nameOf('settings') : t('ui:window.look-settings'), null)}
       </div>
     </nav>
