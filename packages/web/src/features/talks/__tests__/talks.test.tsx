@@ -507,6 +507,35 @@ describe('화면', () => {
     expect([q('[aria-pressed=true]')?.textContent, localStorage.getItem('spyglass:talks-sort')]).toEqual(['ui:talks.sort.full', 'full']);
   });
 
+  it('정렬을 바꾼 답이 온 그때 줄이 옛 자리에서 미끄러진다. 누른 때에는 움직이지 않는다', async () => {
+    const slid: [string, unknown][] = [];
+    const rowsIn = (): HTMLElement[] => [...container.querySelectorAll<HTMLElement>('[data-slides]')];
+    Object.defineProperty(HTMLElement.prototype, 'animate', { configurable: true, value(this: HTMLElement, [from]: Keyframe[]) {
+      if (this.dataset.slides && from.transform) slid.push([this.dataset.slides, from.transform]);
+      return { cancel: () => undefined };
+    } });
+    const boxes = vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function (this: Element) {
+      const at = rowsIn().indexOf(this as HTMLElement);
+      return at < 0 ? new DOMRect(0, 0, 300, 600) : new DOMRect(0, at * 50, 300, 50);
+    });
+    try {
+      await open();
+      talks = [talk('b', 2, { full: 0.82 }), talk('a', 1)];
+      const answer = vi.mocked(fetch).getMockImplementation()!;
+      let release = (): void => undefined;
+      vi.mocked(fetch).mockImplementation((input, init) => (String(input).includes('sort=full')
+        ? new Promise((done) => { release = () => done(answer(input, init)); }) : answer(input, init)));
+      await click('ui:talks.sort.full');
+      expect([names(), slid]).toEqual([['이름 a', '이름 b'], []]);
+      await act(async () => release());
+      await settle();
+      expect([names(), slid]).toEqual([['이름 b', '이름 a'], [['b', 'translate(0px, 50px)'], ['a', 'translate(0px, -50px)']]]);
+    } finally {
+      boxes.mockRestore();
+      delete (HTMLElement.prototype as { animate?: unknown }).animate;
+    }
+  });
+
   it('작은 그림의 색은 늘 하루의 다섯에서 온다. 그 값이 없거나 한 주를 골라 두었으면 따로 읽는다', async () => {
     const day = (): string[] => asked.filter((x) => x.startsWith('/api/picture/day'));
     await open();
