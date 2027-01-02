@@ -7,6 +7,8 @@ import { i18next } from '../../lib/i18n';
 import { setPrivacyMask } from '../../lib/privacy-mask';
 import { msg } from '../../test-support/locales';
 import { addPlainTheme } from '../../test-support/plain-theme';
+import { useThemeStore } from '../../themes/theme-store';
+import type { PictureOptions, ThemePictures } from '../../themes/types';
 import { MenuBar } from '../MenuBar';
 
 const NOW = Date.UTC(2027, 0, 1, 12); // 금요일. 시험은 UTC 로 돈다
@@ -199,4 +201,18 @@ it('앱에 높이를 알리고 Esc, ⌘O, ⌘Q 를 넘긴다', async () => {
   for (const init of [{ key: 'Escape' }, { key: 'o', metaKey: true }, { key: 'q', metaKey: true }]) act(() => { document.dispatchEvent(new KeyboardEvent('keydown', init)); });
   expect(bridge.act.mock.calls.map(([name]) => name)).toEqual(['close', 'open', 'quit']);
   vi.restoreAllMocks();
+});
+
+it.each([['평소', []], ['물음이 서서 낮아졌을 때', [ask]]])('풍경은 오른쪽 끝에 서는 해와 달, 지금의 산이 잘리지 않게 그 옆을 비운다: %s', async (_when, waiting) => {
+  const given: PictureOptions[] = [];
+  const pictures = { day: (_: HTMLElement, __: unknown, o: PictureOptions) => { given.push(o); return { update() {}, set() {}, hit: () => null, destroy() {} }; } } as unknown as ThemePictures;
+  const sizes = [vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockReturnValue(380), vi.spyOn(HTMLElement.prototype, 'clientHeight', 'get').mockReturnValue(168)];
+  const was = useThemeStore.getState().shown;
+  useThemeStore.setState({ shown: { name: 'landscape', pictures } });
+  now({ waiting });
+  await show();
+  expect(given.at(-1)?.inset?.right).toBeGreaterThanOrEqual(40);
+  act(() => root.render(null));
+  act(() => useThemeStore.setState({ shown: was }));
+  sizes.forEach((size) => size.mockRestore());
 });
