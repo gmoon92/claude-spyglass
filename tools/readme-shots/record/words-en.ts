@@ -61,5 +61,5 @@ export const words: Words = {
     'report-writing': 'Writes reports conclusion first. Use for reports, summaries and slides.', 'screen-words': 'Keeps interface text short and clear. Use when editing buttons and help text.', 'make-table': 'Builds tables that start with the total. Use to compare numbers.',
     'run-tests': 'Runs only the tests for what changed.', worksheet: 'Makes a worksheet with its answer key. Use for class materials.', translate: 'Translates between English and French and keeps terms consistent.',
   },
-  code: { done: 'Done\n', was: 'The old text', now: 'The new text', fresh: 'A new draft\n', a: 'a', b: 'b', report: 'report', budget: 'budget.csv', total: 'total', amount: 'amount', remove: 'Delete the old search file', coupon: 'Add the coupon calculation', ask: 'Apply the coupon only once, after the total is final' },
+  code: { done: 'Done\n', was: 'The old text', now: 'The new text', fresh: 'A new draft\n', a: 'a', b: 'b', report: 'report', budget: 'budget.csv', total: 'total', amount: 'amount', remove: 'Delete the old search file', coupon: 'Add the coupon calculation', ask: 'Apply the coupon only once, after the total is final', reply: 'The coupon is now applied once, after the full total is worked out.' },
 };

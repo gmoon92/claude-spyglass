@@ -15,7 +15,7 @@ import { parseArgs } from 'node:util';
 import { copyCode } from './copy-code';
 import { strangeWords } from './language';
 import { early, MENUBAR, WORDS } from './page';
-import { LANGS, NOW, SCENES, WORK, type Lang, type Scene } from './scenes';
+import { CART, LANGS, NOW, SCENES, WORK, type Lang, type Scene } from './scenes';
 import { freshWork, removeWork } from './work-folder';
 
 const HERE = import.meta.dir, REPO = resolve(HERE, '../..');
@@ -79,15 +79,19 @@ async function startServer(lang: Lang, asks: boolean): Promise<void> {
     },
   });
   await until('서버가 켜지지 않았다', 45, () => { if (server?.exitCode !== null) throw new Error(`서버가 꺼졌다\n${readFileSync(join(state, 'server.log'), 'utf8').slice(-2_000)}`); return answers(); }, () => readFileSync(join(state, 'server.log'), 'utf8').slice(-2_000));
-  // 하루 합계, 반복되는 문제, 코드 찾기는 켠 서버가 채운다. 수가 더 늘지 않을 때 찍는다.
-  let before = '', same = 0;
-  await until('기록을 다 채우지 못했다', 120, async () => {
-    const [again, talks] = await Promise.all(['/api/again', '/api/talks?limit=5'].map((p) => fetch(origin + p).then((r) => r.json(), () => null))) as Array<{ data?: { filling?: boolean; rows?: unknown[] } } | null>;
-    const text = JSON.stringify(again?.data?.rows);
-    same = text === before && (again?.data?.rows?.length ?? 0) > 0 && again?.data?.filling === false && talks?.data?.filling === false ? same + 1 : 0;
+  // 하루 합계, 반복되는 문제, 코드 이력은 켠 서버가 채운다. 다 채우고 수가 더 늘지 않을 때 찍는다.
+  const asked = ['/api/again', '/api/talks?limit=5', `/api/code/file?${new URLSearchParams({ path: CART })}`];
+  let before = '', same = 0, left = '';
+  await until('기록을 다 채우지 못해 찍지 않는다', 120, async () => {
+    const got = await Promise.all(asked.map((p) => fetch(origin + p).then((r) => r.json(), () => null))) as Array<{ data?: { filling?: boolean; rows?: unknown[]; edits?: unknown[] } } | null>;
+    const [again, , code] = got, found = [again?.data?.rows?.length ?? 0, code?.data?.edits?.length ?? 0];
+    const filling = ['반복되는 문제', '대화', '코드 이력'].filter((_, i) => got[i]?.data?.filling !== false);
+    left = filling.length > 0 ? `채우는 중이거나 답이 없는 것: ${filling.join(', ')}` : `반복되는 문제 ${found[0]}건, 코드 고침 ${found[1]}건에서 멈추거나 바뀌었다`;
+    const text = JSON.stringify([again?.data?.rows, found]);
+    same = text === before && filling.length === 0 && found.every((n) => n > 0) ? same + 1 : 0;
     before = text;
     return same >= 4;
-  });
+  }, () => left);
 }
 
 async function stopServer(): Promise<void> {

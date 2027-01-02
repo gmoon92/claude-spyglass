@@ -9,6 +9,8 @@ export const NOW = new Date(2026, 11, 29, 14, 20).getTime();
 
 /** 대화가 일한 폴더. 그림에 찍히므로 사람 이름이 없는 자리다. */
 export const WORK = '/private/var/tmp/acme';
+/** code 그림이 여는 파일. */
+export const CART = `${WORK}/shop/src/cart.ts`;
 
 export interface Scene {
   name: string;
@@ -31,7 +33,7 @@ export const SCENES: Scene[] = [
   { ...today, name: 'today-light', theme: 'landscape', light: true, panels: RIGHT },
   { name: 'talk', path: '/sessions/sample-p26', theme: 'landscape', until: '.talks-body' },
   { name: 'docs', path: '/docs', theme: 'stone', light: true, until: '.again-row' },
-  { name: 'code', path: `/find?${new URLSearchParams({ file: `${WORK}/shop/src/cart.ts`, line: '  return applyCoupon(Math.max(0, discounted), coupon);' })}`, theme: 'landscape', panels: { talk: [] }, until: '.code-two' },
+  { name: 'code', path: `/find?${new URLSearchParams({ file: CART, line: '  return applyCoupon(Math.max(0, discounted), coupon);' })}`, theme: 'landscape', panels: { talk: [] }, until: '.code-two' },
   { name: 'menubar', path: '/menubar.html', theme: 'clock', asks: true, until: '.menubar-ask' },
   { ...today, name: 'themes-landscape', theme: 'landscape', panels: CLOSED },
   { ...today, name: 'themes-stone', theme: 'stone', panels: CLOSED },
