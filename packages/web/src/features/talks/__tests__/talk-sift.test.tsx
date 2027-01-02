@@ -144,15 +144,18 @@ it('종류는 그 종류의 도구 가운데 하나라도 쓴 요청이다', asy
   expect([lines().length, lit()]).toEqual([right.length, right.length]);
 });
 
-it('거른 도구를 바꾸면 그대로 남는 요청은 옛 자리에서 미끄러진다', async () => {
+it('더 거르면 그대로 남는 요청은 옛 자리에서 미끄러지고, 풀면 사이에 줄이 끼어 바로 바뀐다', async () => {
   await open('/sessions/a');
-  await press(tool('파일 고치기'));
+  await press(find('파일', '.tool-groups button'));
   const edits = placesOf('edit', 40), files = [...new Set([...placesOf('read', 40), ...edits])].sort((x, y) => x - y);
   const { slid, stop } = watchSlides();
   try {
-    await press(find('파일', '.tool-groups button'));
-    expect(lines()).toHaveLength(files.length);
+    await press(tool('파일 고치기'));
+    expect(lines()).toHaveLength(edits.length);
     expect(slid).toEqual(edits.filter((n, i) => files.indexOf(n) !== i).map((n) => `t${n}`));
+    slid.length = 0;
+    await press(find('파일', '.tool-groups button'));
+    expect([lines().length, slid]).toEqual([files.length, []]);
   } finally { stop(); }
 });
 
