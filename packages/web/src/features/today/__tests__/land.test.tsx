@@ -129,6 +129,14 @@ it('다 선 뒤에 카드가 사라지면 비워 둔 자리도 거둔다', async
   expect(lands.at(-1)).toBeLessThan(stood);
 });
 
+it('빈 날로 선 뒤에 카드가 오면 비워 둔 자리를 거둔다', async () => {
+  await dayCome();
+  await come(AGAIN, { rows: [], away: [] });
+  await nowCome([]);
+  await nowCome([done]);
+  expect(lands.at(-1)! - lands[0]!).toBe(-(STRIP + GAP));
+});
+
 it('비워 둔 자리는 누를 수도 읽히지도 않는다', async () => {
   const holds = [...host.querySelectorAll('.today-dock > [data-hold]')];
   expect(holds).toHaveLength(2);

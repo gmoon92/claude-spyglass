@@ -65,11 +65,14 @@ export function useRoom(
     const key = [shown, frame.left, frame.right, docked, drawn].join();
     if (was && was.key === key && was.lead === lead.current && was.dock === dock.current && was.blank === blank.current) return;
     was?.stop();
-    if (docked !== null && kept.current.docked !== null && kept.current.docked !== docked) kept.current.height = 0;
-    kept.current.docked = docked;
+    // 카드가 바뀌는 동안에도 잠깐 null 이 된다. 그때는 앞에 선 것을 그대로 기억한다.
+    if (docked !== null) {
+      if (kept.current.docked !== null && kept.current.docked !== docked) kept.current.height = 0;
+      kept.current.docked = docked;
+    }
     const measure = (): void => {
       const stands = dock.current?.offsetHeight ?? 0;
-      if (docked === null && drawn) kept.current.height = Math.max(kept.current.height, stands);
+      if (kept.current.docked === null && drawn) kept.current.height = Math.max(kept.current.height, stands);
       const top = lead.current;
       const title = top?.querySelector('h1');
       const words = top ?? blank.current;
