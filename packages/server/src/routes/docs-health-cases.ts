@@ -24,7 +24,7 @@
  *     상태: 200, 404 모르는 docId.
  *
  *   GET /api/docs-health/docs/:docId/projects?from=&to=&project=   (HR5 프로젝트 비교, 5.2)
- *     from·to 는 /cases 와 같은 기본(최근 30일). project 를 주면 그 프로젝트 행만.
+ *     from·to 는 /cases 와 같은 기본. project 를 주면 그 프로젝트 행만. 프로젝트를 모르는 대화의 것은 project 가 빈 글인 한 줄이다.
  *     응답 data: { rows: docs-health/doc-projects ProjectCompareRow[] }. 상태: 200 ready·stale, 202 computing, 500 계산 실패
  *     (docs-health/worker-memo — Worker 에서 계산하고 5초 메모), 404 모르는 docId.
  *
@@ -42,7 +42,7 @@ import { getDocProjectsState, missesByProject } from '../docs-health/doc-project
 import { buildDocCases, INSTEAD_TOOLS_LIMIT } from '../hit-rate/doc-cases';
 import { getDocsHealthState, type DocsHealthResult } from '../hit-rate/service';
 import { wordsToAdd } from '../hit-rate/suggest';
-import { DEFAULT_WINDOW_MS, cacheKeyOf, numParam } from './docs-health';
+import { docsRange } from './docs-health';
 import { jsonResponse, workerStateResponse, type RouteHandler } from './_shared';
 
 const CASES_PATH = /^\/api\/docs-health\/docs\/(\d+)\/(cases|asks)$/;
@@ -123,22 +123,17 @@ export const docsHealthCasesRouter: RouteHandler = (_req, db, url, path, method)
     return jsonResponse({ success: true, data: buildDocEffect(db, doc, requested) });
   }
   const now = Date.now();
-  const fromParam = numParam(url, 'from');
-  const toParam = numParam(url, 'to');
-  const project = url.searchParams.get('project') || undefined;
-  const to = toParam ?? now;
-  const from = fromParam ?? to - DEFAULT_WINDOW_MS;
+  const { range, key } = docsRange(now, url.searchParams);
 
   const pj = PROJECTS_PATH.exec(path);
   if (pj) {
     const id = Number(pj[1]);
     const doc = copiesOfId(db, id)[0];
     if (!doc) return jsonResponse({ success: false, error: 'doc not found' }, 404);
-    const key = cacheKeyOf(fromParam, toParam, project);
-    const health = getDocsHealthState(db, key, { from, to, project }, now);
+    const health = getDocsHealthState(db, key, range, now);
     if (!('value' in health)) return workerStateResponse(health);
     const misses = missesByProject(db, doc.kind === 'skill' ? health.value.missed[doc.name] ?? [] : []);
-    return workerStateResponse(getDocProjectsState(id, key, { from, to, project }, misses, now));
+    return workerStateResponse(getDocProjectsState(id, key, range, misses, now));
   }
   const m = CASES_PATH.exec(path);
   if (!m) return null;
@@ -147,14 +142,14 @@ export const docsHealthCasesRouter: RouteHandler = (_req, db, url, path, method)
   // 모르는 문서는 계산을 띄우기 전에 404 — 없는 id 로 Worker 계산을 깨우지 않는다.
   if (copiesOfId(db, docId).length === 0) return jsonResponse({ success: false, error: 'doc not found' }, 404);
 
-  const state = getDocsHealthState(db, cacheKeyOf(fromParam, toParam, project), { from, to, project }, now);
+  const state = getDocsHealthState(db, key, range, now);
   switch (state.status) {
     case 'computing':
       return jsonResponse({ success: true, status: 'computing', retry_after_ms: state.retryAfterMs }, 202);
     case 'failed':
       return jsonResponse({ success: false, error: state.error }, 500);
     default: {
-      const data = (m[2] === 'asks' ? asksOf : casesOf)(db, docId, state.value, { from, to, project });
+      const data = (m[2] === 'asks' ? asksOf : casesOf)(db, docId, state.value, range);
       if (!data) return jsonResponse({ success: false, error: 'doc not found' }, 404);
       return state.status === 'stale'
         ? jsonResponse({ success: true, status: 'stale', data, retry_after_ms: state.retryAfterMs })

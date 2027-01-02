@@ -27,6 +27,7 @@ import { latestRead } from './latest-read';
 import { sharedRead } from './shared-read';
 import { useCallback, useState } from 'react';
 import { useScreenEffect } from './screen-visible';
+import { useLocalDay } from './use-local-day';
 
 // ── 상수 ──────────────────────────────────────────────────────────────────────
 /**
@@ -641,6 +642,9 @@ export function useDocsHealth(query: DocsHealthQuery, rangeName?: string): DocsH
   };
   const [state, setState] = useState(() => initial(key));
   const [nonce, setNonce] = useState(0);
+  // 시작을 고르지 않은 기간은 날짜로 30일이라, 자정이 지나면 같은 요청의 답이 달라진다.
+  const today = useLocalDay();
+  const day = from === undefined ? today : 0;
 
   useScreenEffect(() => {
     // 같은 쿼리로 다시 읽기(refresh)면 보던 값을 두고 refreshing, 쿼리가 바뀌었거나 값이 없으면 계산 중.
@@ -683,7 +687,7 @@ export function useDocsHealth(query: DocsHealthQuery, rangeName?: string): DocsH
     read();
     return () => { here = false; if (timer !== undefined) clearTimeout(timer); };
     // key 는 from·to·project 에서 나온다 — 셋이 같으면 다시 읽지 않는다.
-  }, [key, nonce]);
+  }, [key, nonce, day]);
 
   const refresh = useCallback(() => setNonce((n) => n + 1), []);
   // 쿼리가 막 바뀐 렌더(effect 전)에도 이전 기간·프로젝트 값을 보이지 않는다. 숨은 동안 온 첫 값은 다시 보이는 첫 그림부터 보인다.

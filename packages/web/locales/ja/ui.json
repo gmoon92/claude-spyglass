@@ -693,6 +693,7 @@
   "docs-panels.projects-one": "比較できるほかのプロジェクトがありません",
   "docs-panels.projects-pick": "文書を開くとプロジェクト別に比較します",
   "docs-panels.projects-title": "プロジェクト別の比較",
+  "docs-panels.projects-unknown": "プロジェクト不明",
   "docs-panels.projects-used": "{{n}}回使用",
   "docs-panels.projects-what": "開いている文書がプロジェクトごとにどれだけ使われたか",
   "docs-panels.recent-only": "最新の {{n}}件まで表示しています",

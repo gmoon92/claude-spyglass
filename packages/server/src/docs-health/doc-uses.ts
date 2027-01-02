@@ -10,14 +10,11 @@
  * 호출: unused-docs.ts(마른 가지의 후보).
  */
 import type { Database } from 'bun:sqlite';
-import { docKey, getMetaUsageDaily, getRetentionCutoffTs, listDocTurnUses, namerOf, slashAliases, tellsUse, type DocTurnUse, type MetaDocType } from '@spyglass/storage';
+import { docKey, getMetaUsageDaily, getRetentionCutoffTs, listDocTurnUses, namerOf, slashAliases, tellsUse, useWindowStart, type DocTurnUse, type MetaDocType } from '@spyglass/storage';
 import { computeTurnHits } from '../hit-rate/service';
 import { slashNamesKnownFrom } from '../hook/slash-command-backfill';
 import type { DocsOverview } from './overview';
 import { judgedUntil } from './turn-snapshot';
-
-const DAY_MS = 86_400_000;
-export const USE_WINDOW_DAYS = 30;
 
 /** 위에서부터 처음 맞는 한 곳에만 든다: 지금 없음, 사용됨, 사용했는지 모르는 때만 있음, 사용되지 않음. */
 export type DocUseState = 'gone' | 'used' | 'unsure' | 'unused';
@@ -40,11 +37,6 @@ export interface DocUses {
 const KINDS: ReadonlySet<string> = new Set<MetaDocType>(['skill', 'agent', 'command']);
 
 const dayOf = (ts: number): string => new Date(ts).toLocaleDateString('en-CA');
-
-/** 30일 전 그날의 0시. 지금부터 30×24시간 앞까지 세는 첫 화면보다 짧아지지 않는다. */
-export function useWindowStart(now: number): number {
-  return new Date(now - USE_WINDOW_DAYS * DAY_MS).setHours(0, 0, 0, 0);
-}
 
 /** @param list 화면의 문서 목록(overview). 지금 있는 문서와, 지운 이름으로 부른 것이 그대로 줄이 된다. */
 export function docUses(db: Database, list: Pick<DocsOverview, 'docs' | 'ghost'>, now: number = Date.now()): DocUses {

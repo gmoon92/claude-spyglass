@@ -16,7 +16,7 @@ import type { Database } from 'bun:sqlite';
 import { listFlowTurnInfo } from '@spyglass/storage';
 import type { DocsFlowResult } from '../docs-health/flow';
 import { getDocsHealthState, type DocsHealthState } from '../hit-rate/service';
-import { DEFAULT_WINDOW_MS, cacheKeyOf, numParam } from './docs-health';
+import { docsRange, numParam } from './docs-health';
 import { jsonResponse, type RouteHandler } from './_shared';
 
 const FLOW_PATH = '/api/docs-health/flow';
@@ -26,12 +26,8 @@ const EVIDENCE_MAX = 100;
 
 function stateOf(db: Database, url: URL): { state: DocsHealthState; range: { from: number; to: number } } {
   const now = Date.now();
-  const fromParam = numParam(url, 'from');
-  const toParam = numParam(url, 'to');
-  const project = url.searchParams.get('project') || undefined;
-  const to = toParam ?? now;
-  const from = fromParam ?? to - DEFAULT_WINDOW_MS;
-  return { state: getDocsHealthState(db, cacheKeyOf(fromParam, toParam, project), { from, to, project }, now), range: { from, to } };
+  const { range, key } = docsRange(now, url.searchParams);
+  return { state: getDocsHealthState(db, key, range, now), range };
 }
 
 function evidenceOf(db: Database, flow: DocsFlowResult, key: string, limit: number) {
@@ -65,7 +61,7 @@ export const docsHealthFlowRouter: RouteHandler = (_req, db, url, path, method) 
     const { evidence: _evidence, ...rest } = flow;
     data = { range: state.value.range, ...rest };
   } else {
-    const raw = numParam(url, 'limit');
+    const raw = numParam(url.searchParams, 'limit');
     const limit = Math.max(1, Math.min(EVIDENCE_MAX, Math.floor(raw ?? EVIDENCE_DEFAULT)));
     data = evidenceOf(db, flow, key!, limit);
     if (!data) return jsonResponse({ success: false, error: 'flow not found' }, 404);

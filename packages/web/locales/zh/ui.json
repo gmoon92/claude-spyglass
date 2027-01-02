@@ -693,6 +693,7 @@
   "docs-panels.projects-one": "没有其他可比较的项目",
   "docs-panels.projects-pick": "打开一个文档即可按项目比较",
   "docs-panels.projects-title": "按项目比较",
+  "docs-panels.projects-unknown": "未知项目",
   "docs-panels.projects-used": "使用 {{n}}次",
   "docs-panels.projects-what": "打开的文档在各项目中的使用情况",
   "docs-panels.recent-only": "仅显示最近 {{n}}个",

@@ -15,6 +15,20 @@
  */
 import type { Database } from 'bun:sqlite';
 import { projectNameIn } from './project-alias';
+import { localDayStart } from './request/token-usage';
+
+/** 「문서」의 최근 30일. 오늘을 넣어 센다. */
+export const USE_WINDOW_DAYS = 30;
+
+/**
+ * 「문서」의 최근 30일이 시작하는 때: 29일 전 0시(이 Mac 의 시간대). 날짜 칸의 첫 칸과 같다.
+ * 첫 화면, 상세, 칸, 프로젝트별 비교, 그때의 요청, 앞뒤로 사용된 문서, 거르기, 다듬기가 모두 여기서 얻는다.
+ */
+export function useWindowStart(now: number): number {
+  const first = new Date(localDayStart(now));
+  first.setDate(first.getDate() - (USE_WINDOW_DAYS - 1));
+  return first.getTime();
+}
 
 export interface DocTurnStats {
   turns: number;
@@ -30,7 +44,8 @@ export interface DocLastCall {
 export interface DocTurnStatsFilter {
   fromTs: number;
   toTs: number;
-  project?: string;
+  /** null 은 프로젝트를 모르는 대화만. */
+  project?: string | null;
 }
 
 export const docKey = (kind: string, name: string): string => `${kind}\u0000${name}`;
@@ -42,7 +57,7 @@ export function getMetaDocTurnStats(db: Database, f: DocTurnStatsFilter): Map<st
     const m = projectNameIn(db, 'project_name', f.project);
     projectClause = `AND session_id IN (SELECT id FROM sessions WHERE ${m.sql})`;
     params.push(...m.params);
-  }
+  } else if (f.project === null) projectClause = "AND session_id NOT IN (SELECT id FROM sessions WHERE project_name <> '')";
   // tool_name IN (...) + tool_detail IS NOT NULL 로 부분 인덱스(idx_requests_meta_doc)를 탄다.
   // 중단은 대기 중(pre_tool) 행도 센다 — 멈춘 호출은 PostToolUse 가 없어 pre_tool 로 남는다(5.1 K12, interrupt-source.ts).
   //   불린 턴은 지금처럼 완료된 호출만.

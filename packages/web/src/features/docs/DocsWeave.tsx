@@ -13,6 +13,7 @@ import { docPathOf, useDocsHealth } from '../../lib/docs-health-api';
 import { PLAIN_FIELD } from '../../lib/plain-field';
 import { usePrivacyAlias } from '../../lib/privacy-alias';
 import { useLiveRead } from '../../lib/use-live-read';
+import { useLocalDay } from '../../lib/use-local-day';
 import { dayOfCell, dayWords, firstCell } from './again/again-words';
 import { DocsFold } from './DocsFold';
 import { DAYS, keyOf, shade, SHOWN, weaveOf, type WeaveRow } from './docs-weave';
@@ -31,7 +32,7 @@ const keptKind = (): Kind => { try { return KINDS.find((k) => k === localStorage
 export function DocsWeave({ ahead, recorded, told, onDoc }: { ahead: number; recorded: string | null; told: boolean; onDoc: (id: number, day?: string) => void }): ReactElement | null {
   const { t } = useTranslation();
   const hide = usePrivacyAlias();
-  const read = useLiveRead<DocDays>('/api/picture/docs', true);
+  const read = useLiveRead<DocDays>('/api/picture/docs', true, useLocalDay());
   const { data: health } = useDocsHealth({}, 'docs');
   const [word, setWord] = useState('');
   const [kind, setKind] = useState(keptKind);

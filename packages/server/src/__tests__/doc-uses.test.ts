@@ -128,9 +128,10 @@ describe('문서마다 사용된 날', () => {
     expect(uses).not.toHaveProperty('copied');
   });
 
-  it('30일의 경계: 29일과 30일 전은 사용됨, 31일 전은 사용되지 않음이고 그날이 남는다', () => {
+  it('오늘을 넣은 30일의 경계: 29일 전은 사용됨, 30일 전부터는 사용되지 않음이고 그날이 남는다', () => {
     const uses = usesOf(w);
-    expect([uses.d29!.state, uses.d30!.state, uses.d31!.state, uses.never!.state]).toEqual(['used', 'used', 'unused', 'unused']);
+    expect([uses.d29!.state, uses.d30!.state, uses.d31!.state, uses.never!.state]).toEqual(['used', 'unused', 'unused', 'unused']);
+    expect(uses.d30!.days).toEqual([day(30)]);
     expect(uses.d31!.days).toEqual([day(31)]);
   });
 

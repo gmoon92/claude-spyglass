@@ -717,6 +717,7 @@
   "docs-panels.projects-one": "There is no other project to compare",
   "docs-panels.projects-pick": "Open a document to compare it across projects",
   "docs-panels.projects-title": "Compare projects",
+  "docs-panels.projects-unknown": "Unknown project",
   "docs-panels.projects-used": "Used {{n}} times",
   "docs-panels.projects-used_one": "Used once",
   "docs-panels.projects-what": "How much each project used the open document",

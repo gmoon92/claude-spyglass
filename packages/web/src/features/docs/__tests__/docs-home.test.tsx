@@ -241,6 +241,25 @@ it('결 — 지금 없는 문서는 이름만 보이고, 고칠 것이 먼저, �
   expect(here).toBe('/docs/7');
 });
 
+it('창을 켜 둔 채 자정이 지나면 칸과 안 사용된 횟수와 그때의 요청을 함께 다시 읽는다', async () => {
+  const asked = (key: string): number => vi.mocked(fetch).mock.calls.filter(([u]) => `${String(u)}?`.startsWith(key)).length;
+  const keys = ['/api/picture/docs', '/api/docs-health?', '/api/docs-health/docs/7/asks'];
+  vi.useFakeTimers({ toFake: ['Date'], now: new Date('2027-03-30T23:58:00') });
+  try {
+    await open('/docs/7');
+    const before = keys.map(asked);
+    await act(async () => { window.dispatchEvent(new Event('focus')); });
+    await settle();
+    expect(keys.map(asked)).toEqual(before);
+    vi.setSystemTime(new Date('2027-03-31T00:01:00'));
+    await act(async () => { window.dispatchEvent(new Event('focus')); });
+    await settle();
+    expect(keys.map(asked)).toEqual(before.map((n) => n + 1));
+  } finally {
+    vi.useRealTimers();
+  }
+});
+
 it('고른 종류는 화면을 새로 열어도 그대로다. 모르는 값이면 모든 종류다', async () => {
   answers['/api/again?'] = feed([]);
   const again = async (): Promise<void> => {

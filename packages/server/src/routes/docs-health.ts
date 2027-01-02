@@ -5,7 +5,7 @@
  *   변경 이유: "문서 건강을 어떤 단위로 보일지" 정책 변경. 계산은 `hit-rate/service.ts`, 이 파일은 매개변수 해석과 포장만.
  *
  *   GET /api/docs-health?from=&to=&project=
- *     from·to : ms epoch(둘 다 포함). 없으면 최근 30일(ADR-009 기본 기간). from 만 주면 지금까지.
+ *     from·to : ms epoch(둘 다 포함). 없으면 오늘을 넣어 날짜로 30일(29일 전 0시부터). from 만 주면 지금까지.
  *     project : 세션 project_name(별칭 포함)으로 좁힘
  *     shape=packed : 화면용 — docs 를 줄인 모양으로 준다(types/packed-strings.ts packHealthDocs, 풀면 같은 값). 없으면 아래 그대로
  *
@@ -37,25 +37,28 @@
  */
 
 import type { Database } from 'bun:sqlite';
-import { countJudgedMisses, projectAliasNumbers } from '@spyglass/storage';
+import { countJudgedMisses, projectAliasNumbers, useWindowStart } from '@spyglass/storage';
 import { packHealthDocs } from '@spyglass/types';
 import { withDocRates } from '../docs-health/overview';
-import { getDocsHealthState, type DocsHealthResult } from '../hit-rate/service';
+import { getDocsHealthState, type DocsHealthRange, type DocsHealthResult } from '../hit-rate/service';
 import { jsonResponse, type RouteHandler } from './_shared';
 
-/** 기본 기간 30일(ADR-009 5 — 응답 시간 통과 기준도 이 기간으로 잰다). */
-export const DEFAULT_WINDOW_MS = 30 * 24 * 60 * 60 * 1000;
-
-export function numParam(url: URL, key: string): number | undefined {
-  const raw = url.searchParams.get(key);
+export function numParam(params: URLSearchParams, key: string): number | undefined {
+  const raw = params.get(key);
   if (raw === null || raw === '') return undefined;
   const n = Number(raw);
   return Number.isFinite(n) ? n : undefined;
 }
 
-/** 캐시 키 — 요청 매개변수 그대로(기본 기간이면 'default'). 예열과 라우트가 같은 키를 써야 예열이 맞는다. */
-export function cacheKeyOf(fromParam?: number, toParam?: number, project?: string): string {
-  return `${fromParam ?? 'default'}|${toParam ?? 'now'}|${project ?? ''}`;
+/**
+ * 요청의 기간과 캐시 키. 기간을 안 고르면 「문서」의 최근 30일(storage useWindowStart)이다.
+ * 키는 시작 시각과 고른 끝이다. 자정을 넘기면 시작이 달라져, 쥐고 있던 어제의 값을 오늘로 주지 않는다. 예열과 라우트가 같은 키를 쓴다.
+ */
+export function docsRange(now: number, params: URLSearchParams = new URLSearchParams()): { range: DocsHealthRange; key: string } {
+  const to = numParam(params, 'to');
+  const project = params.get('project') || undefined;
+  const from = numParam(params, 'from') ?? useWindowStart(to ?? now);
+  return { range: { from, to: to ?? now, project }, key: `${from}|${to ?? 'now'}|${project ?? ''}` };
 }
 
 /**
@@ -66,7 +69,8 @@ export function cacheKeyOf(fromParam?: number, toParam?: number, project?: strin
  */
 export function warmDocsHealth(db: Database, now: number = Date.now()): number {
   const started = Date.now();
-  getDocsHealthState(db, cacheKeyOf(), { from: now - DEFAULT_WINDOW_MS, to: now }, now);
+  const { range, key } = docsRange(now);
+  getDocsHealthState(db, key, range, now);
   return Date.now() - started;
 }
 
@@ -74,21 +78,16 @@ export const docsHealthRouter: RouteHandler = (_req, db, url, path, method) => {
   if (path !== '/api/docs-health' || method !== 'GET') return null;
 
   const now = Date.now();
-  const fromParam = numParam(url, 'from');
-  const toParam = numParam(url, 'to');
-  const project = url.searchParams.get('project') || undefined;
-  const to = toParam ?? now;
-  const from = fromParam ?? to - DEFAULT_WINDOW_MS;
+  const { range, key } = docsRange(now, url.searchParams);
   const packed = url.searchParams.get('shape') === 'packed';
-  const cacheKey = cacheKeyOf(fromParam, toParam, project);
 
   const started = Date.now();
-  const state = getDocsHealthState(db, cacheKey, { from, to, project }, now);
+  const state = getDocsHealthState(db, key, range, now);
   // 캐시 값에 응답 때 붙이는 것: 가리기 번호, 문서별 히트율 구성(판정 수는 캐시하지 않는다 — K1).
   // miss(설명 매칭 놓침 후보, 원문 발췌 포함)는 문서별 cases 응답만, flow(연계 흐름)는 /api/docs-health/flow 만 쓴다 — 개요 응답에 싣지 않는다.
   const respond = (value: DocsHealthResult) => {
     const { miss: _miss, missed: _missed, flow: _flow, ...rest } = value;
-    const judged = countJudgedMisses(db, { fromTs: value.range.from, toTs: value.range.to, project });
+    const judged = countJudgedMisses(db, { fromTs: value.range.from, toTs: value.range.to, project: range.project });
     const data = { ...withDocRates(rest, judged), project_alias_no: Object.fromEntries(projectAliasNumbers(db)) };
     return packed ? { ...data, docs: packHealthDocs(data.docs) } : data;
   };

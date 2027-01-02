@@ -4,6 +4,7 @@
  * 행 = 이 문서를 쓰는 프로젝트. 프로젝트 문서는 같은 (종류, 이름)이 등록된 프로젝트(작업 복사본 제외 — 개요의 projects 와 같다)와 놓친 프로젝트,
  * 사용자 공용 벌이 있는 문서는 어디서나 걸리므로 기간 안에 이 문서를 부르거나 놓친 프로젝트.
  * 칸(웹 ProjectCompareRow):
+ * 프로젝트 이름이 없는 대화의 것은 이름이 '' 인 한 줄이다. 부르거나 놓친 것이 없으면 줄이 없다. 이 줄까지 더하면 놓침의 수가 첫 화면과 같다.
  *  - called: 기간 안 그 프로젝트에서 이 문서를 부른 턴(개요 turns 와 같은 원천 — getMetaDocTurnStats).
  *  - rule_miss: 문서 건강이 센 규칙 놓침을 프로젝트로 나눈 것(missesByProject) — 더하면 첫 화면의 수다. recall_miss: 다시 부름은 저장 원천이 없어 0.
  *  - judged_miss: 판정 "맞음"(083 countJudgedMisses). human_turns: 사람 턴(078 prompt_origin).
@@ -30,6 +31,7 @@ import { canonicalProject } from './doc-effect';
 import { createWorkerMemo, type WorkerState } from './worker-memo';
 
 export interface ProjectCompareRow {
+  /** '' 은 프로젝트를 모르는 대화. */
   project: string;
   called: number;
   rule_miss: number;
@@ -43,23 +45,25 @@ export interface DocProjectsData {
   rows: ProjectCompareRow[];
 }
 
+/** 프로젝트를 모르는 대화. */
+const UNKNOWN = '';
+
 const memo = createWorkerMemo<DocProjectsData>('doc-projects', (d) => d.rows.some((r) => r.has_rule === null));
 
-/** 프로젝트(대표 이름)마다 규칙으로 안 불린 수. */
+/** 프로젝트(대표 이름, 모르면 '')마다 규칙으로 안 불린 수. */
 export type ProjectMisses = Record<string, number>;
 
 export function missesByProject(db: Database, missed: MissedTurns[string]): ProjectMisses {
   const out: ProjectMisses = {};
   for (const [sessionId, turns] of Map.groupBy(missed, (m) => m.session_id)) {
     const name = getSessionById(db, sessionId)?.project_name;
-    if (!name) continue;
-    const project = canonicalProject(db, name);
+    const project = name ? canonicalProject(db, name) : UNKNOWN;
     out[project] = (out[project] ?? 0) + turns.length;
   }
   return out;
 }
 
-/** 라우트용 상태(worker-memo). rangeKey 는 요청 매개변수 그대로(routes/docs-health cacheKeyOf) — 기본 기간은 to 가 매번 다르다. */
+/** 라우트용 상태(worker-memo). rangeKey 는 요청 매개변수 그대로(routes/docs-health docsRange) — 기본 기간은 to 가 매번 다르다. */
 export function getDocProjectsState(
   docId: number,
   rangeKey: string,
@@ -85,7 +89,7 @@ export function buildDocProjects(
   const span = { fromTs: range.from, toTs: range.to };
   const human = countHumanTurnsByProject(db, span);
   const calledIn = (project: string): number =>
-    getMetaDocTurnStats(db, { fromTs: range.from, toTs: range.to, project }).get(docKey(doc.kind, doc.name))?.turns ?? 0;
+    getMetaDocTurnStats(db, { ...span, project: project === UNKNOWN ? null : project }).get(docKey(doc.kind, doc.name))?.turns ?? 0;
 
   const { isWorkCopy } = docCopyRules(db);
   const all = copiesOf(db, doc);
@@ -96,7 +100,7 @@ export function buildDocProjects(
   const want = range.project ? canonicalProject(db, range.project) : null;
   // 사용자 문서는 사람 턴이 있던 프로젝트 중 이 문서를 부르거나 놓친 곳만(아래에서 거른다).
   let projects = [...new Set([...(global ? human.keys() : docProjects), ...Object.keys(misses)])];
-  if (want) projects = global || projects.includes(want) ? [want] : [];
+  projects = !want ? [...new Set([...projects, UNKNOWN])] : global || projects.includes(want) ? [want] : [];
 
   const collected = doc.kind === 'skill' ? collectRules(db) : null;
   const appliesTo = (root: string | null, project: string): boolean => root === null || canonicalProject(db, basename(root)) === project;
@@ -109,10 +113,10 @@ export function buildDocProjects(
     called: calledIn(project),
     rule_miss: misses[project] ?? 0,
     recall_miss: 0,
-    judged_miss: countJudgedMisses(db, { ...span, project }).get(`${doc.kind}:${doc.name}`) ?? 0,
+    judged_miss: countJudgedMisses(db, { ...span, project: project === UNKNOWN ? null : project }).get(`${doc.kind}:${doc.name}`) ?? 0,
     human_turns: human.get(project) ?? 0,
     has_rule: (misses[project] ?? 0) > 0 || hasRule(project), // 놓침은 그 저장소의 규칙으로 센 것이다
   }));
-  const used = global && !want ? rows.filter((r) => r.called + r.rule_miss + r.judged_miss > 0) : rows;
+  const used = rows.filter((r) => (r.project !== UNKNOWN && (want || !global)) || r.called + r.rule_miss + r.judged_miss > 0);
   return { rows: used.sort((a, b) => b.human_turns - a.human_turns || (a.project < b.project ? -1 : 1)) };
 }
