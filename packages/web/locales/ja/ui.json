@@ -291,6 +291,7 @@
   "docs-detail.desc": "今の説明",
   "docs-detail.desc-none": "説明がありません。説明があると Claude がいつ使うか分かります。",
   "docs-detail.edited": "ドキュメントを変更する前後7日間の使用回数",
+  "docs-detail.edited-missed": "ドキュメントを変更する前後7日間に使用されなかった回数",
   "docs-detail.few": "前の7日の使用が少なく、まだ比較できません",
   "docs-detail.found": "この言葉が入った過去のリクエスト {{n}}件",
   "docs-detail.near": "同じころ変更されたほかのドキュメント: {{names}}",

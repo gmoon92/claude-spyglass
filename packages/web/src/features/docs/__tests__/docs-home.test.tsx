@@ -627,6 +627,14 @@ it('앞뒤 7일은 뒤가 다 찬 마지막 고친 날로 견주고, 앞에 쓴 
   expect(sidesOf(weave([10], Array.from({ length: 30 }, (_, i) => (i < 5 ? null : 3))))).toMatchObject({ state: 'few' });
 });
 
+it.each([['/docs/7', 'ui:docs-detail.edited-missed'], ['/docs/8', 'ui:docs-detail.edited']])('고치기 앞뒤의 제목은 세는 것을 따른다 %s', async (path, title) => {
+  answers['/api/picture/docs'] = { ...DAYS, docs: DAYS.docs.map((d) => ({ ...d, edited: ['2027-03-12'] })) };
+  answers['/api/docs-health/docs/8/asks'] = ASKS;
+  answers['/api/docs-health/docs/8/runs'] = { runs: 0, guessed: 0, weight: 0, models: [] };
+  await openDoc(path);
+  expect(all('.docs-cols h2').map((e) => e.firstChild!.textContent)).toContain(title);
+});
+
 it('지워진 사본의 번호면 지금 번호로 옮기고, 모르는 번호면 지금 없는 문서라고 적는다', async () => {
   answers['/api/docs-health/docs/70/name'] = { kind: 'skill', name: 'report' };
   await openDoc('/docs/70');

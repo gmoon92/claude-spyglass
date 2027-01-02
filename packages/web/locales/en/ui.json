@@ -299,6 +299,7 @@
   "docs-detail.desc": "Description now",
   "docs-detail.desc-none": "No description. Claude needs one to know when to use this.",
   "docs-detail.edited": "Uses in the 7 days before and after this doc was edited",
+  "docs-detail.edited-missed": "Times not used in the 7 days before and after this doc was edited",
   "docs-detail.few": "Too little use in the 7 days before to compare yet",
   "docs-detail.found": "Past requests with this word: {{n}}",
   "docs-detail.near": "Also changed around then: {{names}}",

@@ -291,6 +291,7 @@
   "docs-detail.desc": "当前说明",
   "docs-detail.desc-none": "没有说明。有了说明，Claude 才知道何时使用。",
   "docs-detail.edited": "修改文档前后 7天的使用次数",
+  "docs-detail.edited-missed": "修改文档前后 7天的未使用次数",
   "docs-detail.few": "前 7天使用太少，还无法比较",
   "docs-detail.found": "含有这个词的过往请求 {{n}}个",
   "docs-detail.near": "同一时期改动的其他文档: {{names}}",
