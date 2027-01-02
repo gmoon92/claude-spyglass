@@ -21,6 +21,10 @@ it('가장 좁은 창에서는 한도 둘이 두 줄로 선다', () => {
   expect(narrow).toMatch(/\.today \.today-limits \{ flex-direction: column;/);
 });
 
+it('긴 이름은 한도 줄의 앞에서 줄어든다', () => {
+  expect(rule('src/features/today/today.css', '.today-lead .today-who')).toMatch(/max-width: min\(100%, calc\(100vw - .*var\(--limits-w, 0px\)/);
+});
+
 it('메뉴 위의 빈자리는 창의 단추가 있는 앱 창에만 둔다', () => {
   expect(rule('src/app/window/frame.css', '.win-side')).toContain('padding: var(--space-2);');
   expect(rule('src/app/window/frame.css', 'html[data-desktop-app]:not([data-full-screen]) .win-side')).toContain('padding-top: var(--space-7)');

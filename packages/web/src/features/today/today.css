@@ -54,7 +54,8 @@
 .today-lead .today-cut { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 var(--space-3); }
 .today-cut button { text-decoration: underline; text-underline-offset: 4px; }
 .today-lead button:disabled { opacity: .5; }
-.today-lead .today-who { display: flex; align-items: center; gap: var(--space-2); margin: var(--space-1) 0; }
+/* 창이 좁아 오른쪽 위의 한도 줄과 만나면 이름이 그 앞에서 줄어든다. --limits-w 는 LimitLine.tsx 가 잰 너비다 */
+.today-lead .today-who { display: flex; align-items: center; gap: var(--space-2); max-width: min(100%, calc(100vw - var(--left) - var(--space-2) - var(--right) - var(--space-3) - var(--limits-w, 0px) - var(--space-4))); margin: var(--space-1) 0; }
 .today-who em { display: inline-flex; align-items: center; gap: var(--space-2); flex: none; font-size: var(--text-small); font-style: normal; }
 .today-who :is(em, b) { flex: none; color: var(--lead-call, var(--call-text, var(--call))); font-weight: var(--w-mid); }
 .today-who b::before { content: '·'; margin-inline: calc(var(--space-1) * -1) var(--space-1); color: var(--ink); font-weight: var(--w); }
