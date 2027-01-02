@@ -240,6 +240,7 @@
   "code.earlier": "この行の以前の変更",
   "code.files": "{{n}}個のファイルで見つかりました",
   "code.files_one": "1個のファイルで見つかりました",
+  "code.filling": "コードの変更履歴を集めています。集め終わると件数が表示され、書き出せます",
   "code.first": "記録にある最初の変更です",
   "code.history-of": "{{name}}: コードの変更履歴",
   "code.in-command": "この行が含まれるコマンド",

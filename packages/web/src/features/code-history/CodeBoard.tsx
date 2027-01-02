@@ -3,15 +3,17 @@
  *
  * 왼쪽은 지금 그 파일이고 줄 왼쪽의 색이 대화다. 줄을 누르면 오른쪽에 그 줄을 추가한 요청이 선다.
  * 파일을 볼 수 없으면(지워짐, 맥이 허락을 묻는 폴더, 너무 큼) 고친 기록만 세운다.
+ * 서버가 지난 기록을 모으는 동안에는 수가 모자라므로 수와 내보내기 대신 그렇다고 적는다.
  *
  * 호출 흐름: TalksScreen → <CodeBoard key={파일}/> → CodeChangeView.
  */
-import { useEffect, useRef, useState, type CSSProperties, type KeyboardEvent, type ReactElement } from 'react';
+import { useCallback, useEffect, useRef, useState, type CSSProperties, type KeyboardEvent, type ReactElement } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { CodeEdit, CodeFileResponse } from '@spyglass/types';
 import { codeLine, isTellingLine } from '../../../../types/src/code-history';
 import { sessionPath } from '../../app/browse-route';
 import { useLeave } from '../../app/window/use-return';
+import { Filling } from '../../components/panels/hook-tools/Filling';
 import { Picture } from '../../components/picture/Picture';
 import { momentName } from '../../components/picture/words';
 import { exportJson } from '../../lib/export-json';
@@ -29,25 +31,29 @@ export interface CodeBoardProps { file: string; line: string | null; at: number 
 export function CodeBoard({ file, line, at, onClose }: CodeBoardProps): ReactElement {
   const { t } = useTranslation();
   const [again, setAgain] = useState(0);
+  const reread = useCallback(() => setAgain((n) => n + 1), []);
   const value = useRead(viewKey('code-file', file), readCodeFile(file), again);
   const now = Date.now();
   const days = value && value !== 'gone' ? daysOf(value.edits, now) : null;
-  const unknown = value && value !== 'gone' && value.filling && value.edits.length === 0;
+  const filling = value && value !== 'gone' && value.filling;
+  const unknown = filling && value.edits.length === 0;
   return (
     <section className="code-board" aria-label={t('ui:code.title')}>
       <header>
         <div>
           <h1 data-tip={file}>{fileName(file)}</h1>
-          <p className="kit-sub kit-num">{t('ui:code.title')}{days && !unknown && ` · ${t('ui:code.span', { a: days.talks, b: days.requests })}`}</p>
+          {filling
+            ? <Filling className="kit-sub" says="ui:code.filling" onTick={reread} />
+            : <p className="kit-sub kit-num">{t('ui:code.title')}{days && ` · ${t('ui:code.span', { a: days.talks, b: days.requests })}`}</p>}
         </div>
         <div className="code-acts">
-          {value && value !== 'gone' && !unknown && <button type="button" className="kit-btn plain" data-tip={t('ui:dev.masked')} onClick={() => exportJson(fileName(file), value)}>{t('ui:dev.export')}</button>}
+          {value && value !== 'gone' && !filling && <button type="button" className="kit-btn plain" data-tip={t('ui:dev.masked')} onClick={() => exportJson(fileName(file), value)}>{t('ui:dev.export')}</button>}
           <button type="button" className="kit-btn text" onClick={onClose}>{t('ui:now.close')}</button>
         </div>
       </header>
-      {value === null && <div className="talks-none"><b>{t('ui:now.down.head')}</b><button type="button" className="kit-btn plain" onClick={() => setAgain((n) => n + 1)}>{t('ui:now.down.button')}</button></div>}
+      {value === null && <div className="talks-none"><b>{t('ui:now.down.head')}</b><button type="button" className="kit-btn plain" onClick={reread}>{t('ui:now.down.button')}</button></div>}
       {value === 'gone' && <div className="talks-none"><b>{t('ui:made.none')}</b></div>}
-      {unknown && <div className="talks-none" role="status"><b>{t('ui:talks.filling')}</b></div>}
+      {unknown && <div className="talks-none"><b>{t('ui:talks.filling')}</b></div>}
       {value && value !== 'gone' && !unknown && days && (value.lines.length > 0 ? <Lines value={value} days={days.hits} line={line} at={at} now={now} /> : <Edits value={value} />)}
     </section>
   );
@@ -100,7 +106,7 @@ function Lines({ value, days, line, at, now }: { value: CodeFileResponse; days: 
           </div>
           <p className="code-key kit-sub kit-small kit-num">
             {[...tints].map(([id, tint]) => <span key={id}><i style={{ background: tint }} /><b>{names.get(id) ?? t('ui:talks.file.no-ask')}</b></span>)}
-            {none > 0 && <span><i data-none />{t('ui:code.no-request', { n: none })}</span>}
+            {none > 0 && <span><i data-none />{value.filling ? t('ui:talks.filling') : t('ui:code.no-request', { n: none })}</span>}
           </p>
         </section>
         <section>

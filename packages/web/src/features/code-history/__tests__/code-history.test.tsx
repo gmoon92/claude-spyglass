@@ -4,6 +4,7 @@ import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { MemoryRouter, useLocation, useNavigate } from 'react-router-dom';
 import type { CodeChange, CodeFileResponse, CodeHit, CodeLineResponse, FindRow } from '@spyglass/types';
+import { REREAD_MS } from '../../../components/panels/hook-tools/Filling';
 import { setPrivacyMask } from '../../../lib/privacy-mask';
 import { useFrameStore } from '../../../components/frame/frame-store';
 import { initialSSEState, useSSEStore } from '../../../stores/sse-store';
@@ -26,6 +27,8 @@ let go: (path: string) => void;
 let line: CodeLineResponse;
 let change: CodeChange;
 let file: CodeFileResponse | null;
+/** 파일의 이력을 읽지 못하게 한다. */
+let down: boolean;
 let said: FindRow[];
 let asked: string[];
 let within: string | null;
@@ -49,6 +52,7 @@ beforeEach(() => {
   (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
   asked = [];
   said = [];
+  down = false;
   line = { from: NOW, filling: false, short: false, edits: [hit('1')], commands: [], total: { edits: 1, commands: 0 } };
   change = { ask: '합계를 고쳐', askBy: 'me', said: { before: '할인을 봅니다', after: null }, diff: [{ mark: '-', text: 'old', hit: false }, { mark: '+', text: LINE, hit: true }], cut: false, model: 'claude-opus-4-1', weight: 100, ms: 2000 };
   file = { path: FILE, state: 'here', lines: [{ text: LINE, hit: 0 }, { text: '}', hit: null }, { text: 'export const discount = 1;', hit: null }], hits: [hit('1')], edits: [hit('1'), hit('2')], from: NOW, filling: false };
@@ -62,7 +66,7 @@ beforeEach(() => {
       case '/api/find': return ok({ from: NOW, filling: false, project: null, next: null, days: [], kinds: { mine: said.length, answer: 0, decision: 0, file: 0 }, rows: said });
       case '/api/code/line': return ok(line);
       case '/api/code/change': return ok(change);
-      case '/api/code/file': return file ? ok(file) : ok(null, 404);
+      case '/api/code/file': return down ? ok(null, 500) : file ? ok(file) : ok(null, 404);
       case '/api/code/commit': return ok({ commit: null });
       default: return new Promise<Response>(() => {});
     }
@@ -172,6 +176,29 @@ it('아직 모으는 중인 파일은 기록이 없다고 하지 않는다', asy
   file = { ...file!, lines: [], hits: [], edits: [], filling: true };
   await open(codePath(FILE));
   expect([text('.talks-none b'), text('.code-edits')]).toEqual(['ui:talks.filling', undefined]);
+});
+
+it('모으는 동안에는 수와 내보내기 대신 모으는 중이라고 하고, 다 모이면 누르지 않아도 바뀐다', async () => {
+  vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] });
+  try {
+    file = { ...file!, filling: true };
+    await open(codePath(FILE));
+    const seen = (): unknown[] => [text('.code-board header p'), all('.code-key > span').at(-1), all('.code-acts button').includes('ui:dev.export')];
+    expect(seen()).toEqual(['ui:code.filling', 'ui:talks.filling', false]);
+    expect(text('.code-lines [aria-current] code')).toBe(LINE);
+    // 다시 읽다 한 번 실패해도 멈추지 않는다.
+    down = true;
+    await act(async () => { vi.advanceTimersByTime(REREAD_MS); });
+    await settle();
+    expect(seen()).toEqual(['ui:code.filling', 'ui:talks.filling', false]);
+    down = false;
+    file = { ...file, filling: false };
+    await act(async () => { vi.advanceTimersByTime(REREAD_MS); });
+    await settle();
+    expect(seen()).toEqual(['ui:code.title · ui:code.span', 'ui:code.no-request', true]);
+  } finally {
+    vi.useRealTimers();
+  }
 });
 
 it.each([['gone', 'ui:made.gone'], ['unseen', 'ui:code.unseen'], ['large', 'ui:code.large']] as const)('파일을 보일 수 없으면 까닭을 적는다: %s', async (state, why) => {

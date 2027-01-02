@@ -248,6 +248,7 @@
   "code.earlier": "Earlier changes to this line",
   "code.files": "Found in {{n}} files",
   "code.files_one": "Found in 1 file",
+  "code.filling": "Gathering code change history. Counts and export appear when it's done",
   "code.first": "First recorded change",
   "code.history-of": "{{name}}: code change history",
   "code.in-command": "Commands that contain this line",
