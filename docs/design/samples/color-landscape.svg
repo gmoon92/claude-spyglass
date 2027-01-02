@@ -16,7 +16,7 @@
 <text x="456" y="155" font-family="-apple-system, 'Apple SD Gothic Neo', 'Hiragino Sans', 'PingFang SC', sans-serif" font-size="11" font-weight="500" text-anchor="end" fill="#46596a">바탕 위 1.1</text>
 <rect x="24" y="168" width="56" height="28" rx="6" fill="#ffffff" stroke="#0f2a3f" stroke-opacity="0.13"/>
 <text x="92" y="180" font-family="ui-monospace, Menlo, monospace" font-size="12" font-weight="650" text-anchor="start" fill="#0f2a3f">--lift</text>
-<text x="92" y="195" font-family="-apple-system, 'Apple SD Gothic Neo', 'Hiragino Sans', 'PingFang SC', sans-serif" font-size="11" font-weight="500" text-anchor="start" fill="#46596a">떠 있는 것, 고른 칸</text>
+<text x="92" y="195" font-family="-apple-system, 'Apple SD Gothic Neo', 'Hiragino Sans', 'PingFang SC', sans-serif" font-size="11" font-weight="500" text-anchor="start" fill="#46596a">떠 있는 것, 이어진 고르기의 고른 칸, 대화 목록의 고른 줄</text>
 <text x="456" y="180" font-family="ui-monospace, Menlo, monospace" font-size="11" font-weight="500" text-anchor="end" fill="#0f2a3f">#ffffff</text>
 <text x="456" y="195" font-family="-apple-system, 'Apple SD Gothic Neo', 'Hiragino Sans', 'PingFang SC', sans-serif" font-size="11" font-weight="500" text-anchor="end" fill="#46596a">바탕 위 1.1</text>
 <rect x="24" y="208" width="56" height="28" rx="6" fill="#0f2a3f" fill-opacity="0.13" stroke="#0f2a3f" stroke-opacity="0.13"/>
@@ -51,7 +51,7 @@
 <text x="24" y="508" font-family="-apple-system, 'Apple SD Gothic Neo', 'Hiragino Sans', 'PingFang SC', sans-serif" font-size="13" font-weight="650" text-anchor="start" fill="#46596a">테마색</text>
 <rect x="24" y="520" width="56" height="28" rx="6" fill="#ffc652" stroke="#0f2a3f" stroke-opacity="0.13"/>
 <text x="92" y="532" font-family="ui-monospace, Menlo, monospace" font-size="12" font-weight="650" text-anchor="start" fill="#0f2a3f">--brand</text>
-<text x="92" y="547" font-family="-apple-system, 'Apple SD Gothic Neo', 'Hiragino Sans', 'PingFang SC', sans-serif" font-size="11" font-weight="500" text-anchor="start" fill="#46596a">으뜸 단추, 고른 것, 지금, 키보드 테두리</text>
+<text x="92" y="547" font-family="-apple-system, 'Apple SD Gothic Neo', 'Hiragino Sans', 'PingFang SC', sans-serif" font-size="11" font-weight="500" text-anchor="start" fill="#46596a">으뜸 단추, 지금, 키보드 테두리, 하나를 고르는 칸의 테두리</text>
 <text x="456" y="532" font-family="ui-monospace, Menlo, monospace" font-size="11" font-weight="500" text-anchor="end" fill="#0f2a3f">#ffc652</text>
 <text x="456" y="547" font-family="-apple-system, 'Apple SD Gothic Neo', 'Hiragino Sans', 'PingFang SC', sans-serif" font-size="11" font-weight="500" text-anchor="end" fill="#46596a">바탕 위 1.4</text>
 <rect x="24" y="560" width="56" height="28" rx="6" fill="#2a1b00" stroke="#0f2a3f" stroke-opacity="0.13"/>
@@ -258,7 +258,7 @@
 <text x="936" y="155" font-family="-apple-system, 'Apple SD Gothic Neo', 'Hiragino Sans', 'PingFang SC', sans-serif" font-size="11" font-weight="500" text-anchor="end" fill="#c2c4bd">바탕 위 1.2</text>
 <rect x="504" y="168" width="56" height="28" rx="6" fill="#17344a" stroke="#f6eedf" stroke-opacity="0.14"/>
 <text x="572" y="180" font-family="ui-monospace, Menlo, monospace" font-size="12" font-weight="650" text-anchor="start" fill="#f6eedf">--lift</text>
-<text x="572" y="195" font-family="-apple-system, 'Apple SD Gothic Neo', 'Hiragino Sans', 'PingFang SC', sans-serif" font-size="11" font-weight="500" text-anchor="start" fill="#c2c4bd">떠 있는 것, 고른 칸</text>
+<text x="572" y="195" font-family="-apple-system, 'Apple SD Gothic Neo', 'Hiragino Sans', 'PingFang SC', sans-serif" font-size="11" font-weight="500" text-anchor="start" fill="#c2c4bd">떠 있는 것, 이어진 고르기의 고른 칸, 대화 목록의 고른 줄</text>
 <text x="936" y="180" font-family="ui-monospace, Menlo, monospace" font-size="11" font-weight="500" text-anchor="end" fill="#f6eedf">#17344a</text>
 <text x="936" y="195" font-family="-apple-system, 'Apple SD Gothic Neo', 'Hiragino Sans', 'PingFang SC', sans-serif" font-size="11" font-weight="500" text-anchor="end" fill="#c2c4bd">바탕 위 1.4</text>
 <rect x="504" y="208" width="56" height="28" rx="6" fill="#f6eedf" fill-opacity="0.14" stroke="#f6eedf" stroke-opacity="0.14"/>
@@ -293,7 +293,7 @@
 <text x="504" y="508" font-family="-apple-system, 'Apple SD Gothic Neo', 'Hiragino Sans', 'PingFang SC', sans-serif" font-size="13" font-weight="650" text-anchor="start" fill="#c2c4bd">테마색</text>
 <rect x="504" y="520" width="56" height="28" rx="6" fill="#ffd27a" stroke="#f6eedf" stroke-opacity="0.14"/>
 <text x="572" y="532" font-family="ui-monospace, Menlo, monospace" font-size="12" font-weight="650" text-anchor="start" fill="#f6eedf">--brand</text>
-<text x="572" y="547" font-family="-apple-system, 'Apple SD Gothic Neo', 'Hiragino Sans', 'PingFang SC', sans-serif" font-size="11" font-weight="500" text-anchor="start" fill="#c2c4bd">으뜸 단추, 고른 것, 지금, 키보드 테두리</text>
+<text x="572" y="547" font-family="-apple-system, 'Apple SD Gothic Neo', 'Hiragino Sans', 'PingFang SC', sans-serif" font-size="11" font-weight="500" text-anchor="start" fill="#c2c4bd">으뜸 단추, 지금, 키보드 테두리, 하나를 고르는 칸의 테두리</text>
 <text x="936" y="532" font-family="ui-monospace, Menlo, monospace" font-size="11" font-weight="500" text-anchor="end" fill="#f6eedf">#ffd27a</text>
 <text x="936" y="547" font-family="-apple-system, 'Apple SD Gothic Neo', 'Hiragino Sans', 'PingFang SC', sans-serif" font-size="11" font-weight="500" text-anchor="end" fill="#c2c4bd">바탕 위 12.4</text>
 <rect x="504" y="560" width="56" height="28" rx="6" fill="#2a1b00" stroke="#f6eedf" stroke-opacity="0.14"/>

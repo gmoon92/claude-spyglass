@@ -22,6 +22,9 @@
 | 창 너비마다 달라지는 것 | [widths.md](widths.md) |
 | 화살표와 글자 기호 | [symbols.md](symbols.md) |
 | 줄 높이와 글자 사이 | [type-detail.md](type-detail.md) |
+| 틀의 간격, Mac 창 단추 | [frame.md](frame.md) |
+| 목록의 줄, 가로 막대, 고른 것 | [rows.md](rows.md) |
+| 바탕과 면을 고르는 차례 | [surfaces.md](surfaces.md) |
 | 하지 않는 것의 본보기 | [dont.md](dont.md) |
 | 값 이름으로 찾기 | [names.md](names.md) |
 

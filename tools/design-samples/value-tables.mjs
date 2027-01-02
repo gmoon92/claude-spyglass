@@ -46,7 +46,7 @@ function parse(css, file) {
 }
 
 export function valueTables(ctx) {
-  const { WEB, appFiles, usedToken, NOWHERE, LOCALE, read, list, MARK, FONT, baseVars, themes, envOf, px, color, paint, resolveVar, text, rect, svg, box, icon, styleOf, exact } = ctx;
+  const { WEB, DESKTOP_MAIN, appFiles, usedToken, NOWHERE, LOCALE, read, list, MARK, FONT, baseVars, themes, envOf, px, color, paint, resolveVar, text, rect, svg, box, icon, styleOf, exact } = ctx;
 
   const inAreas = (pattern) => AREAS.flatMap((area) => list(`${WEB}/${area}`, { recursive: true }).filter((f) => pattern.test(f) && !/__tests__|test-support/.test(f)).map((f) => `${area}/${f}`)).sort();
   const rules = inAreas(/\.css$/).flatMap((file) => parse(read(`${WEB}/${file}`), file));
@@ -137,6 +137,8 @@ export function valueTables(ctx) {
     if (!key || /[>+~]$/.test(key) || /::/.test(key)) continue;
     const part = at(key, rule.file);
     for (const [name, re] of STATES) if (re.test(all[held])) part.states.add(name);
+    const shrink = /:active/.test(all[held]) && held === all.length - 1 ? rule.decls.flatMap(([p, v]) => (p === 'scale' ? [v] : p === 'transform' ? [v.match(/scale\(([^)]+)\)/)?.[1]] : [])).find(Boolean) : null;
+    if (shrink) part.shrink = shrink;
   }
   for (const rule of rules) for (const selector of rule.selectors.flatMap(expand)) {
     const part = parts.get(unplaced(selector)) ?? (/(input|field|textarea)[\w-]*$/.test(selector) ? at(unplaced(selector), rule.file) : null);
@@ -144,11 +146,14 @@ export function valueTables(ctx) {
   }
   const clickable = sorted([...parts.keys()].filter((k) => parts.get(k).states.has('올림') || parts.get(k).states.has('누름')));
   const sizeText = (size) => [...size].map(([p, v]) => `${{ height: '높이', 'min-height': '높이≥', width: '너비', 'min-width': '너비≥' }[p]} ${code(v)}`).join(' ') || '—';
+  const marks = (k) => STATES.map(([n]) => (!parts.get(k).states.has(n) ? '—' : n === '누름' && parts.get(k).shrink ? `● ${code(parts.get(k).shrink)}배` : '●'));
   const statesMd = () => doc('누를 것의 크기와 상태', '누를 것은 얼마나 크고, 올림·누름·고름·못 누름을 어디까지 그리나?', [
     `단추의 높이는 \`--ctl-h\`(\`${baseVars['--ctl-h']}\`) 하나다. 그보다 작은 것은 아래 표에서 높이를 따로 적은 것이다. 단추의 상태를 눈으로 보려면 [부품 견본](parts.md)을 연다.`,
     '', '● 는 그 상태의 모양을 css 가 따로 그린다는 뜻이다. `—` 는 따로 그리지 않는다. 키보드 테는 `.kit :focus-visible` 하나가 `.kit` 안의 모든 것에 두른다.',
-  ], ['누를 것(올림이나 누름을 그리는 것)', table(['css 의 이름', '파일', '크기', ...STATES.map(([n]) => n)], clickable.map((k) => [code(k), code(shortFile(parts.get(k).file)), sizeText(parts.get(k).size), ...STATES.map(([n]) => (parts.get(k).states.has(n) ? '●' : '—'))]))],
-  ['입력칸', table(['css 의 이름', '파일', '크기', ...STATES.map(([n]) => n)], sorted([...parts.keys()].filter((k) => /input|field|textarea|select\b|search/i.test(k) && (parts.get(k).size.size || parts.get(k).states.size))).map((k) => [code(k), code(shortFile(parts.get(k).file)), sizeText(parts.get(k).size), ...STATES.map(([n]) => (parts.get(k).states.has(n) ? '●' : '—'))]))]);
+    '', '누름은 표와 따로 모든 단추에 `--press` 가 한 겹 깔린다(`packages/web/assets/css/app-feel.css`). 「누름」 칸은 그 위에 더 그리는 것이고, 배수는 줄어드는 크기다.',
+    '', '누를 것의 가장 작은 크기는 정하지 않았다.',
+  ], ['누를 것(올림이나 누름을 그리는 것)', table(['css 의 이름', '파일', '크기', ...STATES.map(([n]) => n)], clickable.map((k) => [code(k), code(shortFile(parts.get(k).file)), sizeText(parts.get(k).size), ...marks(k)]))],
+  ['입력칸', table(['css 의 이름', '파일', '크기', ...STATES.map(([n]) => n)], sorted([...parts.keys()].filter((k) => /input|field|textarea|select\b|search/i.test(k) && (parts.get(k).size.size || parts.get(k).states.size))).map((k) => [code(k), code(shortFile(parts.get(k).file)), sizeText(parts.get(k).size), ...marks(k)]))]);
 
   // ───── 움직임의 길이 ─────
   const MOTION = { '--quick': '누름, 올림, 작은 고르기', '--move': '열림, 옮김', '--shut': '닫힘', '--grow': '그림이 솟음', '--ease': '곡선', '--settle': '창을 끌다 멈췄다고 보는 시간', '--stretch': '창을 끌 때 그림을 늘여 쓰는 한도' };
@@ -180,20 +185,91 @@ export function valueTables(ctx) {
   ];
   const byGlyph = groupBy(glyphs, (x) => x.g);
   const symbolsMd = () => doc('화살표와 글자 기호', '화살표는 어떤 모양이고 어디에 쓰나?', [
-    '화살표는 두 가지다. 단추와 이름 곁의 것은 직접 그린 기호이고([기호 견본](icons.md)의 `go`, `go-2`), 글 안의 것은 글자다. 글자의 모양은 글꼴이 정한다.',
+    '화살표는 두 가지다. 단추, 이름, 링크 곁의 것은 직접 그린 기호이고([기호 견본](icons.md)의 `go`), 글 안의 것은 글자다. 글자의 모양은 글꼴이 정한다.',
   ], ['글자로 적는 것', table(['글자', '수', '보기(언어 파일의 키나 코드 파일)'], sorted(byGlyph.keys()).map((g) => [g, loose(byGlyph.get(g).length), loose(uniq(byGlyph.get(g).map((x) => x.at)).slice(0, 4).map(code).join(' '))]))]);
 
   // ───── 줄 높이와 글자 사이 ─────
-  const typeDetailMd = () => doc('줄 높이, 글자 사이, 이름 없는 글자 값', '글의 크기와 굵기 말고 또 무엇이 정해져 있나?', ['크기와 굵기의 이름은 [글자 견본](type.md)에 있다. 아래 값들은 이름이 없고 css 곳곳에 흩어져 있다.'],
+  const typeDetailMd = () => doc('줄 높이, 글자 사이, 이름 없는 글자 값', '글의 크기와 굵기 말고 또 무엇이 정해져 있나?', ['크기와 굵기의 이름은 [글자 견본](type.md)에 있다. 줄 높이와 글자 사이는 값 이름이 없다.'],
+    ['글자 크기마다 — 새 글은 이 값', table(['글', 'css 의 이름', '크기', '줄 높이', '글자 사이'], sizedRows)],
+    ['곁의 설명과 눈금', ['`--text-small` 과 `--text-tick` 은 줄 높이와 글자 사이를 따로 정하지 않고 본문의 것을 따른다. 아래 표는 화면마다 달리 적은 값이다.']],
     ['줄 높이', table(VALUE_HEAD, byValue(pick(/^line-height$/)))],
     ['글자 사이', table(VALUE_HEAD, byValue(pick(/^letter-spacing$/).filter((d) => d.value !== 'inherit')))],
     ['이름을 쓰지 않은 크기와 굵기', table(VALUE_HEAD, byValue(pick(/^(font-size|font-weight)$/).filter((d) => !/var\(|inherit|normal|bold/.test(d.value))))]);
+
+  // ───── 새 화면을 만들 때: 틀, 목록의 줄, 바탕과 면 ─────
+  /** css 에 적힌 이름 그대로인 규칙의 선언. 창의 너비에 따라 바뀌는 것(@media)은 뺀다 */
+  const ruleOf = (selector) => Object.fromEntries(rules.filter((r) => !r.media && r.selectors.flatMap(expand).includes(selector)).flatMap((r) => r.decls));
+  const show = (rule, ...props) => props.map((p) => rule[p]).filter(Boolean).map(code).join(' ') || '—';
+  const look = (rule) => [['바탕', rule.background ?? rule['background-color']], ['테', rule['box-shadow'] ?? rule.outline ?? rule.border], ['글', rule.color]].filter(([, v]) => v && v !== 'none').map(([n, v]) => `${n} ${code(v)}`).join(' ') || '—';
+  const ruleRows = (list, ...props) => list.map(([label, selector]) => [label, code(selector), ...props.map((p) => show(ruleOf(selector), ...[p].flat()))]);
+
+  const desktop = read(DESKTOP_MAIN);
+  const traffic = desktop.match(/trafficLightPosition:\s*\{\s*x:\s*(\d+),\s*y:\s*(\d+)/);
+  const FRAME = [['왼쪽 메뉴', '.win-side'], ['좁은 창의 메뉴', '.win[data-slim] .win-side'], ['창 머리', '.win-head'], ['본문의 둥근 면', '.win > .product-view'], ['패널이 쌓이는 곳', '.panels'], ['패널 하나', '.panel']];
+  const NAV = [['넓은 창', '.win-side .win-nav'], ['좁은 창', '.win[data-slim] .win-nav']];
+  const frameMd = () => doc('틀의 간격', '틀 사이와 창 가장자리는 얼마나 띄우고, Mac 의 창 단추는 어디에 앉나?', ['창의 뼈대에 적힌 값이다. 좁은 창의 줄은 넓은 창의 값에서 달라지는 것만 적혀 있다. 이름의 값은 [값 이름 모두](names.md)에 있다.'],
+    ['틀', table(['자리', 'css 의 이름', '너비·높이', '바깥', '안쪽', '사이', '모서리'], ruleRows(FRAME, ['width', 'height'], 'margin', ['padding', 'padding-inline', 'padding-top'], 'gap', 'border-radius'))],
+    ['메뉴의 항목', table(['창', 'css 의 이름', '높이', '글자 크기', '글자 사이', '사이'], ruleRows(NAV, 'height', 'font-size', 'letter-spacing', 'gap'))],
+    ['Mac 의 창 단추', table(['무엇', '값'], [
+      ['단추 셋의 자리(창 왼쪽 위에서)', traffic ? `가로 ${code(`${traffic[1]}px`)}, 세로 ${code(`${traffic[2]}px`)}` : '—'],
+      ['단추가 앉게 비우는 메뉴 위쪽', show(ruleOf('html[data-desktop-app]:not([data-full-screen]) .win-side'), 'padding-top')],
+      ['메뉴를 접었을 때 창 머리의 왼쪽', show(ruleOf('html[data-desktop-app] .win[data-nav-hidden] .win-head'), 'padding-inline-start')],
+    ])]);
+
+  const ROWS = [['왼쪽 메뉴', '.win-side .win-nav', '[aria-current]'], ['사용량이 많은 대화', '.top-talks .top-talk', '[aria-pressed=true]'], ['대화 목록', '.talks .talks-row', '[aria-current]'], ['반복되는 문제', '.again-row'], ['문서', '.docs-row'], ['고칠 문서', '.docs-row[data-fix]'], ['생성·수정한 파일', '.made-row', '[aria-current]'], ['Mac 사용 현황', '.mac-line']];
+  const rowRows = ROWS.map(([label, selector, held]) => {
+    const rule = ruleOf(selector);
+    const hover = { ...ruleOf(`${selector}:hover`), ...ruleOf(`${selector}:not([aria-current]):hover`) };
+    return [label, code(selector), show(rule, 'height', 'min-height'), show(rule, 'padding'), show(rule, 'gap'), show(rule, 'border-radius'), look(hover), held ? look(ruleOf(`${selector}${held}`)) : '—'];
+  });
+  const EMPTY = [['대화 목록', '.talks-none'], ['문서', '.docs-empty']];
+  const BARS = [['바탕 길', '.meter'], ['찬 부분', '.meter b'], ['기준 금', '.meter i'], ['넘친 것', '.meter[data-long] b'], ['접은 패널', '.panel-fold .meter']];
+  const HELD = /\[(aria-(pressed|current|selected|checked)|data-on)[^\]]*\]/;
+  const heldRows = sorted(uniq(rules.flatMap((r) => r.selectors.flatMap(expand)).filter((s) => HELD.test(s) && !/:not\([^)]*\[|:hover/.test(s))))
+    .map((s) => [s, look(ruleOf(s))]).filter(([, v]) => v !== '—').map(([s, v]) => [code(s), v]);
+  const rowsMd = () => doc('목록의 줄, 가로 막대, 고른 것', '줄 하나와 막대 하나는 어떻게 생겼고, 고른 것은 무슨 색인가?', [
+    '함께 쓰는 줄 부품은 아직 없다. 화면마다 제 줄을 갖는다. 새 목록은 하는 일이 가장 가까운 줄을 따른다.'],
+    ['목록의 줄', table(['줄', 'css 의 이름', '높이', '안쪽', '사이', '모서리', '올림', '고름'], rowRows)],
+    ['빈 목록', table(['목록', 'css 의 이름', '안쪽', '사이', '위의 금'], ruleRows(EMPTY, 'padding', 'gap', 'border-top'))],
+    ['가로 막대', table(['부분', 'css 의 이름', '두께·너비', '모서리', '색', '테'], ruleRows(BARS, ['height', 'width'], 'border-radius', 'background', 'box-shadow'))],
+    ['고른 것의 모양', table(['css 의 이름', '모양'], heldRows)]);
+
+  // ───── 바탕과 면 ─────
+  const SURFACES = [['--wash', '창의 맨 뒤. 그림이 창 전체인 화면에서는 그림이 대신한다'], ['--glass', '바탕이나 그림 위에 얹는 틀: 메뉴, 패널, 창 머리의 단추'], ['--glass-on', '비치는 판에 올렸을 때'], ['--face', '읽는 화면의 둥근 면, 그림 위에 뜬 패널'], ['--lift', '면 위에 떠 있는 것: 보통 단추, 카드, 메뉴, 고른 칸'], ['--bg', '면 안으로 들어간 것: 입력칸, 코드 칸']];
+  const painted = decls.filter((d) => /^background(-color)?$/.test(d.prop));
+  const surfacesSvg = () => {
+    const env = light;
+    const panel = (x, y, w, h, fill, radius) => box(x, y, w, h, { background: fill, 'box-shadow': `inset 0 0 0 1px ${env['--line']}`, 'border-radius': radius }, env, '');
+    const tag = (x, y, n, name, what) => [text(x, y, `${n} ${name}`, { size: 13, weight: 650, fill: env['--ink'], font: ctx.MONO }), text(x, y + 18, what, { size: 11, fill: env['--sub'] })];
+    const r = (n) => baseVars[`--radius-${n}`];
+    return svg(760, 420, '바탕과 면을 고르는 차례', [
+      rect(0, 0, 760, 420, env['--bg']), ...tag(24, 392, '①', '--wash', '창의 맨 뒤'),
+      panel(16, 16, 150, 350, env['--glass'], r('panel')), ...tag(28, 44, '②', '--glass', '메뉴'),
+      panel(590, 16, 154, 190, env['--glass'], r('panel')), ...tag(602, 44, '②', '--glass', '패널'),
+      panel(178, 16, 400, 390, env['--face'], r('panel')), ...tag(198, 44, '③', '--face', '읽는 면'),
+      panel(198, 84, 360, 130, env['--lift'], r('card')), ...tag(214, 112, '④', '--lift', '카드, 보통 단추, 고른 칸'),
+      panel(214, 150, 328, 40, env['--bg'], r('ctl')), ...tag(226, 174, '⑤', '--bg', ''),
+      text(290, 174, '입력칸, 코드 칸', { size: 11, fill: env['--sub'] }),
+    ]);
+  };
+  const surfacesMd = () => doc('바탕과 면', '새 화면에 바탕과 면을 어느 차례로 고르나?', ['뒤에서 앞으로 고른다.', '', '![창의 맨 뒤부터 입력칸까지의 차례](surfaces.svg)', '', '그림이 주인공인 화면은 그림이 창 끝까지 가고 틀만 비치는 판으로 얹는다. 글과 목록을 읽는 화면은 둥근 면 하나에 놓는다.'],
+    ['차례', table(['차례', '이름', '놓이는 것'], SURFACES.map(([name, what], i) => [i + 1, code(name), what]))],
+    ['지금 쓰는 곳', table(['이름', 'css 의 이름'], SURFACES.map(([name]) => [code(name), loose(uniq(painted.filter((d) => d.value.includes(`var(${name})`)).flatMap((d) => d.selectors)).map(code).join(' '))]))]);
+
+  // ───── 글자 크기마다 줄 높이와 글자 사이 ─────
+  const SIZED = [['본문, 메뉴', '.kit'], ['화면의 제목', '.kit h1'], ['큰 값 하나', '.kit h1.kit-big'], ['작은 제목', '.kit h2']];
+  const sizedRows = SIZED.map(([label, selector]) => {
+    const rule = Object.fromEntries(rules.filter((r) => !r.media && r.selectors.includes(selector)).flatMap((r) => r.decls));
+    const size = rule['font-size'] ?? rule.font?.match(/var\(--text-[\w-]+\)/)?.[0];
+    const height = rule['line-height'] ?? rule.font?.match(/\)\/([\d.]+)/)?.[1];
+    return [label, code(selector), size ? code(size) : '—', height ? code(height) : '—', show(rule, 'letter-spacing')];
+  });
 
   // ───── 값 이름으로 찾기 ─────
   const SEE = [
     [/^--space-|^--radius-/, '[간격과 모서리](spacing.md)'], [/^--(text-|w$|w-|font|mono)/, '[글자](type.md)'],
     [/^--(quick|move|grow|ease|shut|settle|stretch)/, '[움직임의 길이](durations.md)'], [/^--(slim-at|win-)/, '[창 너비](widths.md)'],
-    [/^--(bar-h|nav-|panel-w)/, '[배치](../layout.md)'], [/^--ctl-h/, '[누를 것의 크기](states.md)'], [/^--(bar-min|tick-line)/, '[그래프](../charts.md)'],
+    [/^--(bar-h|nav-|panel-w)/, '[틀의 간격](frame.md)'], [/^--ctl-h/, '[누를 것의 크기](states.md)'], [/^--(bar-min|tick-line)/, '[선 굵기](lines.md)'],
     [/^--shadow/, '[그림자](shadows.md)'], [/^--(glass|chosen|wash)/, '[색](../color.md)'],
   ];
   const baseNames = Object.keys(baseVars);
@@ -243,12 +319,14 @@ export function valueTables(ctx) {
     index: [
       ['간격과 모서리(쓰는 수)', 'spacing.md'], ['선 굵기', 'lines.md'], ['그림자', 'shadows.md'], ['커서', 'cursors.md'], ['누를 것의 크기와 상태, 입력칸', 'states.md'],
       ['움직임의 길이', 'durations.md'], ['창 너비마다 달라지는 것', 'widths.md'], ['화살표와 글자 기호', 'symbols.md'], ['줄 높이와 글자 사이', 'type-detail.md'],
+      ['틀의 간격, Mac 창 단추', 'frame.md'], ['목록의 줄, 가로 막대, 고른 것', 'rows.md'], ['바탕과 면을 고르는 차례', 'surfaces.md'],
       ['하지 않는 것의 본보기', 'dont.md'], ['값 이름으로 찾기', 'names.md'],
     ],
     files: [
       ['spacing.md', spacingMd()], ['lines.md', linesMd()], ['lines.svg', linesSvg()], ['shadows.md', shadowsMd()], ['shadows.svg', shadowsSvg()],
       ['cursors.md', cursorsMd()], ['states.md', statesMd()], ['durations.md', durationsMd()], ['widths.md', widthsMd()], ['symbols.md', symbolsMd()],
-      ['type-detail.md', typeDetailMd()], ['names.md', namesMd()], ['dont.md', dontMd()], ['dont.svg', dontSvg()],
+      ['type-detail.md', typeDetailMd()],
+      ['frame.md', frameMd()], ['rows.md', rowsMd()], ['surfaces.md', surfacesMd()], ['surfaces.svg', surfacesSvg()], ['names.md', namesMd()], ['dont.md', dontMd()], ['dont.svg', dontSvg()],
     ],
   };
 }

@@ -8,8 +8,8 @@
 
 | 이름 | 값 | 보는 곳 |
 |---|---|---|
-| `--bar-h` | `52px` | [배치](../layout.md) |
-| `--bar-min` | `2px` | [그래프](../charts.md) |
+| `--bar-h` | `52px` | [틀의 간격](frame.md) |
+| `--bar-min` | `2px` | [선 굵기](lines.md) |
 | `--chosen` | `color-mix(in oklab, var(--ink) 14%, transparent)` | [색](../color.md) |
 | `--ctl-h` | `36px` | [누를 것의 크기](states.md) |
 | `--ease` | `cubic-bezier(.2, .8, .2, 1)` | [움직임의 길이](durations.md) |
@@ -20,9 +20,9 @@
 | `--grow` | `.6s` | [움직임의 길이](durations.md) |
 | `--mono` | `ui-monospace, Menlo, monospace` | [글자](type.md) |
 | `--move` | `.32s` | [움직임의 길이](durations.md) |
-| `--nav-slim` | `84px` | [배치](../layout.md) |
-| `--nav-w` | `200px` | [배치](../layout.md) |
-| `--panel-w` | `280px` | [배치](../layout.md) |
+| `--nav-slim` | `84px` | [틀의 간격](frame.md) |
+| `--nav-w` | `200px` | [틀의 간격](frame.md) |
+| `--panel-w` | `280px` | [틀의 간격](frame.md) |
 | `--quick` | `.16s` | [움직임의 길이](durations.md) |
 | `--radius-bar` | `4px` | [간격과 모서리](spacing.md) |
 | `--radius-card` | `14px` | [간격과 모서리](spacing.md) |
@@ -46,7 +46,7 @@
 | `--text-small` | `13px` | [글자](type.md) |
 | `--text-tick` | `12px` | [글자](type.md) |
 | `--text-title` | `24px` | [글자](type.md) |
-| `--tick-line` | `1px` | [그래프](../charts.md) |
+| `--tick-line` | `1px` | [선 굵기](lines.md) |
 | `--w` | `500` | [글자](type.md) |
 | `--w-big` | `750` | [글자](type.md) |
 | `--w-mid` | `650` | [글자](type.md) |

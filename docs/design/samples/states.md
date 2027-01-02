@@ -8,6 +8,10 @@
 
 ● 는 그 상태의 모양을 css 가 따로 그린다는 뜻이다. `—` 는 따로 그리지 않는다. 키보드 테는 `.kit :focus-visible` 하나가 `.kit` 안의 모든 것에 두른다.
 
+누름은 표와 따로 모든 단추에 `--press` 가 한 겹 깔린다(`packages/web/assets/css/app-feel.css`). 「누름」 칸은 그 위에 더 그리는 것이고, 배수는 줄어드는 크기다.
+
+누를 것의 가장 작은 크기는 정하지 않았다.
+
 ## 누를 것(올림이나 누름을 그리는 것)
 
 | css 의 이름 | 파일 | 크기 | 올림 | 누름 | 고름 | 키보드 | 못 누름 |
@@ -30,7 +34,7 @@
 | `.docs-flow li` | `docs/docs-flow.css` | — | ● | — | ● | ● | — |
 | `.docs-row` | `docs/docs.css` | 높이≥ `26px` | ● | — | — | — | — |
 | `.hook-go` | `panels/hook-tools/hook-tools.css` | 높이≥ `var(--ctl-h)` | ● | — | — | — | — |
-| `.kit-btn` | `kit/kit.css` | 높이 `var(--ctl-h)` | ● | ● | — | — | ● |
+| `.kit-btn` | `kit/kit.css` | 높이 `var(--ctl-h)` | ● | ● `.97`배 | — | — | ● |
 | `.kit-btn.text` | `kit/kit.css` | — | ● | — | — | — | — |
 | `.look .look-langs > button` | `settings/look-sheet.css` | 높이 `var(--ctl-h)` | ● | — | — | — | — |
 | `.look .look-modes > button` | `settings/look-sheet.css` | 높이≥ `28px` | ● | — | — | — | — |
@@ -74,11 +78,11 @@
 | `.today .detail-group` | `today/detail/detail.css` | 너비 `calc(100% + 2 * var(--space-2))` | ● | — | — | — | — |
 | `.today .detail-plain` | `today/detail/detail.css` | 높이 `var(--ctl-h)` | ● | — | — | — | — |
 | `.today .detail-text` | `today/detail/detail.css` | 높이 `var(--ctl-h)` | ● | — | — | — | — |
-| `.today .today-cards button` | `today/today.css` | — | ● | ● | — | — | — |
+| `.today .today-cards button` | `today/today.css` | — | ● | ● `.99`배 | — | — | — |
 | `.today .today-limits` | `today/today.css` | — | ● | — | — | — | — |
-| `.today .today-main` | `app/window/frame.css` | 높이 `var(--ctl-h)` | ● | ● | — | — | — |
+| `.today .today-main` | `app/window/frame.css` | 높이 `var(--ctl-h)` | ● | ● `.97`배 | — | — | — |
 | `.today .today-quiet` | `today/today.css` | — | ● | — | — | — | — |
-| `.today .today-strip` | `today/today.css` | 높이≥ `56px` | ● | ● | — | — | — |
+| `.today .today-strip` | `today/today.css` | 높이≥ `56px` | ● | ● `.99`배 | — | — | — |
 | `.today-asks button` | `today/today.css` | — | ● | — | — | — | — |
 | `.today-round > .today-used > button` | `today/today.css` | — | ● | — | — | — | — |
 | `.today-used > button` | `today/today.css` | — | ● | — | — | — | — |
@@ -87,11 +91,11 @@
 | `.tool-slow` | `panels/panels.css` | — | ● | — | — | — | — |
 | `.top-talks .top-open` | `app/window/frame.css` | 높이 `28px` | ● | — | — | — | — |
 | `.top-talks .top-talk` | `app/window/frame.css` | 높이 `32px` | ● | — | ● | — | — |
-| `.win-head .panels-button` | `app/window/frame.css` | — | — | ● | — | — | — |
-| `.win-head .win-masked` | `app/window/frame.css` | 높이 `var(--ctl-h)` | ● | ● | — | — | — |
-| `.win-head .win-project` | `app/window/frame.css` | 높이 `var(--ctl-h)` | ● | ● | — | — | — |
+| `.win-head .panels-button` | `app/window/frame.css` | — | — | ● `.97`배 | — | — | — |
+| `.win-head .win-masked` | `app/window/frame.css` | 높이 `var(--ctl-h)` | ● | ● `.97`배 | — | — | — |
+| `.win-head .win-project` | `app/window/frame.css` | 높이 `var(--ctl-h)` | ● | ● `.97`배 | — | — | — |
 | `.win-head .win-project-all` | `app/window/frame.css` | — | ● | — | ● | — | — |
-| `.win-head .win-rewind` | `app/window/frame.css` | 높이 `var(--ctl-h)` | ● | ● | — | — | — |
+| `.win-head .win-rewind` | `app/window/frame.css` | 높이 `var(--ctl-h)` | ● | ● `.97`배 | — | — | — |
 | `.win-head .win-seg button` | `app/window/frame.css` | 높이 `28px` | ● | — | ● | — | — |
 | `.win-lang` | `app/window/frame.css` | 높이 `var(--ctl-h)` | ● | — | — | — | — |
 | `.win-note` | `app/window/frame.css` | — | ● | — | — | — | ● |
