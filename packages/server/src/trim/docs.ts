@@ -160,7 +160,8 @@ function repeatedRules(db: Database, from: number): RepeatedFound[] {
   const talks = talksByInstruction(db, from);
   const files = new Map<string, string[]>();
   const known = new Set<string>();
-  for (const path of [...talks.keys()].filter((p) => !isCopy(p)).sort()) {
+  // 내용이 같으면 경로가 짧은 것이 원본이다. 저장소 옆에 만든 작업 복사본은 이름 차례로는 원본보다 앞에 선다.
+  for (const path of [...talks.keys()].filter((p) => !isCopy(p)).sort((x, y) => x.length - y.length || (x < y ? -1 : 1))) {
     const sentences = sentencesIn(path);
     if (!sentences?.length) continue;
     const real = realpathSync(path);
@@ -170,7 +171,7 @@ function repeatedRules(db: Database, from: number): RepeatedFound[] {
     files.set(path, sentences);
   }
   const holders = new Map<string, string[]>();
-  for (const [path, sentences] of files) for (const s of sentences) holders.set(s, [...(holders.get(s) ?? []), path]);
+  for (const [path, sentences] of [...files].sort(([x], [y]) => (x < y ? -1 : 1))) for (const s of sentences) holders.set(s, [...(holders.get(s) ?? []), path]);
   const pairs = new Map<string, RepeatedFound>();
   for (const [sentence, paths] of holders) {
     for (const [i, a] of paths.entries()) for (const b of paths.slice(i + 1)) {
@@ -228,7 +229,8 @@ const stillGone = (r: TrimSeen): Fate => ({ now: 'gone', at: r.gone_at!, to: r.m
 
 /**
  * 한쪽에서 그 문장이 모두 사라지고 다른 쪽에 모두 남아 있을 때만 다듬은 것이다.
- * 사라진 문장이 모두 든 다른 파일이 있으면 이름을 바꿨거나 떼어 낸 것이라 줄지 않았다. 전부터 그 문장의 짝이던 파일은 새로 생긴 것이 아니라 보지 않는다.
+ * 사라진 문장이 모두 든 다른 파일이 있으면 이름을 바꿨거나 떼어 낸 것이라 줄지 않았다. 전부터 있던 파일은 떼어 낸 곳이 아니라 보지 않는다.
+ * 그 문장의 짝이던 것과, 마지막으로 후보였던 날보다 먼저 바뀐 것이다. 저장소 옆에 만든 작업 복사본에는 줄이기 전의 글이 남아 있다.
  */
 function ruleFate(db: Database, r: TrimSeen, { pairs, printsIn }: Look, full: boolean, now: number): Fate {
   const { places: [a, b], sentences } = JSON.parse(r.prints!) as Pair;
@@ -243,9 +245,11 @@ function ruleFate(db: Database, r: TrimSeen, { pairs, printsIn }: Look, full: bo
   const cut = sentences.every((s) => inA.has(s)) ? b : sentences.every((s) => inB.has(s)) ? a : null;
   if (cut === null) return { now: 'mixed' };
   if (!full) return stillGone(r);
+  const since = new Date(`${r.seen_day}T00:00:00`).getTime();
   const before = new Set([a, b, ...pairs.filter((p) => sentences.every((s) => p.sentences.includes(s))).flatMap((p) => p.places)]);
   for (const path of new Set([...filesUnder(dirname(cut), 2), ...listLoadedRulePaths(db, useWindowStart(now))])) {
-    if (!before.has(path) && sentences.every((s) => printsIn(path)?.has(s))) return { now: 'moved_name' };
+    // 이름만 바꾸면 mtime 은 그대로다.
+    if (!before.has(path) && (statSync(path, { throwIfNoEntry: false })?.ctimeMs ?? 0) >= since && sentences.every((s) => printsIn(path)?.has(s))) return { now: 'moved_name' };
   }
   return { now: 'gone', at: statSync(cut, { throwIfNoEntry: false })?.mtimeMs ?? now, place: cut, name: basename(cut), to: null, wanted: null };
 }
