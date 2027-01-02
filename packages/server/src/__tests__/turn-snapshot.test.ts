@@ -180,8 +180,10 @@ describe('세는 규칙이 바뀐 뒤(Migration 105)', () => {
   const line = (session_id: string, turn_id: string, day: number, verdict: TurnHitSummaryRow['verdict'], doc = 'commit'): TurnHitSummaryRow =>
     ({ session_id, turn_id, turn_at: OLD + day * DAY, origin: 'human', doc, kind: 'skill', verdict, excerpt: verdict === 'manual' ? 'git commit' : null });
   const stored = (d: SpyglassDatabase): Record<string, string> => Object.fromEntries(listTurnHitSummary(d.instance, { fromTs: 0, toTs: NOW }).map((r) => [r.turn_id, r.held_why ?? r.verdict]));
+  /** 명령 조각은 원본이 지워지면 여기에만 남는다. */
+  const excerpts = (d: SpyglassDatabase) => listTurnHitSummary(d.instance, { fromTs: 0, toTs: NOW }).filter((r) => r.excerpt !== null).map((r) => r.turn_id).sort();
   const missedByDay = (d: SpyglassDatabase) => (d.instance.query("SELECT docs_missed AS n FROM day_totals WHERE project_name = ? ORDER BY day").all('') as Array<{ n: number }>).map((r) => r.n);
-  const WANT = { A1: 'called', A2: 'compacted', A3: 'guided', A4: 'compacted', B1: 'manual', B2: 'called', B3: 'compacted', C1: 'manual' };
+  const WANT = { A1: 'called', A2: 'compacted', A3: 'guided', A4: 'compacted', B1: 'manual', B2: 'called', B3: 'compacted', C1: 'manual', D1: 'broad' };
 
   /** 옛 규칙으로 찍어 둔 DB. 날마다의 수도 그때 것이다. */
   const before = (name: string): SpyglassDatabase => {
@@ -201,11 +203,13 @@ describe('세는 규칙이 바뀐 뒤(Migration 105)', () => {
 
   beforeAll(() => writeFileSync(join(ROOT, 'CLAUDE.md'), '- 커밋은 `Skill("commit")` 로 합니다. `git commit` 을 직접 실행하지 않습니다.\n- 알림은 `Skill("notify")` 로만 하고 `curl` 을 직접 부르지 않습니다.\n'));
 
-  it('앞서 부른 적이 있는 놓침은 보류로, 넓은 규칙의 것은 지우고, 날마다의 수도 맞춘다. 두 번 해도 같다', async () => {
+  it('앞서 부른 적이 있는 놓침은 보류로, 넓은 규칙의 것도 보류로 바꾸고, 날마다의 수도 맞춘다. 줄은 지우지 않고 두 번 해도 같다', async () => {
     const d = before('again.db');
+    const kept = excerpts(d);
     try {
       await judgeAgainIfDropped(d.instance, { now: NOW, retentionCutoff: NOW - 30 * DAY });
       expect(stored(d)).toEqual(WANT);
+      expect(excerpts(d)).toEqual(kept);
       expect(missedByDay(d)).toEqual([1, 1, 0, 0]);
       expect(d.instance.query("SELECT SUM(docs_missed) n FROM day_totals WHERE project_name = 'hub'").get()).toEqual({ n: 1 });
       const at = getMetadata(d.instance, TURN_SNAPSHOT_TO_KEY);
@@ -213,7 +217,7 @@ describe('세는 규칙이 바뀐 뒤(Migration 105)', () => {
       expect(getMetadata(d.instance, TURN_SNAPSHOT_TO_KEY)).toBe(at);
       d.instance.query("DELETE FROM metadata WHERE key LIKE 'turn_hit_summary.%'").run();
       await judgeAgainIfDropped(d.instance, { now: NOW + 2, retentionCutoff: NOW - 30 * DAY });
-      expect([stored(d), missedByDay(d)]).toEqual([WANT, [1, 1, 0, 0]]);
+      expect([stored(d), missedByDay(d), excerpts(d)]).toEqual([WANT, [1, 1, 0, 0], kept]);
     } finally {
       d.close();
     }

@@ -85,6 +85,8 @@ beforeAll(() => {
   const after = humanTurns('hub', CHANGED + DAY, 21);
   verdicts('hub', after.slice(0, 1), 'commit', 'manual', CHANGED + DAY);
   verdicts('hub', after.slice(1, 2), 'commit', 'held', CHANGED + DAY + 3_600_000);
+  verdicts('hub', after.slice(2, 3), 'commit', 'held', CHANGED + DAY + 7_200_000);
+  db.instance.query("UPDATE turn_hit_summary SET held_why = 'broad' WHERE turn_id = ?").run(after[2]!);
   // toy: 같은 이름 commit 의 놓침이 잔뜩 — hub 문서 효과에 섞이면 안 된다.
   const toyAfter = humanTurns('toy', CHANGED + 2 * DAY, 30);
   verdicts('toy', toyAfter, 'commit', 'manual', CHANGED + 2 * DAY);
@@ -127,7 +129,7 @@ describe('GET /api/docs-health/docs/:docId/effect', () => {
     expect(d.before.miss).toBe(6);
     // toy 의 같은 이름 문서 놓침 30 이 섞이지 않는다
     expect(d.after.miss).toBe(1);
-    expect(d.held).toBe(1);
+    expect(d.held).toBe(1); // 명령 이름 하나뿐인 규칙의 것은 들어가지 않는다
     expect(d.days_left).toBeNull();
     expect(d.n).toBeNull();
   });
