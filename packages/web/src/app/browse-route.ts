@@ -6,6 +6,7 @@
  */
 import { parsePath } from 'react-router-dom';
 import { LEGACY_METADOCS_PATH, ROUTE_PATHS, USAGE_PATH, WEEKLY_PATH } from './app-mode-route';
+import { sessionPath } from '../lib/scene-path';
 import { dayPath, TODAY_PANELS, todayPanelPath } from './today-route';
 
 /** 세션 화면(목록 + 「모든 세션」 표) 경로 — 상세를 닫으면(← · Esc) 여기로 간다(D1). */
@@ -16,10 +17,7 @@ export const FIND_PATH = '/find';
 
 const SESSION_PATH_RE = /^\/sessions\/([^/]+)\/?$/;
 
-/** 세션 상세 주소. id 는 주소에 안전하게 인코딩한다. */
-export function sessionPath(id: string): string {
-  return `/sessions/${encodeURIComponent(id)}`;
-}
+export { sessionPath };
 
 /** 경로가 세션 상세면 그 id, 아니면 null(홈·목록·하위 경로·깨진 인코딩). */
 export function sessionIdFromPath(pathname: string): string | null {

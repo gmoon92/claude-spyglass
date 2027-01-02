@@ -155,11 +155,11 @@ export function AppShell({ children }: { children: ReactNode }): ReactElement {
   const sideHidden = useFrameStore((s) => s.navHidden);
 
   // 뼈대 — 「오늘」의 값은 여기서 한 번 읽어 메뉴, 그림, 큰 값이 함께 본다.
-  const scene = sceneOf(page);
+  const scene = sceneOf(page, location);
   const { attributes } = useTheme();
   const slim = useSlim();
   // 「오늘」의 그림은 창 전체에 깔린다. 상세를 열면 그림이 띠가 되어 본문 안으로 들어온다.
-  const spread = scene === 'today' && todayPlace(location.pathname, location.search).kind === 'picture';
+  const spread = scene === 'trim' || (scene === 'today' && todayPlace(location.pathname, location.search).kind === 'picture');
   const project = useFrameStore((s) => s.project);
   const shownTalk = useFrameStore((s) => s.talk);
   useDay(scene === 'today', location.pathname);

@@ -27,3 +27,12 @@
 /* 그림 위에 바로 놓이는 왼쪽 위의 작은 글. 어느 시각의 하늘과 그늘 위에서도 대비 4.5 를 넘게 한 단 또렷하다 */
 [data-theme=stone] .today-lead { --sub: var(--lead-sub); }
 [data-theme=stone] .today-lead[data-ask] > p { --call: var(--lead-call); }
+/* 「문서」의 「다듬기」: 하늘, 땅, 줄기, 잎, 다듬을 것과 다듬은 자리. 밑동에 자갈을 놓는다 */
+[data-theme=stone] {
+  --air-1: #d8dcf0; --air-2: #f4e6e2; --disc: #fbf1ea; --soil: #cbc5d3; --soil-low: #b0a9bd; --grass: #8f889e; --bark: #5f5059; --bark-lit: #8d7a85; --tree-ring: #ddcfd3; --leaf-1: #246b55;
+  --leaf-2: #41936f; --leaf-3: #7fb585; --dry: #a38e86; --tangle: #7d4fa8; --load: #746a7c; --sprout: #00c98a; --sprout-line: #0b6e50; --tree-glow: #8ff5cf; --bloom: #ea7fa8; --bloom-eye: #fff2c9; --cut: #efe0da; --trim-pebbles: 1;
+}
+[data-theme=stone][data-mode=dark] {
+  --air-1: #17142a; --air-2: #3a2f4d; --disc: #463c5f; --soil: #241f33; --soil-low: #120f1b; --grass: #5d5672; --bark: #8b7682; --bark-lit: #b39daa; --tree-ring: #e3d2d8; --leaf-1: #3a8a6c;
+  --leaf-2: #5bb089; --leaf-3: #93cf9f; --dry: #d5c2b8; --tangle: #b78ae6; --load: #a093ab; --sprout: #6ff2bd; --sprout-line: #2fa577; --tree-glow: #6ff2bd; --bloom: #ffabc9; --bloom-eye: #fff0c4; --cut: #f0dfd8;
+}

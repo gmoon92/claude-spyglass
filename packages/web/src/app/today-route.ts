@@ -14,19 +14,17 @@
  * 날짜와 시각은 그 지역의 것이다. 순수 — 주소 글만 다룬다.
  * 호출 흐름: browse-route currentRoute(옛 주소) · hit-path(그림에서 누른 것) · features/today(화면).
  */
+import { TODAY_COMPUTER_PATH, TODAY_PANELS, TODAY_PATH } from '../lib/scene-path';
 import { ROUTE_PATHS } from './app-mode-route';
 
-export const TODAY_PATH = '/today';
+export { TODAY_COMPUTER_PATH, TODAY_PANELS, TODAY_PATH };
 export const TODAY_REST_PATH = `${TODAY_PATH}?rest=1`;
 export const TODAY_ASKS_PATH = `${TODAY_PATH}?asks=1`;
-export const TODAY_COMPUTER_PATH = `${TODAY_PATH}?computer=1`;
 
 const HOUR_MS = 3_600_000;
 const two = (n: number): string => String(n).padStart(2, '0');
 export const dateOf = (at: number): string => { const d = new Date(at); return `${d.getFullYear()}-${two(d.getMonth() + 1)}-${two(d.getDate())}`; };
 
-/** 옛 「사용량」의 줄이 옮겨 간 패널. components/panels/list.tsx 의 id 와 같다. */
-export const TODAY_PANELS = { running: 'run', limit: 'limit', lastWeek: 'last-week' } as const;
 export type TodayPanel = (typeof TODAY_PANELS)[keyof typeof TODAY_PANELS];
 
 export const todayPanelPath = (panel: TodayPanel): string => `${ROUTE_PATHS.browse}?panel=${panel}`;

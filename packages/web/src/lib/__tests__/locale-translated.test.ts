@@ -91,7 +91,9 @@ const NEVER_ONE = [
   // 토큰과 글자의 수
   'html.requests-panel.cache-tip-tokens', 'load.desc-chars', 'load.desc-total', 'load.size', 'save.raw', 'save.raw-write',
   'stat-tooltip.point-hover.accumulated', 'stat-tooltip.point-hover.accumulated-with-limit', 'stat-tooltip.point-hover.delta',
-  'today.tokens', 'today.why-full',
+  'today.tokens', 'today.why-full', 'trim.saved', 'trim.tokens',
+  // 정한 시간(LONG_REST_HOURS)
+  'trim.why-idle-today',
   // 훅 전체의 수, 괜찮을 때라 안 그리는 덧글, 하나일 때의 글이 living.done-one 으로 따로 있는 것
   'settings-view.sheet.result.hooks-partial', 'settings-view.sheet.diag.limit.reading-hint', 'living.done',
 ];

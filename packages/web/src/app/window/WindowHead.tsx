@@ -5,6 +5,7 @@
  */
 import { useState, type ReactElement } from 'react';
 import { useTranslation } from 'react-i18next';
+import { useLocation, useNavigate } from 'react-router-dom';
 import { chooseProject, chooseRange, FRAME_RANGES, useFrameStore } from '../../components/frame/frame-store';
 import { backToNow, playDay, stopRewind, useFresh, useRewindStore } from '../../components/frame/rewind';
 import { Icon } from '../../components/kit/Icon';
@@ -13,6 +14,7 @@ import { PanelButton } from '../../components/panels/PanelButton';
 import { PanelMenu, type PanelMenuItem } from '../../components/panels/PanelMenu';
 import type { PanelPlace, PanelScene } from '../../components/panels/types';
 import { useNowStore } from '../../features/now/now-store';
+import { DOCS_BASE, docsView, TRIM_PATH } from '../../lib/docs-path';
 import { usePrivacyAlias } from '../../lib/privacy-alias';
 import { usePrivacyMask } from '../../lib/privacy-mask';
 import { useLiveRead } from '../../lib/use-live-read';
@@ -33,6 +35,7 @@ export function WindowHead({ scene: page, first, place }: { scene: PanelScene | 
       {scene === 'today' ? <RangePick /> : null}
       {scene === 'today' || scene === 'talk' ? <ProjectPick scene={scene} /> : null}
       {scene === 'today' ? <RewindButton /> : null}
+      {scene === 'docs' || scene === 'trim' ? <DocsViewPick /> : null}
       <span className="win-grip" aria-hidden="true" />
       <Masked />
       {page === 'today' ? <FirstLang /> : null}
@@ -47,6 +50,21 @@ function RangePick(): ReactElement {
   return (
     <div className="win-seg" role="group" aria-label={t('ui:frame.range')}>
       {FRAME_RANGES.map((r) => <button key={r} type="button" data-range={r} aria-pressed={r === range} onClick={() => chooseRange(r)}>{t(`ui:frame.${r}`)}</button>)}
+    </div>
+  );
+}
+
+/** 「문서」의 보기. 문서 하나나 문제 하나를 연 동안에는 없다. */
+function DocsViewPick(): ReactElement | null {
+  const { t } = useTranslation();
+  const { pathname, search } = useLocation();
+  const navigate = useNavigate();
+  const view = docsView(pathname, search);
+  if (view === null) return null;
+  return (
+    <div className="win-seg" role="group" aria-label={t('ui:trim.view')}>
+      <button type="button" aria-pressed={view === 'list'} onClick={() => navigate(DOCS_BASE)}>{t('ui:trim.view-list')}</button>
+      <button type="button" aria-pressed={view === 'trim'} onClick={() => navigate(TRIM_PATH)}>{t('ui:trim.view-trim')}</button>
     </div>
   );
 }
