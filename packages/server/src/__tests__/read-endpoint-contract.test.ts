@@ -191,6 +191,11 @@ const CONTRACTS: Contract[] = [
     required: ['range', 'groups', 'nodes', 'edges', 'top'],
   },
   {
+    path: '/api/docs-health/pairs',
+    shape: 'object',
+    required: ['docs', 'links'],
+  },
+  {
     path: '/api/settings/storage',
     shape: 'object',
     required: ['total_bytes', 'items', 'saved_bytes', 'disk_free_bytes', 'daily_growth_bytes', 'last_cleanup', 'cleanup_job'],

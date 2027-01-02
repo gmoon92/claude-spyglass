@@ -56,6 +56,19 @@ export function listForkedCalls(db: Database, filter: ForkedCallFilter = {}): Fo
   return db.query(`SELECT f.session_id, f.turn_id, f.project_name, f.called_at, f.name ${sql} ORDER BY f.called_at`).all(...params) as ForkedCall[];
 }
 
+/**
+ * 부른 때는 after 와 called_at 사이다. after 는 그 대화에서 바로 앞 묶음이 끝난 때이고, 없으면 null.
+ * 갈라 도는 동안 그 안에서 끝난 묶음에는 agent_id 가 있다.
+ */
+export function listForkedSpans(db: Database, filter: ForkedCallFilter): Array<ForkedCall & { after: number | null }> {
+  const { sql, params } = forkedCallsSql(db, filter);
+  return db.query(`SELECT f.session_id, f.turn_id, f.project_name, f.called_at, f.name,
+      (SELECT e.timestamp FROM claude_events e INDEXED BY idx_events_session_time
+        WHERE e.session_id = f.session_id AND e.timestamp < f.called_at AND e.event_type = '${BATCH_EVENT}' AND e.agent_id IS NULL
+        ORDER BY e.timestamp DESC LIMIT 1) AS after
+    ${sql} ORDER BY f.called_at`).all(...params) as Array<ForkedCall & { after: number | null }>;
+}
+
 /** 이미 있거나 requests 에서 센 번호면 적지 않는다. 그 조건은 073 이 calls 를 올리는 조건과 같다. */
 export function addForkedCall(db: Database, c: Omit<ForkedCall, 'project_name'> & { tool_use_id: string }): boolean {
   return db.query(`INSERT OR IGNORE INTO forked_skill_calls (tool_use_id, session_id, turn_id, project_name, called_at, name)

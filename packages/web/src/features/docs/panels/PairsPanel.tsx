@@ -2,11 +2,12 @@
  * features/docs/panels/PairsPanel.tsx — 같은 요청에서 함께 사용된 문서
  *
  * 문서 하나를 열어 두었으면 그 문서의 짝만 보인다. 짝을 누르면 함께 사용된 요청이 펴진다.
- * 호출 흐름: components/panels/list → <PairsPanel/> → /api/docs-health/flow → pairsOf. 펴면 /flow/evidence.
+ * 호출 흐름: components/panels/list → <PairsPanel/> → /api/docs-health/pairs → pairsOf. 펴면 /flow/evidence.
  */
 import { useMemo, useState, type ReactElement } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link, useLocation } from 'react-router-dom';
+import type { DocPairs, PairDoc } from '@spyglass/types';
 import { LoadFailed } from '../../../components/LoadFailed';
 import { PanelFold } from '../../../components/panels/PanelFold';
 import { PanelRead } from '../../../components/panels/PanelRead';
@@ -19,7 +20,7 @@ import { docsPath } from '../../../lib/docs-path';
 import { keyOf } from '../docs-weave';
 import { openDoc } from './open-doc';
 import { TurnLinks } from './TurnLinks';
-import { pairsOf, type DocPair, type Flow, type FlowDoc } from './pairs';
+import { pairsOf, type DocPair } from './pairs';
 
 const SHOWN = 6;
 
@@ -35,16 +36,16 @@ export function PairsPanel(): ReactElement {
   // 연 문서가 무엇인지 알기 전에는 모든 짝을 보이지 않는다.
   if (openId !== null && !open) return status === 'loading' ? <p className="panel-say" role="status" /> : <div className="panel-say">{docs ? t('ui:docs-panels.pairs-none-doc') : <LoadFailed onRetry={refresh} />}</div>;
   return (
-    <PanelRead<Flow> path="/api/docs-health/flow" moves={day} empty={t(open ? 'ui:docs-panels.pairs-none-doc' : 'ui:panels.with-none')}>
-      {(flow) => {
-        const pairs = pairsOf(flow, open && keyOf(open));
+    <PanelRead<DocPairs> path="/api/docs-health/pairs" moves={day} empty={t(open ? 'ui:docs-panels.pairs-none-doc' : 'ui:panels.with-none')}>
+      {({ links }) => {
+        const pairs = pairsOf(links, open && keyOf(open));
         return pairs.length > 0 ? <Pairs key={openId} pairs={pairs} idOf={(d) => ids.get(keyOf(d)) ?? null} /> : null;
       }}
     </PanelRead>
   );
 }
 
-function Pairs({ pairs, idOf }: { pairs: DocPair[]; idOf: (d: FlowDoc) => number | null }): ReactElement {
+function Pairs({ pairs, idOf }: { pairs: DocPair[]; idOf: (d: PairDoc) => number | null }): ReactElement {
   const { t } = useTranslation();
   const hide = usePrivacyAlias();
   const [all, setAll] = useState(false);

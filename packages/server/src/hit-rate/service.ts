@@ -18,10 +18,11 @@ import { homedir } from 'node:os';
 import { basename, dirname, join } from 'node:path';
 import { Glob } from 'bun';
 import type { Database } from 'bun:sqlite';
-import { logVerbose, listCompactionTimes, listEarlierCalls, listFlowCalls, listHitRateEvents, listManualOnlyDocNames, listMatchDocs, listMetaDocNames, listReloadedSkills, listRuleRoots, loadBashCommands, type MeasureQuery, rawKeptFrom, TOOL_COMMAND_MAX, type TurnHitSummaryRow, useWindowStart } from '@spyglass/storage';
+import { logVerbose, listCompactionTimes, listEarlierCalls, listFlowCalls, listForkedSpans, listHitRateEvents, listManualOnlyDocNames, listMatchDocs, listMetaDocNames, listReloadedSkills, listRuleRoots, loadBashCommands, type MeasureQuery, namerOf, rawKeptFrom, TOOL_COMMAND_MAX, type TurnHitSummaryRow, useWindowStart } from '@spyglass/storage';
 import { extractRules, isBroadRule, makeSignatureMatcher, type HitRule } from './rules';
 import { reloadedInTranscript } from './transcript-reloads';
 import { buildGroups, judgeRuleMisses, type JudgeCommand, type JudgeDeps, type JudgePrompt, type JudgeResult, type RuleHit, type TurnVerdict } from './judge';
+import { buildPairs, type DocPairsResult, type PairUse } from '../docs-health/doc-pairs';
 import { buildFlow, type DocsFlowResult, type FlowCall, type FlowDocKind } from '../docs-health/flow';
 import { promptInputOf } from '../hook/prompt-origin';
 import { directDocOfPrompt } from './direct-call';
@@ -77,6 +78,8 @@ export type DocsHealthResult = RuleMissesResult & DocsOverview & {
   miss: MissCandidatesResult;
   missed: MissedTurns;
   flow: DocsFlowResult;
+  /** 함께 사용된 문서와 차례. GET /api/docs-health/pairs·/flow/evidence 만 쓴다. */
+  pairs: DocPairsResult;
   /** 읽지 못해 빠진 규칙이 있다 — 히트율이 틀릴 수 있어 오래 캐시하지 않고, 화면은 「규칙 없음」 대신 읽지 못했다고 보인다. */
   rules_unread: boolean;
   /** 문서마다 최근 30일에 어느 쪽인지. 기간도 프로젝트도 고르지 않았을 때만 있다. */
@@ -95,7 +98,7 @@ export function computeDocsHealth(db: Database, range: DocsHealthRange, now: num
   const merged = mergeDocsHealth(judged.result, buildDocsOverview(db, range, now));
   const whole = range.project === undefined && range.session === undefined && range.to >= now && range.from === useWindowStart(now);
   const uses = whole ? docUses(db, merged, now, { from: range.from, hits: turnHitsOf(judged) }).docs.map(({ days, ...use }) => ({ ...use, last_used: days.at(-1) ?? null })) : null;
-  return { uses, ...attachMissCandidates(merged, computeMissCandidates(db, range)), rules: rulesToShow(db, judged.result, range.project), missed: judged.missed, flow: computeDocsFlow(db, range, judged), rules_unread: judged.rules_unread };
+  return { uses, ...attachMissCandidates(merged, computeMissCandidates(db, range)), rules: rulesToShow(db, judged.result, range.project), missed: judged.missed, ...computeDocsFlow(db, range, judged), rules_unread: judged.rules_unread };
 }
 
 /**
@@ -117,25 +120,43 @@ function computeDocsFlow(
   db: Database,
   range: DocsHealthRange,
   judged: { turns: TurnVerdict[]; uncounted: ReadonlySet<string>; prompts: JudgePrompt[]; result: RuleMissesResult },
-): DocsFlowResult {
+): { flow: DocsFlowResult; pairs: DocPairsResult } {
   const { groups, byTurn } = buildGroups(judged.prompts);
   const commands = new Set(listMatchDocs(db).filter((d) => d.kind === 'command').map((d) => d.name));
   const callsOf = new Map<object, FlowCall[]>(groups.map((g) => [g, []]));
+  const usesOf = new Map<object, PairUse[]>(groups.map((g) => [g, []]));
+  const nameOf = namerOf(db);
+  const saidAt = new Map<string, number>();
+  const use = (group: object, kind: FlowDocKind, name: string, from: number, to = from): void => void usesOf.get(group)!.push({ ...nameOf(kind, name), from, to });
   for (const p of judged.prompts) {
+    const turn = `${p.session_id}\u0000${p.turn_id}`;
+    saidAt.set(turn, Math.min(p.timestamp, saidAt.get(turn) ?? p.timestamp));
     if (!p.direct_doc) continue;
-    const g = byTurn.get(`${p.session_id}\u0000${p.turn_id}`);
+    const g = byTurn.get(turn);
     const kind: FlowDocKind = commands.has(p.direct_doc) ? 'command' : 'skill';
-    if (g) callsOf.get(g)!.push({ kind, name: p.direct_doc, timestamp: p.timestamp, tool_use_id: null, parent_tool_use_id: null });
+    if (!g) continue;
+    callsOf.get(g)!.push({ kind, name: p.direct_doc, timestamp: p.timestamp, tool_use_id: null, parent_tool_use_id: null });
+    use(g, kind, p.direct_doc, p.timestamp);
   }
   for (const c of listFlowCalls(db, { fromTs: range.from, toTs: range.to, project: range.project })) {
     const g = byTurn.get(`${c.session_id}\u0000${c.turn_id}`);
-    if (g) callsOf.get(g)!.push({ kind: c.kind, name: c.name, timestamp: c.timestamp, tool_use_id: c.tool_use_id, parent_tool_use_id: c.parent_tool_use_id });
+    if (!g) continue;
+    callsOf.get(g)!.push({ kind: c.kind, name: c.name, timestamp: c.timestamp, tool_use_id: c.tool_use_id, parent_tool_use_id: c.parent_tool_use_id });
+    if (c.done) use(g, c.kind, c.name, c.timestamp);
   }
-  return buildFlow({
-    groups: groups.map((g) => ({ session_id: g.session_id, turn_id: g.turn_id, at: g.at, origin: g.origin, calls: callsOf.get(g)! })),
+  for (const c of listForkedSpans(db, { fromTs: range.from, toTs: range.to, project: range.project })) {
+    const turn = `${c.session_id}\u0000${c.turn_id}`;
+    const g = byTurn.get(turn);
+    if (g) use(g, 'skill', c.name, Math.max(c.after ?? 0, saidAt.get(turn)!), c.called_at);
+  }
+  const of = (g: (typeof groups)[number]) => ({ session_id: g.session_id, turn_id: g.turn_id, at: g.at, origin: g.origin });
+  const pairs = buildPairs(groups.map((g) => ({ ...of(g), uses: usesOf.get(g)! })));
+  const flow = buildFlow({
+    groups: groups.map((g) => ({ ...of(g), calls: callsOf.get(g)! })),
     verdicts: judged.turns.filter((t) => t.doc !== '' && !(t.verdict === 'manual' && judged.uncounted.has(t.doc))),
     ruledDocs: new Set(judged.result.rules.map((r) => r.doc)),
   });
+  return { flow, pairs };
 }
 
 /** 결과 캐시 상한 — 기간(from·to)마다 키가 달라 두면 계속 쌓인다. 결과 하나가 큰 프로젝트에서 약 0.6MB 다. */
