@@ -8,6 +8,7 @@
  */
 import { localDay, type TrimSeen, type Wanted } from '@spyglass/storage';
 import type { TrimDone } from '@spyglass/types';
+import type { TrimDocs } from './docs';
 
 /** 이만큼 다시 찾지 않으면 꽃이 핀다. */
 export const QUIET_DAYS = 14;
@@ -23,6 +24,23 @@ export interface Found extends Pick<TrimSeen, 'key' | 'kind' | 'name' | 'place' 
 export type Fate =
   | { now: 'here' | 'moved_name' | 'mixed' | 'unknown' }
   | { now: 'gone'; at: number; place?: string; name?: string; to: string | null; wanted: Wanted | null };
+
+/**
+ * 문서 쪽의 셈은 몇 분 전 것이다. 그 사이 옮기거나 고친 것을 후보와 가지에서 빼고, 이미 다듬은 것에는 그쪽에서 끝까지 살펴본 것을 붙인다.
+ * 아직 보지 않은 key 는 셈이 막 찾은 것이라 그대로 둔다.
+ */
+export function docsNow(docs: TrimDocs, fates: Readonly<Record<string, Fate>>): { docs: TrimDocs; fates: Record<string, Fate> } {
+  const isHere = ({ key }: { key: string }): boolean => (fates[key]?.now ?? 'here') === 'here';
+  const hasLeft = (key: string | null): boolean => key !== null && ['gone', 'moved_name'].includes(fates[key]?.now ?? '');
+  return {
+    docs: { ...docs, unused: docs.unused.filter(isHere), repeated: docs.repeated.filter(isHere), skills: docs.skills.filter((s) => !hasLeft(s.item)) },
+    fates: Object.fromEntries(Object.entries(fates).map(([key, fate]) => {
+      const later = docs.later[key];
+      // 없어진 때가 다르면 되돌렸다가 다시 옮긴 것이라 앞의 것을 붙이지 않는다.
+      return [key, fate.now === 'gone' && later?.gone_at === fate.at && later.fate.now !== 'here' ? later.fate : fate];
+    })),
+  };
+}
 
 const same = (a: TrimSeen, b: TrimSeen): boolean => (Object.keys(a) as Array<keyof TrimSeen>).every((k) => a[k] === b[k]);
 

@@ -116,7 +116,7 @@ export interface Trim {
   unused_from: string | null;
   /** 문서를 아직 세는 중. 문서가 아닌 후보는 이때도 있다. 답의 바깥 칸은 status: 'stale', retry_after_ms 다. */
   waiting: boolean;
-  /** 대화를 시작할 때 읽는 양과, 문서와 도구의 수(세는 중이면 null). before_tokens 는 다듬은 것 가운데 가장 먼저 한 것의 전날에 잰 값이고(그날 못 쟀으면 null), 줄어든 양을 더해 만들지 않는다. */
+  /** 대화를 시작할 때 읽는 양과, 문서와 도구의 수(규칙, 스킬, 도구 가지에서 지금 있는 것의 합이라 시간을 초과한 훅도 든다. 세는 중이면 null). before_tokens 는 다듬은 것 가운데 가장 먼저 한 것의 전날에 잰 값이고(그날 못 쟀으면 null), 줄어든 양을 더해 만들지 않는다. */
   start: { tokens: number | null; docs: number | null; before_tokens: number | null };
   /** 보일 차례대로 모두. */
   items: TrimItem[];

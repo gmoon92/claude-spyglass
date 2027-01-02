@@ -42,13 +42,15 @@ export function unusedFrom(since: string, now: number): string | null {
   return day.toLocaleDateString('en-CA');
 }
 
+export const asFound = ({ key, kind, name, place, prints, tokens }: Found): Found => ({ key, kind, name, place, prints, tokens });
+
 /** 후보였던 것으로 남길 셋(trim_seen). 기록이 모자라 가리지 않는 것은 후보가 아니다. */
 export function foundIn({ docs, records, now }: Pick<TrimParts, 'docs' | 'records' | 'now'>): Found[] {
   const isYoung = unusedFrom(records.since, now) !== null;
   return [
     ...(isYoung || !docs ? [] : docs.unused), ...(docs?.repeated ?? []),
     ...(isYoung ? [] : records.servers.flatMap((s): Found[] => (s.unused ? [{ key: namedKey('unused-tool', s.name), kind: 'unused-tool', name: s.name, place: null, prints: null, tokens: s.unused.tokens }] : []))),
-  ].map(({ key, kind, name, place, prints, tokens }) => ({ key, kind, name, place, prints, tokens }));
+  ].map(asFound);
 }
 
 function itemsOf({ docs, records, computer, now }: TrimParts, isYoung: boolean): TrimItem[] {
@@ -113,16 +115,22 @@ export function trimAnswer(parts: TrimParts): Trim {
   const items = all.filter((i) => !excluded.has(i.key));
   const done = doneOf(seen, now);
   const branches = branchesOf(parts, items, done);
+  // 따로 세면 훅처럼 가지에만 있는 것이 빠진다. 옮기거나 끈 것은 가지에 남아도 더는 읽히지 않는다.
+  const removed = new Set(done.filter((d) => d.how !== 'sentences_cut').map((d) => d.key));
+  const standing = branches.filter((b) => b.kind !== 'problem').flatMap((b) => b.docs).filter((t) => t.done === null || !removed.has(t.done));
   const left = docs && !docs.unread && unused_from === null ? docs.left_out : null;
   const total = left && Object.values(left).reduce((a, n) => a + n, 0);
   const state = new Map<string, 'long' | 'idle'>();
   for (const i of items) if ((i.kind === 'long-talk' || i.kind === 'idle-talk') && !state.has(i.session_id!)) state.set(i.session_id!, i.kind === 'long-talk' ? 'long' : 'idle');
-  const cut = done.flatMap((d) => (d.before === null || d.after === null ? [] : [d.before - d.after]));
+  // 한 파일에서 줄인 문장이 여러 짝에 걸리면 짝마다 세지 않고 큰 것 하나만 센다.
+  const cuts = new Map<string, number>();
+  for (const d of done) if (d.before !== null && d.after !== null) { const at = d.kind === 'repeated-rule' ? d.from! : d.key; cuts.set(at, Math.max(cuts.get(at) ?? 0, d.before - d.after)); }
+  const cut = [...cuts.values()];
   return {
     since: records.since, unused_from, waiting: docs === null || docs.unread,
     start: {
       tokens: docs?.start_tokens ?? null, before_tokens: tokensBefore(seen),
-      docs: docs && docs.rules.length + docs.skills.length + records.servers.filter((s) => !done.some((d) => d.key === namedKey('unused-tool', s.name))).length,
+      docs: docs && standing.length,
     },
     items: items.map(hideItem), excluded: all.filter((i) => excluded.has(i.key)).map((i) => hideItem({ ...i, excluded: true })),
     unused: total === null ? null : total + docs!.unused.length, left_out: left && { total: total!, by: left },

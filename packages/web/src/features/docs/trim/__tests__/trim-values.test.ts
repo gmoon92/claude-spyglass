@@ -160,6 +160,11 @@ describe('가지와 잎', () => {
     for (const { kind, count } of specOf(trimAfter, new Set(), NOW).limbs) expect(count).toBe(standing(trimAfter, trimAfter.branches.find((b) => b.kind === kind)!).length);
     expect(standing(trimAfter, trimAfter.branches.find((b) => b.kind === 'skill')!).some((d) => d.name === 'old-planner')).toBe(false);
   });
+  it('제목의 문서와 도구의 수는 규칙, 스킬, 도구 가지의 수를 더한 것이다', () => {
+    for (const trim of [trimUsual, trimNone, trimYoung, trimTwelve, trimAfter, trimWanted]) {
+      expect(trim.start.docs).toBe(specOf(trim, new Set(), NOW).limbs.filter((l) => l.kind !== 'problem').reduce((sum, l) => sum + l.count, 0));
+    }
+  });
   it('14일이 지난 것에만 꽃이 피고, 겹친 문장을 줄인 것에는 피지 않는다. 전의 모습은 다듬기 전의 가지다', () => {
     const look = (before: boolean) => Object.fromEntries(specOf(trimAfter, new Set(), NOW, before).limbs.flatMap((l) => l.twigs).filter((w) => trimAfter.done.some((d) => d.key === w.pick)).map((w) => [done(trimAfter, trimAfter.done.find((d) => d.key === w.pick)!.how).how, w.look]));
     expect(look(false)).toEqual({ moved: 'cut', sentences_cut: 'cut', unloaded: 'grown' });
