@@ -13,7 +13,7 @@ import { trimAfter, trimNone, trimTwelve, trimUsual, trimWanted } from '../../..
 import { DocsScreen } from '../../DocsScreen';
 import { keptSift } from '../../docs-sift';
 import { TrimPanel } from '../TrimPanel';
-import { resetTrim, useTrimStore } from '../use-trim';
+import { resetTrim, useTrimRead, useTrimStore } from '../use-trim';
 
 let answer: Trim | null;
 let canPut: boolean;
@@ -47,8 +47,10 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-const TodoPanel = (): ReactElement => <TrimPanel of="todo" go={useNavigate()} />;
-const DonePanel = (): ReactElement => <TrimPanel of="done" go={useNavigate()} />;
+const Panel = ({ of }: { of: 'todo' | 'done' }): ReactElement => <TrimPanel of={of} go={useNavigate()} />;
+// 화면 없이 패널만 볼 때는 화면이 읽는 것을 대신 읽는다.
+const TodoPanel = (): ReactElement => { useTrimRead(); return <Panel of="todo" />; };
+const DonePanel = (): ReactElement => { useTrimRead(); return <Panel of="done" />; };
 const Where = (): ReactElement => { const { pathname, search } = useLocation(); return <i id="where">{pathname + search}</i>; };
 const settle = () => act(async () => { await new Promise((next) => { setTimeout(next, 0); }); });
 const render = async (node: ReactElement, at = '/docs?view=trim') => {
@@ -59,6 +61,23 @@ const all = (query: string): HTMLElement[] => [...host.querySelectorAll<HTMLElem
 const names = (): string[] => all('.trim-row > b:first-child').map((b) => b.textContent!);
 const button = (text: string, from: ParentNode = host): HTMLElement => [...from.querySelectorAll<HTMLElement>('button')].find((b) => b.textContent!.includes(text))!;
 const press = async (el: HTMLElement) => { await act(async () => { el.click(); }); await settle(); };
+
+describe('한 답', () => {
+  it('세는 중에 답이 바뀌어도 머리와 패널이 저마다 읽지 않는다', async () => {
+    const few = { ...trimTwelve, items: trimTwelve.items.slice(0, 3), waiting: true };
+    let asked = 0;
+    vi.stubGlobal('fetch', vi.fn(async (url: string) => {
+      const ours = String(url).startsWith('/api/trim');
+      if (ours) asked += 1;
+      return new Response(JSON.stringify({ success: ours, data: ours ? (asked === 1 ? few : trimTwelve) : null }), { status: ours ? 200 : 500 });
+    }));
+    await render(<><DocsScreen /><Panel of="todo" /></>);
+    expect([asked, names().length, button('ui:trim.rest')]).toEqual([1, 3, undefined]);
+    await act(async () => { useTrimStore.setState({ moves: 1 }); });
+    await settle();
+    expect([asked, names().length, button('ui:trim.rest') !== undefined]).toEqual([2, 5, true]);
+  });
+});
 
 describe('다듬을 것', () => {
   it('서버의 차례대로 다섯을 보이고 첫 것이 펴진다. 나머지는 수로 적고 누르면 모두 보인다', async () => {
@@ -109,7 +128,8 @@ describe('다듬을 것', () => {
     await press(button('ui:pane.undo', was));
     const fold = undo();
     expect(fold).not.toBe(was);
-    expect([fold.open, fold.textContent!.includes('ui:again.failed')]).toEqual([true, true]);
+    const line = fold.querySelector('.trim-pair')!;
+    expect([fold.open, line.textContent!.includes('ui:again.failed'), line.firstElementChild!.textContent]).toEqual([true, true, trimUsual.excluded[0].name]);
   });
   it('열린 대화는 모두 글로도 읽힌다', async () => {
     const talks = Array.from({ length: 10 }, (_, i) => ({ session_id: `s${i}`, name: i === 9 ? null : `대화 ${i}`, state: 'normal' as const }));
@@ -212,6 +232,24 @@ describe('장면', () => {
     expect(useTrimStore.getState().pick).toBe(item.key);
     expect(isOn()).toBe(true);
   });
+  it('「기타」를 펴도, 그 안의 것을 골라도 고른 것이 그림에 있다. 보이는 것을 고르면 그림이 그대로다', async () => {
+    giveSizes();
+    useThemeStore.setState({ chosen: 'landscape', shown: { name: 'landscape', pictures: {} as never } });
+    const like = trimUsual.items.find((i) => i.kind === 'unused-doc')!;
+    const items = Array.from({ length: 12 }, (_, i) => ({ ...like, key: `unused-doc:skill:s${i}`, name: `s${i}` }));
+    const docs = items.map((i) => ({ key: `skill:${i.name}`, name: i.name, days: 0, days_30: 0, bloomed: false, item: i.key, done: null }));
+    // 가장 많이 줄어드는 첫 후보가 가지에서는 맨 뒤다
+    answer = { ...trimNone, items: [items[11], ...items.slice(0, 11)], branches: [{ kind: 'skill', docs }] } as Trim;
+    await render(<><DocsScreen /><Panel of="todo" /></>);
+    const marks = () => all('button.trim-mark').map((el) => el.textContent).sort();
+    await press(button('ui:trim.rest'));
+    expect(marks()).toEqual(['s0', 's1', 's11', 's2', 's3', 's4', 's5', 's6']);
+    await press(all('.trim-row').find((row) => row.textContent!.startsWith('s9'))!);
+    const was = marks();
+    expect(was).toEqual(['s0', 's1', 's2', 's3', 's4', 's5', 's6', 's9']);
+    await press(all('.trim-row').find((row) => row.textContent!.startsWith('s2'))!);
+    expect(marks()).toEqual(was);
+  });
   it('/docs?view=trim 에서 머리와 풀이가 선다', async () => {
     await render(<DocsScreen />);
     expect(host.querySelector('.trim h1')!.textContent).toBe('ui:trim.count');
@@ -228,7 +266,7 @@ describe('장면', () => {
     giveSizes();
     useThemeStore.setState({ chosen: 'landscape', shown: { name: 'landscape', pictures: {} as never } });
     answer = { ...trimAfter, start: { ...trimAfter.start, before_tokens } };
-    await render(<><DocsScreen /><DonePanel /></>);
+    await render(<><DocsScreen /><Panel of="done" /></>);
     await press(button('ui:trim.pair'));
     expect(all('.trim-half > span').map((el) => el.textContent)).toEqual(['ui:trim.before', 'ui:trim.after']);
     expect(all('.trim-half > b')).toHaveLength(said);

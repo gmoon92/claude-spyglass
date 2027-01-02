@@ -2,9 +2,10 @@
  * features/docs/trim/use-trim.ts — 「다듬기」의 값과 고른 것. 그림과 패널 둘이 함께 본다.
  *
  * 앱이 쓰는 것은 「목록에서 제외」 하나뿐이다. 사용자의 파일은 건드리지 않는다.
- * 호출 흐름: TrimScreen · TodoPanel · DonePanel → useTrim → /api/trim. 모양은 types/trim.ts.
+ * 읽는 것은 화면 하나(useTrimRead)이고, 그림과 패널은 그 답을 함께 본다(useTrim). 저마다 읽으면 답이 오는 때가 달라 수가 어긋난다.
+ * 호출 흐름: TrimScreen → useTrimRead → /api/trim, TrimScreen · TrimPanel → useTrim. 모양은 types/trim.ts.
  */
-import { useEffect, useMemo } from 'react';
+import { useEffect, useLayoutEffect, useMemo } from 'react';
 import { create } from 'zustand';
 import type { Trim } from '@spyglass/types';
 import { useLiveRead, type LiveRead } from '../../../lib/use-live-read';
@@ -24,9 +25,12 @@ interface TrimStore {
   /** 저장하지 못한 것의 key. */
   failed: string | null;
   moves: number;
+  /** 서버의 답. 누른 것은 얹지 않았다. */
+  read: LiveRead<Trim>;
 }
 
-const START: TrimStore = { pick: null, all: false, pair: false, put: {}, failed: null, moves: 0 };
+const UNREAD: LiveRead<Trim> = { value: null, waiting: true, failed: false, again: () => undefined };
+const START: TrimStore = { pick: null, all: false, pair: false, put: {}, failed: null, moves: 0, read: UNREAD };
 export const useTrimStore = create<TrimStore>()(() => START);
 export const resetTrim = (): void => useTrimStore.setState(START);
 
@@ -51,17 +55,25 @@ export function withPut(trim: Trim, put: TrimStore['put']): Trim {
   return { ...trim, items: [...trim.items.filter((i) => !out.includes(i)), ...back], excluded: [...out, ...trim.excluded.filter((i) => !back.includes(i))] };
 }
 
-export function useTrim(): LiveRead<Trim> {
+/** 화면만 부른다. */
+export function useTrimRead(): void {
   const day = useLocalDay();
   const moves = useTrimStore((s) => s.moves);
   const put = useTrimStore((s) => s.put);
-  const read = useLiveRead<Trim>('/api/trim', true, `${day} ${moves}`);
-  const { value } = read;
+  const { value, waiting, failed, again } = useLiveRead<Trim>('/api/trim', true, `${day} ${moves}`);
+  // 그려지기 전에 적어 머리와 패널이 한 번에 바뀐다.
+  useLayoutEffect(() => { useTrimStore.setState({ read: { value, waiting, failed, again } }); }, [value, waiting, failed, again]);
+  useLayoutEffect(() => () => useTrimStore.setState({ read: UNREAD }), []);
   // 답이 따라왔으면 얹은 것을 걷는다. 남기면 다른 창에서 바꾼 것을 덮는다.
   useEffect(() => {
     if (!value) return;
     const done = [...value.excluded.filter((i) => put[i.key] === true), ...value.items.filter((i) => put[i.key] === false)].map((i) => i.key);
     if (done.length > 0) useTrimStore.setState({ put: without(put, done) });
   }, [value, put]);
-  return useMemo(() => ({ ...read, value: value && withPut(value, put) }), [read.waiting, read.failed, read.again, value, put]); // eslint-disable-line react-hooks/exhaustive-deps
+}
+
+export function useTrim(): LiveRead<Trim> {
+  const read = useTrimStore((s) => s.read);
+  const put = useTrimStore((s) => s.put);
+  return useMemo(() => ({ ...read, value: read.value && withPut(read.value, put) }), [read, put]);
 }

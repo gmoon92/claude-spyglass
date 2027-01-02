@@ -71,6 +71,7 @@
 .trim-foot { display: grid; gap: var(--space-2); min-width: 0; padding-top: var(--space-3); border-top: 1px solid var(--line); }
 .trim-list .trim-pair { display: flex; gap: var(--space-3); align-items: baseline; justify-content: space-between; width: 100%; }
 .trim-pair > :last-child { flex: none; }
+.trim-pair > [role='status'] { flex: none; margin-inline-start: auto; }
 .trim-twigs { display: grid; gap: var(--space-1); margin-top: var(--space-2); }
 .trim-twigs .trim-pair > :first-child { color: var(--ink); }
 .trim-done .trim-pair { color: var(--ink); font-size: var(--text-body); }
