@@ -389,6 +389,13 @@ const unreadPaths = new Set<string>();
 /** 직전 답 없이 읽지 못한 횟수 — 뿌리 하나를 읽은 앞뒤 값이 다르면 그 뿌리의 규칙이 빠졌다(읽기는 동기라 섞이지 않는다). */
 let unreadCount = 0;
 
+/** 읽는 동안 읽지 못한 것이 있었나. 기다리지 않는 읽기만 준다 — 기다리는 동안에는 다른 읽기가 올린 수가 섞인다. */
+export function withUnread<T>(read: () => T): { value: T; unread: boolean } {
+  const before = unreadCount;
+  const value = read();
+  return { value, unread: unreadCount !== before };
+}
+
 /** 경로마다 마지막 답을 기억하는 읽기. 없으면 null, 다른 오류면 직전 답, 직전 답도 없으면 경고하고 null. */
 function makeRuleRead<T>(read: (path: string, last: T | undefined) => T, lastByPath = new Map<string, T | null>()): (path: string) => T | null {
   return (path) => {
@@ -493,23 +500,24 @@ const importsIn = (path: string, text: string): string[] => [...text.matchAll(IM
  * unread: 있는데 읽지 못한 것이 있다. 이때는 「어디에도 안 나온다」고 말할 수 없다.
  */
 export async function readDocTexts(db: Database, files: Iterable<string>, now: number, opened: () => void): Promise<{ texts: Array<{ path: string; text: string }>; unread: boolean }> {
-  const own = withSkillFolders(files);
+  const { value: own, unread: foldersUnread } = withUnread(() => withSkillFolders(files));
   const loaded = listLoadedRulePaths(db, useWindowStart(now));
   await openDocFiles([...loaded, ...own], opened);
-  const before = unreadCount; // 여기부터는 기다리지 않아 다른 읽기와 섞이지 않는다
   const texts = new Map<string, string>();
   const addRule = (path: string, text: string | undefined, depth = 0): void => {
     if (text === undefined || texts.has(path)) return;
     texts.set(path, text);
     if (depth < IMPORT_DEPTH) for (const to of importsIn(path, text)) addRule(to, ruleFileText(to)?.text, depth + 1);
   };
-  for (const { source, root } of listRuleRoots(db)) for (const { path, text } of ruleTextsOf(root, source)) addRule(path, text);
-  for (const path of loaded) addRule(path, ruleFileText(path)?.text);
-  for (const path of own) {
-    const read = ruleFileText(path);
-    if (read) texts.set(path, read.text);
-  }
-  return { texts: [...texts].map(([path, text]) => ({ path, text })), unread: unreadCount !== before };
+  const { unread } = withUnread(() => {
+    for (const { source, root } of listRuleRoots(db)) for (const { path, text } of ruleTextsOf(root, source)) addRule(path, text);
+    for (const path of loaded) addRule(path, ruleFileText(path)?.text);
+    for (const path of own) {
+      const read = ruleFileText(path);
+      if (read) texts.set(path, read.text);
+    }
+  });
+  return { texts: [...texts].map(([path, text]) => ({ path, text })), unread: foldersUnread || unread };
 }
 
 export interface CollectedRules {

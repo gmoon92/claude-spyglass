@@ -4,7 +4,7 @@
  * 부른 것과 실려 있어 따른 것을 합치고, 아직 적히지 않은 오늘은 지금 판정해 채운다.
  */
 import { afterAll, beforeAll, describe, expect, it } from 'bun:test';
-import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import { chmodSync, mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { SpyglassDatabase, createEvent, createRequest, createSession, deleteOldData, insertDocLoads, putHookRuns, setMetadata, useWindowStart, type DocLoadRow } from '@spyglass/storage';
@@ -485,6 +485,25 @@ describe('사용되지 않아 다듬을 문서', () => {
       expect(names.map(([n]) => n)).toEqual(['in-old-sub', 'nowhere']);
       expect(left_out.named).toBe(3);
     } finally {
+      w.close();
+    }
+  });
+
+  it('스킬 폴더의 목록을 읽지 못하면 다듬을 문서를 말하지 않는다', async () => {
+    const w = talked('closed-folder');
+    const folder = dirname(w.file('.claude/skills/closed/more.md', '나머지'));
+    try {
+      w.doc('skill', 'closed');
+      w.doc('skill', 'lonely');
+      chmodSync(folder, 0o311); // 이름을 아는 SKILL.md 는 열리고 목록만 못 읽는다
+      const list = computeDocsHealth(w.db, { from: useWindowStart(NOW), to: NOW }, NOW);
+      expect(await unusedDocs(w.db, list, docUses(w.db, list, NOW), NOW)).toMatchObject({ docs: [], texts_unread: true });
+      chmodSync(folder, 0o755);
+      const { names, texts_unread } = await found(w);
+      expect(texts_unread).toBe(false);
+      expect(names.map(([n]) => n)).toEqual(['closed', 'lonely']);
+    } finally {
+      chmodSync(folder, 0o755);
       w.close();
     }
   });
