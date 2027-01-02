@@ -9,6 +9,7 @@
 | 풍경 테마의 색 | [color-landscape.md](color-landscape.md) |
 | 돌 테마의 색 | [color-stone.md](color-stone.md) |
 | 시계 테마의 색 | [color-clock.md](color-clock.md) |
+| 나무 테마의 색 | [color-tree.md](color-tree.md) |
 | 기호 | [icons.md](icons.md) |
 | 글자 | [type.md](type.md) |
 | 단추, 칸, 패널, 모서리, 간격 | [parts.md](parts.md) |
@@ -27,6 +28,7 @@
 | 바탕과 면을 고르는 차례 | [surfaces.md](surfaces.md) |
 | 하지 않는 것의 본보기 | [dont.md](dont.md) |
 | 값 이름으로 찾기 | [names.md](names.md) |
+| 테마마다 다른 값의 이름 | [names-theme.md](names-theme.md) |
 
 ## 읽은 값 파일
 
@@ -39,6 +41,7 @@
 - `packages/web/src/themes/landscape/tokens.css`
 - `packages/web/src/themes/stone/tokens.css`
 - `packages/web/src/themes/clock/tokens.css`
+- `packages/web/src/themes/tree/tokens.css`
 - `packages/web/src/components/kit/Icon.tsx`
 - `packages/web/src/app/window/icons.tsx`
 - `packages/web/src/menubar/MenuBar.tsx`

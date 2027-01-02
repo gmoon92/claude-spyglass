@@ -26,7 +26,7 @@
 | `.docs .again-pick > button:not(.kit-btn)` | `docs/docs.css` | — | ● | — | — | — | — |
 | `.docs .docs-band` | `docs/docs.css` | — | ● | — | — | — | — |
 | `.docs .docs-flow-line` | `docs/docs-flow.css` | — | ● | — | — | — | — |
-| `.docs .docs-flow-n` | `docs/docs-flow.css` | — | ● | — | — | — | — |
+| `.docs .docs-flow-n` | `docs/docs-flow.css` | — | ● | — | ● | — | — |
 | `.docs .docs-fold` | `docs/docs.css` | 높이≥ `44px` | ● | — | — | — | — |
 | `.docs .docs-open` | `docs/docs.css` | — | ● | — | — | — | — |
 | `.docs .hook-turn` | `panels/hook-tools/hook-tools.css` | 높이≥ `28px` | ● | — | — | — | — |
@@ -53,6 +53,7 @@
 | `.menubar-limits` | `menubar/menubar.css` | — | ● | — | — | — | — |
 | `.menubar-talks button` | `menubar/menubar.css` | — | ● | — | — | — | — |
 | `.menubar-update` | `menubar/menubar.css` | — | ● | — | — | — | — |
+| `.notice-news` | `notice/notice.css` | — | ● | — | — | — | — |
 | `.panel h2 button` | `panels/panels.css` | — | ● | — | — | ● | — |
 | `.panel-close` | `panels/panels.css` | 너비 `28px` 높이 `28px` | ● | — | — | — | — |
 | `.panel-in a` | `panels/panels.css` | — | ● | — | — | — | — |
@@ -87,10 +88,15 @@
 | `.today-round > .today-used > button` | `today/today.css` | — | ● | — | — | — | — |
 | `.today-used > button` | `today/today.css` | — | ● | — | — | — | — |
 | `.tool-groups button` | `panels/panels.css` | — | ● | — | ● | — | ● |
-| `.tool-rows button` | `panels/panels.css` | — | ● | — | ● | — | — |
+| `.tool-rows a` | `panels/panels.css` | — | ● | — | — | — | — |
+| `.tool-rows button` | `panels/panels.css` | — | ● | — | — | — | — |
 | `.tool-slow` | `panels/panels.css` | — | ● | — | — | — | — |
 | `.top-talks .top-open` | `app/window/frame.css` | 높이 `28px` | ● | — | — | — | — |
 | `.top-talks .top-talk` | `app/window/frame.css` | 높이 `32px` | ● | — | ● | — | — |
+| `.trim .trim-mark` | `docs/trim/trim.css` | — | ● | — | — | — | — |
+| `.trim-link` | `docs/trim/trim.css` | — | ● | — | — | — | — |
+| `.trim-list summary` | `docs/trim/trim.css` | — | ● | — | — | — | — |
+| `.trim-row` | `docs/trim/trim.css` | — | ● | — | — | — | — |
 | `.win-head .panels-button` | `app/window/frame.css` | — | — | ● `.97`배 | — | — | — |
 | `.win-head .win-masked` | `app/window/frame.css` | 높이 `var(--ctl-h)` | ● | ● `.97`배 | — | — | — |
 | `.win-head .win-project` | `app/window/frame.css` | 높이 `var(--ctl-h)` | ● | ● `.97`배 | — | — | — |

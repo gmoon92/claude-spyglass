@@ -1,4 +1,4 @@
-/** themes/thumb-day.ts — 테마를 고르는 작은 그림 셋이 함께 쓰는 하루. 지어낸 값이다. 글자가 안 들어갈 크기라 적을 글은 비운다. */
+/** themes/thumb-day.ts — 테마를 고르는 작은 그림들이 함께 쓰는 하루. 지어낸 값이다. 글자가 안 들어갈 크기라 적을 글은 비운다. */
 import type { PictureText, ThemeValues } from './types';
 
 const HOUR = 3_600_000;

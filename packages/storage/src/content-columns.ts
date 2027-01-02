@@ -57,6 +57,10 @@ export const CONTENT_COLUMNS: Record<string, ContentPolicy> = {
   'requests.tool_detail': small(1_024),
   'requests.slash_command': small(512),
   'proxy_requests.request_preview': small(8_192),
+  'trim_seen.name': small(1_024), // Migration 107
+  'trim_seen.place': small(1_024),
+  'trim_seen.moved_to': small(1_024),
+  'trim_seen.prints': small(65_536), // 겹친 문장마다의 해시
   'proxy_requests.response_preview': small(8_192),
   'proxy_requests.system_preview': small(1_024),
   'proxy_requests.error_message': small(8_192),
@@ -119,7 +123,7 @@ const ID_COLUMNS = [
   'usage_by_session_hour.session_id', 'usage_by_session_hour.model', 'usage_by_session_hour.project_name',
   'recount_queue.kind', 'recount_queue.session_id', 'recount_queue.item',
   'find_texts.request_id', 'find_texts.kind', 'find_texts.session_id', 'find_texts.turn_id', 'find_texts.text_algo', // Migration 098
-  'put_away.kind', 'put_away.key', // Migration 099
+  'put_away.kind', 'put_away.key', 'trim_seen.key', 'trim_seen.kind', 'trim_seen.seen_day', // Migration 099
   'day_totals.day', 'day_totals.project_name', 'day_totals.models', 'day_totals.tz', // Migration 100 — models 는 모델 이름과 수의 JSON
   'again_groups.kind', 'again_groups.sort', 'again_groups.key', 'again_groups.tool', 'again_groups.explain', // Migration 101
   'again_groups.text_algo', 'again_groups.sample_algo', 'again_days.day', 'again_days.session_id',

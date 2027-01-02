@@ -194,9 +194,9 @@ function createMainWindow() {
   // 새 문서로 이동하면 그 화면이 등록한 창 안 확인 창·화면 안 이동도 사라진다 — 새 화면이 다시 등록할 때까지 macOS 확인 창을 쓴다.
   const contentsId = win.webContents.id;
   win.webContents.on('dom-ready', () => { win.webContents.insertCSS(SPARE_GRIP).catch(() => {}); });
-  win.webContents.on('did-navigate', () => { dialogPages.delete(contentsId); pageRoutes.setReady(contentsId, false); });
+  win.webContents.on('did-navigate', () => { dialogPages.delete(contentsId); foundPages.delete(contentsId); pageRoutes.setReady(contentsId, false); });
   win.webContents.on('render-process-gone', () => { pageRoutes.setReady(contentsId, false); });
-  win.webContents.on('destroyed', () => { dialogPages.delete(contentsId); pageRoutes.setReady(contentsId, false); });
+  win.webContents.on('destroyed', () => { dialogPages.delete(contentsId); foundPages.delete(contentsId); pageRoutes.setReady(contentsId, false); });
 
   win.once('ready-to-show', () => {
     win.show();
@@ -410,19 +410,22 @@ ipcMain.on('app:copy-target', (event, raw) => {
 
 /** 창 안 확인 창(웹 UpdateDialog)을 띄울 수 있는 화면 — preload onOpenDialog 를 등록한 우리 화면의 webContents id. */
 const dialogPages = new Set();
+/** 「업데이트 확인…」의 결과를 보일 수 있는 화면 — preload onFound 를 등록한 우리 화면. 5.9 전의 화면은 여기 없다. */
+const foundPages = new Set();
 /** 화면이 확인 창을 열었다고 답하길 기다리는 시간 — 넘으면 macOS 확인 창으로 대신한다. */
 const OPEN_ACK_MS = 1500;
 let openSeq = 0;
 const openAcks = new Map();
 
 /**
- * 창 안 확인 창 열기 — 창을 앞으로 가져오고 화면에 update:open-dialog 를 보낸 뒤, 화면이 열었다고 답하면 true.
- * 등록한 화면이 없거나(서버 시작 실패 창·옛 화면·로딩 중) 답이 없으면 false — auto-updater 가 macOS 확인 창을 쓴다.
+ * 창 안의 안내 열기 — 창을 앞으로 가져오고 화면에 보낸 뒤, 화면이 열었다고 답하면 true.
+ * 등록한 화면이 없거나(서버 시작 실패 창·옛 화면·로딩 중) 답이 없으면 false — auto-updater 가 macOS 대화상자를 쓴다.
+ * @param {Set<number>} pages 이 안내를 받겠다고 한 화면
  * @returns {Promise<boolean>}
  */
-function openDialogInWindow() {
+function openInWindow(pages, channel, ...args) {
   const win = mainWindow;
-  if (!win || win.isDestroyed() || !dialogPages.has(win.webContents.id)) return Promise.resolve(false);
+  if (!win || win.isDestroyed() || !pages.has(win.webContents.id)) return Promise.resolve(false);
   if (win.isMinimized()) win.restore();
   win.show();
   win.focus();
@@ -430,14 +433,15 @@ function openDialogInWindow() {
   return new Promise((resolve) => {
     const timer = setTimeout(() => { openAcks.delete(id); resolve(false); }, OPEN_ACK_MS);
     openAcks.set(id, () => { clearTimeout(timer); openAcks.delete(id); resolve(true); });
-    win.webContents.send('update:open-dialog', id);
+    win.webContents.send(channel, id, ...args);
   });
 }
 
 /** auto-updater 가 쓰는 창·세션 쪽(auto-updater.js ui 참고). 서버 시작 실패 경로도 같은 것을 넣는다(창이 없으면 macOS 창). */
 const updateUi = {
   inWindow: () => Boolean(mainWindow && !mainWindow.isDestroyed() && dialogPages.has(mainWindow.webContents.id)),
-  openInWindow: openDialogInWindow,
+  openInWindow: () => openInWindow(dialogPages, 'update:open-dialog'),
+  showFoundInWindow: (found) => openInWindow(foundPages, 'update:found', found),
   isForeground: () => BrowserWindow.getFocusedWindow() !== null,
   // 이 업데이트가 다시 시작하는 서버를 거치는 세션만 센다 — 붙은 서버를 그대로 두고 앱만 다시 열면 세션은 끊기지 않는다.
   activeSessions: async (plan) => (restartCutsSessions(plan, getServerChannel()) && serverOrigin
@@ -504,6 +508,11 @@ ipcMain.on('app:privacy-mask', (event, on) => {
   if (!fromOurPage(event)) return;
   privacyMask = on === true;
   tray?.refresh();
+});
+ipcMain.on('update:found-ready', (event, on) => {
+  if (!fromOurPage(event)) return;
+  if (on === false) foundPages.delete(event.sender.id);
+  else foundPages.add(event.sender.id);
 });
 ipcMain.on('update:open-dialog-ack', (_event, id) => { openAcks.get(id)?.(); });
 

@@ -1,6 +1,7 @@
 /** 이 컴퓨터의 값을 그릴 모양으로. 모두 지어낸 값이다. */
 import { describe, expect, it } from 'vitest';
 import type { ComputerTalk, ThisComputer } from '@spyglass/types';
+import { longResting as inTrim } from '../../../../../../types/src/this-computer';
 import { counts, hourShape, isPartHour, longResting, stripsOf, sumOf, talksIn } from '../computer-rows';
 
 const MINUTE = 60_000;
@@ -19,9 +20,11 @@ it('묶음은 주어진 차례로, 비면 뺀다. 상태를 모르는 대화는 
 
 it('세 시간 넘게 쉬는 대화만 메모리를 더한다', () => {
   const since = NOW - 180 * MINUTE;
-  const got = longResting(value({ talks: [
+  const given = value({ talks: [
     talk('long', { since }), talk('soon', { since: since + 1 }), talk('busy', { since, state: 'working' }), talk('unknown', { since, memory: null }), talk('no-time', { since: null }),
-  ] }));
+  ] });
+  const got = longResting(given);
+  expect(inTrim(given)).toEqual(got); // 「다듬기」의 서버 쪽 기준과 같다
   expect([got.talks.map((t) => t.sessionId), got.memory]).toEqual([['long'], 100]);
 });
 

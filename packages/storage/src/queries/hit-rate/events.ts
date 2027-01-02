@@ -76,6 +76,8 @@ export interface HitRateEvents {
   prompts: HitRatePromptRow[];
   skills: HitRateSkillRow[];
   bash: HitRateBashRow[];
+  /** 판정에 쓰지 않는 Bash 행: 끝나지 않았거나 어느 요청의 것인지 모른다. 돌린 명령을 모두 볼 때만 쓴다. */
+  other_bash: Array<Omit<HitRateBashRow, 'turn_id'>>;
   /** 원문을 푼 프롬프트 행 수 — 출처가 저장된 행은 풀지 않는다(콜드 응답 시간 진단). */
   decoded_prompts: number;
 }
@@ -103,7 +105,7 @@ function hookField(payloadText: string | null, pick: (j: Record<string, unknown>
  */
 function whereRange(db: Database, range: HitRateRange, timeIndexed = true): { sql: string; params: (string | number)[] } {
   const ts = timeIndexed ? 'r.timestamp' : '+r.timestamp';
-  const conds = ['r.turn_id IS NOT NULL', `${ts} >= ?`, `${ts} <= ?`];
+  const conds = [`${ts} >= ?`, `${ts} <= ?`];
   const params: (string | number)[] = [range.fromTs, range.toTs];
   if (range.project) {
     const m = projectNameIn(db, 's.project_name', range.project);
@@ -139,7 +141,7 @@ export function listHitRateEvents(db: Database, range: HitRateRange): HitRateEve
               CASE WHEN r.prompt_origin IS NULL THEN r.preview_algo END AS preview_algo
        FROM requests r ${join}
        LEFT JOIN request_payloads p ON r.prompt_origin IS NULL AND p.request_id = r.id
-       WHERE r.type = 'prompt' AND ${w.sql}
+       WHERE r.type = 'prompt' AND r.turn_id IS NOT NULL AND ${w.sql}
        ORDER BY r.timestamp ASC, r.id ASC`,
     )
     .all(...w.params) as Array<{
@@ -172,21 +174,22 @@ export function listHitRateEvents(db: Database, range: HitRateRange): HitRateEve
       `SELECT r.session_id, r.turn_id, r.tool_detail AS name, r.timestamp
        FROM requests r ${join}
        WHERE r.tool_name = 'Skill' ${viaSkillIndex ? "AND r.tool_name IN ('Agent', 'Skill')" : ''}
-         AND r.tool_detail IS NOT NULL AND ${ACTIVE_REQUEST_FILTER_SQL} AND ${ws.sql}
+         AND r.tool_detail IS NOT NULL AND r.turn_id IS NOT NULL AND ${ACTIVE_REQUEST_FILTER_SQL} AND ${ws.sql}
        ORDER BY r.timestamp ASC, r.id ASC`,
     )
     .all(...ws.params) as HitRateSkillRow[];
   skills.push(...forkedSkills(db, range));
 
-  const bash = (
+  const bashRows = (
     db
       .query(
-        `SELECT r.id, r.session_id, r.turn_id, r.timestamp, r.tool_detail AS detail, r.tool_command, r.tool_command_algo
+        `SELECT r.id, r.session_id, r.turn_id, r.timestamp, COALESCE(r.tool_detail, '') AS detail, r.tool_command, r.tool_command_algo,
+                (r.turn_id IS NOT NULL AND r.tool_detail IS NOT NULL AND ${ACTIVE_REQUEST_FILTER_SQL}) AS judged
          FROM requests r ${join}
-         WHERE r.tool_name = 'Bash' AND r.tool_detail IS NOT NULL AND ${ACTIVE_REQUEST_FILTER_SQL} AND ${w.sql}
+         WHERE r.tool_name = 'Bash' AND ${w.sql}
          ORDER BY r.timestamp ASC, r.id ASC`,
       )
-      .all(...w.params) as Array<Omit<HitRateBashRow, 'truncated' | 'command'> & { tool_command: string | null; tool_command_algo: string | null }>
+      .all(...w.params) as Array<Omit<HitRateBashRow, 'truncated' | 'command'> & { tool_command: string | null; tool_command_algo: string | null; judged: number }>
   ).map(({ tool_command, tool_command_algo, ...r }) => ({
     ...r,
     truncated: r.detail.length >= BASH_DETAIL_MAX,
@@ -194,7 +197,11 @@ export function listHitRateEvents(db: Database, range: HitRateRange): HitRateEve
     command: tool_command ? safeDecode(tool_command, tool_command_algo, key) : null,
   }));
 
-  return { prompts, skills, bash, decoded_prompts: decodedPrompts };
+  const bash: HitRateBashRow[] = [];
+  const other_bash: HitRateEvents['other_bash'] = [];
+  for (const { judged, ...r } of bashRows) (judged === 1 ? bash : other_bash).push(r);
+
+  return { prompts, skills, bash, other_bash, decoded_prompts: decodedPrompts };
 }
 
 /** 고른 Bash 행의 원문 명령·cwd. payload 가 없거나 못 풀면 그 id 는 지도에 없다. */

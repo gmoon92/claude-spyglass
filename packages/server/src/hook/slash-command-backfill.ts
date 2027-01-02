@@ -21,7 +21,7 @@
  * 의존성: @spyglass/storage decodeText·getMetadata·setMetadata, ./slash-command
  */
 
-import type { Database } from 'bun:sqlite';
+import { SQLiteError, type Database } from 'bun:sqlite';
 import { decodeText, getMetadata, getRetentionCutoffTs, logVerbose, setMetadata } from '@spyglass/storage';
 import { resolveSlashCommand } from './slash-command';
 
@@ -46,10 +46,10 @@ export interface SlashBackfillResult {
   skipped: boolean;
 }
 
+/** 시각의 차례로 이어 읽게 행 값으로 견준다. OR 로 나누면 부를 때마다 남은 것을 모두 읽어 정렬한다. */
 const SQL_NEXT = `
   SELECT id, timestamp, turn_id, preview, preview_algo FROM requests
-  WHERE type = 'prompt' AND slash_command IS NULL
-    AND (timestamp > ? OR (timestamp = ? AND id > ?))
+  WHERE type = 'prompt' AND slash_command IS NULL AND (timestamp, id) > (?, ?)
   ORDER BY timestamp, id
   LIMIT ?
 `;
@@ -82,12 +82,13 @@ export function backfillSlashCommands(db: Database, opts: SlashBackfillOptions):
   const next = db.query(SQL_NEXT);
 
   for (let batch = 0; batch < maxBatches; batch++) {
-    const rows = next.all(ts, ts, id, batchSize) as Array<{ id: string; timestamp: number; turn_id: string | null; preview: string | null; preview_algo: string | null }>;
+    const rows = next.all(ts, id, batchSize) as Array<{ id: string; timestamp: number; turn_id: string | null; preview: string | null; preview_algo: string | null }>;
     if (rows.length === 0) {
       setMetadata(db, SLASH_BACKFILL_DONE_KEY, String(Date.now()));
       result.done = true;
       return result;
     }
+    // 읽고 나서 쓰므로 쓰기 잠금부터 잡는다. 사이에 Worker 가 저장하면 기다리지 않고 바로 진다.
     db.transaction(() => {
       let unreadAt: number | null = null;
       for (const r of rows) {
@@ -104,7 +105,7 @@ export function backfillSlashCommands(db: Database, opts: SlashBackfillOptions):
       [ts, id] = [last.timestamp, last.id];
       if (unreadAt !== null) setMetadata(db, SLASH_BACKFILL_UNREAD_KEY, String(unreadAt));
       setMetadata(db, SLASH_BACKFILL_CURSOR_KEY, `${ts}|${id}`);
-    })();
+    }).immediate();
   }
   return result;
 }
@@ -132,8 +133,11 @@ function decodeOrNull(value: string | null, algo: string | null, key: Buffer | n
   }
 }
 
-const TICK_MS = 200;
-const BATCHES_PER_TICK = 4;
+/** 메인 스레드에서 돌아 한 번이 길면 그만큼 훅이 기다린다. 조금씩 자주 돈다. */
+const TICK_MS = 50;
+const ROWS_PER_TICK = 100;
+/** 잠금을 기다리다 지면 메인이 이미 5초(busy_timeout)를 섰다. 곧바로 다시 하면 그동안 훅이 막힌다. */
+const RETRY_MS = 30_000;
 
 /** 서버 시작 뒤 배경으로 채운다 — 시작을 막지 않는다. isCurrent 가 false 면 멈춘다(다음 시작 때 이어 한다). */
 export function startSlashCommandBackfill(db: Database, key: Buffer | null, isCurrent: () => boolean): void {
@@ -141,11 +145,12 @@ export function startSlashCommandBackfill(db: Database, key: Buffer | null, isCu
   const tick = (): void => {
     if (!isCurrent()) return;
     try {
-      const r = backfillSlashCommands(db, { key, maxBatches: BATCHES_PER_TICK });
+      const r = backfillSlashCommands(db, { key, batchSize: ROWS_PER_TICK, maxBatches: 1 });
       total += r.updated;
       if (!r.done) { setTimeout(tick, TICK_MS).unref?.(); return; }
       if (!r.skipped) logVerbose(`[Server] slash command backfilled: ${total} row(s)`);
     } catch (err) {
+      if (err instanceof SQLiteError && err.code?.startsWith('SQLITE_BUSY')) { setTimeout(tick, RETRY_MS).unref?.(); return; }
       console.warn('[Server] slash command backfill stopped:', err);
     }
   };

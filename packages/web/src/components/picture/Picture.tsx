@@ -40,6 +40,8 @@ export interface PictureProps<K extends PictureKind> {
   pick?: Picked | null;
   /** 거르고 남은 요청의 칸(첫 차례의 id). 나머지는 바탕에 가깝게 옅어진다. null 이면 거르지 않았다. 대화의 그림에만 준다. */
   lit?: readonly string[] | null;
+  /** 바닥에서 솟지 않고 선 채로 시작한다. 그 뒤의 움직임은 같다. */
+  upright?: boolean;
   /** 위에 얹힌 것이 덮는 너비. 바뀌면 있던 그림에 알리기만 한다. 안 주면 칸 안에 그린다. */
   inset?: Partial<Inset>;
   /** 되감기. 하루 그림에만 준다. data 도 그 시각까지로 잘라 준다. */
@@ -88,7 +90,7 @@ function placeOf(handle: PictureHandle<never>, { kind, id, at }: PictureItem, { 
 /** 화면이 바뀌는 동안 잠깐 재어지는 작은 크기. 테마의 하루 그림은 여기서 던질 수 있고, 한 번 던지면 비어 남는다. */
 const DAY_LEAST = 64;
 
-export function Picture<K extends PictureKind>({ kind, data, label, onOpen, pick, lit = null, inset: given, rewind, note }: PictureProps<K>) {
+export function Picture<K extends PictureKind>({ kind, data, label, onOpen, pick, lit = null, upright = false, inset: given, rewind, note }: PictureProps<K>) {
   const { t } = useTranslation();
   const { name: theme, pictures, unread, dark, attributes } = useTheme();
   const { asking, ask } = useReconnect();
@@ -182,7 +184,8 @@ export function Picture<K extends PictureKind>({ kind, data, label, onOpen, pick
     if (!live.current) {
       const at = (pace.current ??= paceNow());
       attempt(pictures, () => {
-        const handle = pictures[kind](stage.current!, values, { ...size, inset: insetGiven, dark, pick: shownPick, lit, pace: at, motion: at !== 'still', seat: seatLabels, text });
+        const handle = pictures[kind](stage.current!, values, { ...size, inset: insetGiven, dark, pick: shownPick, lit, pace: at, motion: at !== 'still' && !upright, seat: seatLabels, text });
+        if (upright && at !== 'still') handle.set({ motion: true });
         live.current = { handle, pictures, kind, values, size, inset: insetGiven, dark, pick: shownPick, lit, text, word };
       });
       return;

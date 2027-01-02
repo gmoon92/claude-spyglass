@@ -4,7 +4,8 @@ import { getLocale } from '../../../lib/i18n-utils';
 
 const MINUTE_MS = 60_000;
 export const HOUR_MS = 60 * MINUTE_MS;
-const LONG_REST_MS = 3 * HOUR_MS;
+export const LONG_REST_HOURS = 3;
+const LONG_REST_MS = LONG_REST_HOURS * HOUR_MS;
 
 export type Group = 'waiting' | 'working' | 'idle';
 /** 상태를 모르는 대화는 쉬는 것과 함께 둔다. 일하거나 기다린다고 말할 근거가 없다. */

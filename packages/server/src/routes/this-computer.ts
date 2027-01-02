@@ -34,7 +34,7 @@ export function runningTalks(db: Database): Promise<RunningTalk[] | null> {
   return readRunningTalks(held.found);
 }
 
-function meterOf(db: Database, read: ReadInside): ComputerMeter {
+export function meterOf(db: Database, read: ReadInside): ComputerMeter {
   let meter = meters.get(db);
   if (!meter) {
     meter = new ComputerMeter({

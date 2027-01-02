@@ -1,0 +1,40 @@
+/* notice.css — 안내 카드와, 자리가 모자랄 때의 단추. 면, 모서리, 단추, 글의 크기는 themes/base.css 와 kit.css 의 것 */
+.notice-card { display: grid; flex: none; gap: var(--space-2); box-sizing: border-box; margin: 0 0 var(--space-1); padding: var(--space-3); border-radius: var(--radius-card); background: var(--lift); box-shadow: inset 0 0 0 1px var(--line); color: var(--ink); font-size: var(--text-small); line-height: 1.45; animation: notice-in var(--quick) var(--ease); }
+@keyframes notice-in { from { opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { .notice-card { animation: none; } }
+.notice-say { display: grid; gap: var(--space-1); }
+.notice-card :is(h3, p) { margin: 0; overflow-wrap: break-word; }
+.notice-card h3 { font-size: var(--text-body); font-weight: var(--w-mid); line-height: 1.35; word-break: keep-all; }
+.notice-line { font-variant-numeric: tabular-nums; }
+.notice-note { min-height: 2lh; color: var(--sub); text-wrap: pretty; }
+.notice-note[data-wrong] { color: var(--ink); }
+.notice-news { display: inline-flex; align-items: center; justify-self: start; gap: var(--space-1); color: var(--ink); font-weight: var(--w-mid); text-decoration: none; }
+.notice-news:hover { text-decoration: underline; text-underline-offset: 3px; }
+.notice-news .kit-icon { width: 14px; height: 14px; }
+.notice-card .kit-btn:is(.main, .plain) { width: 100%; padding: 0 var(--space-2); }
+.notice-rest { display: flex; flex-wrap: wrap; justify-content: space-between; margin: 0 calc(var(--space-2) * -1) calc(var(--space-1) * -1); }
+.notice-rest .kit-btn.text { height: 28px; padding: 0 var(--space-2); font-size: var(--text-small); }
+.notice-card pre { max-height: 160px; overflow: auto; font: var(--text-tick)/1.5 var(--mono); white-space: pre-wrap; overflow-wrap: anywhere; user-select: text; }
+
+.notice-view { display: block; height: 76px; margin: calc(var(--space-2) * -1) calc(var(--space-2) * -1) var(--space-1); overflow: hidden; border-radius: var(--radius-ctl); background: linear-gradient(var(--view-high), var(--view-low)); }
+.notice-view svg { display: block; width: 100%; height: 100%; }
+.notice-view-far { fill: var(--view-far); clip-path: var(--view-far-shape); opacity: .55; }
+.notice-view-land { fill: var(--view-land); clip-path: var(--view-land-shape); }
+/* 낮은 칸에서는 위쪽의 별이 잘리지 않게 그림을 조금 줄인다 */
+.notice-card[data-fit=low] .notice-view { height: 56px; }
+.notice-card[data-fit=low] .notice-view svg { height: 74px; margin-top: -9px; }
+.notice-card[data-fit=bare] .notice-view { display: none; }
+
+/* 메뉴 옆에 편 것 */
+.notice-out { position: fixed; z-index: 30; bottom: var(--space-3); left: calc(var(--nav-w) + var(--space-2)); font: var(--w) var(--text-body)/1.5 var(--font); letter-spacing: -.01em; }
+.notice-out[data-beside=slim] { left: calc(var(--nav-slim) + var(--space-2)); }
+/* 메뉴가 없으면 왼쪽 아래의 단추 위에 쌓는다. 단추와 한 줄의 높이는 너비와 언어마다 다르다 */
+.notice-stack { position: fixed; z-index: 30; left: var(--space-3); bottom: var(--space-3); display: flex; flex-direction: column; align-items: flex-start; gap: var(--space-2); pointer-events: none; }
+.notice-stack > div { position: static; pointer-events: auto; }
+.notice-card[data-fit=out] { width: 268px; margin: 0; padding: var(--space-4); box-shadow: var(--shadow), 0 0 0 1px var(--line); }
+.notice-card[data-fit=out] .notice-view { height: 104px; }
+
+.notice-chip { display: flex; align-items: center; gap: var(--space-2); color: var(--ink); font-size: var(--text-small); }
+.win:not([data-slim]) .win-nav.notice-chip { gap: var(--space-2); padding: 0 var(--space-2); color: var(--ink); font-size: var(--text-small); }
+.win-note-alone .notice-chip { padding: var(--space-2); }
+.notice-chip .notice-view { flex: none; width: 40px; height: 24px; margin: 0; border-radius: var(--radius-tag); }

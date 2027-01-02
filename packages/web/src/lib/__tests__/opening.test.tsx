@@ -1,8 +1,8 @@
-/** 열리고 닫히는 모습 — 누른 자리로 접히고, 빠르게 누르면 마지막이 이긴다. 메뉴와 패널은 바뀐 것만 미끄러진다. */
+/** 열리고 닫히는 모습 — 누른 자리로 접히고, 빠르게 누르면 마지막이 이긴다. 메뉴는 바뀐 것만 미끄러진다. */
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { act, useRef, type ReactElement } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
-import { useMenuSlide, useOpenFromPress, usePanelSlide } from '../opening';
+import { useMenuSlide, useOpenFromPress } from '../opening';
 
 let root: Root;
 let host: HTMLElement;
@@ -62,6 +62,22 @@ it('접히는 동안 다른 것을 열면 접히던 것은 바로 사라진다',
   expect(ghosts()).toEqual([]);
   expect(host.querySelector('.detail')!.textContent).toBe('b');
 });
+it('앞 상세를 둔 채 다음 것을 읽는 동안은 다시 펼치지 않고, 닫으면 보이던 것이 접힌다', async () => {
+  function Two({ opened, phases }: { opened: string | null; phases: Record<string, string | undefined> }): ReactElement {
+    const place = useRef<HTMLDivElement>(null);
+    useOpenFromPress(place, '.detail:not([data-phase=coming])', opened, '.band');
+    return <div ref={place}><div className="band" />{opened && Object.entries(phases).map(([k, phase]) => <div key={k} className="detail" data-phase={phase}>{k}</div>)}</div>;
+  }
+  press();
+  await show(<Two opened="a" phases={{ a: undefined }} />);
+  expect(moves).toHaveLength(1);
+  press();
+  await show(<Two opened="b" phases={{ a: 'leaving', b: 'coming' }} />);
+  expect(moves, '이미 열려 있다').toHaveLength(1);
+  await show(<Two opened="b" phases={{ b: undefined }} />);
+  await show(<Two opened={null} phases={{}} />);
+  expect(ghosts().map((g) => g.textContent)).toEqual(['b']);
+});
 it('다른 것으로 바꿔 열거나, 자판으로 열었거나, 「동작 줄이기」면 접지 않는다', async () => {
   await show(<Today opened="key" />);
   await show(<Today opened={null} />);
@@ -82,12 +98,4 @@ it('메뉴가 접히면 본문이 옛 자리에서 미끄러져 온다. 처음�
   expect(moves).toEqual([]);
   await show(<Win left={84} />);
   expect(moves.map((m) => [m.el.className || m.el.tagName, m.frames[0].transform])).toEqual([['today-lead', 'translateX(116px)'], ['I', 'translateX(12px)']]);
-});
-it('켠 패널만 오른쪽에서 들어오고, 장면을 옮기면 밀지 않는다', async () => {
-  const Side = ({ scene, on }: { scene: string; on: string[] }): ReactElement => { usePanelSlide(scene, on); return <div className="panels">{on.map((id) => <p key={id} data-panel={id} />)}</div>; };
-  await show(<Side scene="today" on={['a']} />);
-  await show(<Side scene="today" on={['a', 'b']} />);
-  expect(moves.map((m) => (m.el as HTMLElement).dataset.panel)).toEqual(['b']);
-  await show(<Side scene="talk" on={['c']} />);
-  expect(moves).toHaveLength(1);
 });

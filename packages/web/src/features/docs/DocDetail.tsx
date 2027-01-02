@@ -3,12 +3,13 @@
  *
  * 왼쪽은 지금 설명과 대어 보기, 고치기 앞뒤, 파일의 자리. 오른쪽은 안 불린 때(없으면 불린 때)의 내 말이다.
  * 대어 보기는 낱말이 든 지난 내 말을 찾을 뿐이다. 그 낱말을 넣으면 불린다고 말하지 않고, 파일도 고치지 않는다.
- * 늦으면(앱을 막 켜서 세는 중이면) 이름부터 보이고 아래의 자리를 잡아 둔다. 늦게 와도 먼저 선 것이 밀리지 않는다.
- * 호출 흐름: DocsScreen → <DocDetail/> → /api/docs-health/docs/:id/asks · /api/docs-health/pairs · /api/picture/docs · /api/docs-health · /api/find.
+ * 늦으면(앱을 막 켜서 세는 중이면) 이름부터 보인다. 날짜 줄의 자리는 늘 같고, 높이를 모르는 그림의 아래는 그림이 선 뒤에 보인다.
+ * 그래서 늦게 와도 먼저 선 것이 밀리지 않는다.
+ * 호출 흐름: DocsScreen → <DocDetail/> → /api/docs-health/docs/:id/asks · /runs · /api/docs-health/pairs · /api/picture/docs · /api/docs-health · /api/find.
  */
 import { useEffect, useMemo, useState, type ReactElement } from 'react';
 import { useTranslation } from 'react-i18next';
-import type { DocAround, DocAsk, DocAsks, DocDays, FindResponse } from '@spyglass/types';
+import type { DocAround, DocAsk, DocAsks, DocDays, DocRuns as Runs, FindResponse } from '@spyglass/types';
 import { Icon } from '../../components/kit/Icon';
 import { distinctRules, docPathOf, docRowsById, useDocsHealth, type DocHealthRow, type DocsHealth } from '../../lib/docs-health-api';
 import { useOldDocName } from '../../lib/docs-health-cases-api';
@@ -21,6 +22,7 @@ import { dayOfCell, dayWords, firstCell } from './again/again-words';
 import { AskList, type Line } from './AskList';
 import { DocFlow } from './DocFlow';
 import { docRequest } from './doc-request';
+import { DocRuns } from './DocRuns';
 import { Cells } from './DocsWeave';
 import { changedNear, keyOf, sidesOf, weaveOf, type WeaveRow } from './docs-weave';
 
@@ -57,13 +59,17 @@ export function DocDetail({ id, day, recorded, notify, onDay, onDoc, onMoved, on
   const asks = useLiveRead<DocAsks>(doc ? `/api/docs-health/docs/${doc.id}/asks` : null, true, useLocalDay());
   const named = doc ?? (docs ? null : old);
   const around = useLiveRead<DocAround>(named ? `/api/docs-health/pairs?${new URLSearchParams({ doc: keyOf(named) })}` : null, undefined, useLocalDay());
+  const runs = useLiveRead<Runs>(doc?.kind === 'agent' ? `/api/docs-health/docs/${doc.id}/runs` : null, true, useLocalDay());
   const [word, setWord] = useState('');
 
-  const waiting = !doc || daysRead.waiting || around.waiting;
+  const waiting = !doc || daysRead.waiting || around.waiting || asks.waiting || runs.waiting;
   const late = useLate(waiting ? 'doc' : null);
-  // 곧 오면 한 번에 그리고, 늦으면 자리를 잡는다. 잡은 자리는 이 문서를 보는 동안 그대로다.
-  const [place, setPlace] = useState<'none' | 'held' | 'drawn'>('none');
-  if (place === 'none' && (late || !waiting)) setPlace(late ? 'held' : 'drawn');
+  // 곧 오면 한 번에 그리고, 늦으면 찾는 중이라고 적는다.
+  const [shown, setShown] = useState(false);
+  if (!shown && (late || !waiting)) setShown(true);
+  // 한 번 선 아래 칸은 다시 읽는 동안에도 둔다.
+  const [ready, setReady] = useState(false);
+  if (!ready && !waiting) setReady(true);
 
   const first = days ? firstCell(days.from, recorded) : 0;
   const row = useMemo(() => {
@@ -82,11 +88,11 @@ export function DocDetail({ id, day, recorded, notify, onDay, onDoc, onMoved, on
     : doc.rule?.broad ? t('ui:docs-detail.broad-rule')
       : doc.rule === null ? t(health?.rules_unread ? 'ui:docs-detail.rules-unread' : 'ui:docs-detail.no-rule') : null;
   const head = <header className="docs-head"><h1>{hide.path(named.name)}</h1>{shut}</header>;
-  if (place === 'none') return head;
+  if (!shown) return head;
   return (
     <>
       {head}
-      <div className="docs-when" data-held={place === 'held' || undefined}>
+      <div className="docs-when">
         {doc && !daysRead.waiting ? (
           <div className="docs-sum kit-sub kit-num">
             <p>{[
@@ -98,10 +104,11 @@ export function DocDetail({ id, day, recorded, notify, onDay, onDoc, onMoved, on
         ) : null}
         {row && days ? <div className="docs-row docs-band" data-fix={row.missedCells ? '' : undefined}><Cells row={row} from={days.from} first={first} on={day} onDay={(d) => onDay(d === day ? null : d)} /></div> : null}
       </div>
-      <div className="docs-around" data-held={place === 'held' || undefined}>
+      <div className="docs-around">
         <DocFlow read={around} idOf={(d) => docs?.find((o) => keyOf(o) === keyOf(d))?.id ?? null} onDoc={onDoc} />
       </div>
-      {doc && !daysRead.waiting ? (
+      {doc?.kind === 'agent' && ready ? <DocRuns read={runs} /> : null}
+      {doc && ready ? (
         <div className="docs-cols">
           <div className="again-side">
             <Describe asks={asks.value} path={docPathOf(doc)} word={word} onWord={setWord} notify={notify} />
@@ -189,7 +196,7 @@ function Edited({ row, days }: { row: WeaveRow; days: DocDays }): ReactElement |
   );
   return (
     <section className="kit-num">
-      <h2>{t('ui:docs-detail.edited', { date: dayWords(dayOfCell(days.from, cell)) })}</h2>
+      <h2>{t(of === 'missed' ? 'ui:docs-detail.edited-missed' : 'ui:docs-detail.edited')} <small className="kit-sub">{dayWords(dayOfCell(days.from, cell))}</small></h2>
       {state === 'ready' ? <div className="docs-sides">{side(t('ui:docs-detail.before'), before)}{side(t('ui:docs-detail.after'), after)}</div>
         : <p className="kit-sub">{state === 'soon' ? t('ui:docs-detail.soon', { date: dayWords(dayOfCell(days.from, cell + 8)) }) : t('ui:docs-detail.few')}</p>}
       {near.length > 0 ? <p className="kit-sub kit-small">{t('ui:docs-detail.near', { names: near.slice(0, NEAR).map((n) => hide.path(n)).join(', ') })}{near.length > NEAR ? ` ${t('ui:docs-detail.near-more', { n: near.length - NEAR })}` : ''}</p> : null}
@@ -226,14 +233,16 @@ function Asks({ asks, failed, retry, day, onAll }: { asks: DocAsks | null; faile
   if (failed) return <section><p className="kit-sub">{t('ui:unread.head')} <button type="button" className="kit-btn text" onClick={retry}>{t('ui:now.down.button')}</button></p></section>;
   if (!asks) return null;
   const { missed, called } = asks;
-  const onDay = (list: DocAsk[]): DocAsk[] => (day === null ? list : list.filter((a) => new Date(a.at).toLocaleDateString('en-CA') === day));
+  const onDay = <A extends DocAsk>(list: A[], timesOf: (a: A) => number[]): A[] => (day === null ? list : list.filter((a) => timesOf(a).some((at) => new Date(at).toLocaleDateString('en-CA') === day)));
   const lists = day === null ? [missed.length > 0 ? ['ui:docs-detail.asks-missed', missed] as const : ['ui:docs-detail.asks-called', called] as const]
-    : [['ui:docs-detail.asks-missed', onDay(missed)] as const, ['ui:docs-detail.asks-called', onDay(called)] as const].filter(([, list]) => list.length > 0);
+    : [['ui:docs-detail.asks-missed', onDay(missed, (a) => [a.at])] as const, ['ui:docs-detail.asks-called', onDay(called, (a) => a.times)] as const].filter(([, list]) => list.length > 0);
   return (
     <div className="again-side">
       {day === null ? null : <p className="docs-day"><b>{dayWords(day)}</b><button type="button" className="kit-btn text" onClick={onAll}>{t('ui:docs-detail.all-days')}</button></p>}
-      {lists.length === 0 || lists.every(([, list]) => list.length === 0) ? <p className="kit-sub">{t('ui:docs-detail.asks-none')}</p>
-        : lists.map(([title, list]) => <AskList key={title} title={t(title)} rows={list.map((a) => ({ key: `${a.sessionId}-${a.turnId}`, ...a }))} />)}
+      {lists.length === 0 ? <p className="kit-sub">{t('ui:docs-detail.asks-none')}</p>
+        : lists.map(([title, list]) => (list.length === 0
+          ? <section key={title}><h2>{t(title)}</h2><p className="kit-sub">{t('ui:docs-detail.asks-none')}</p></section>
+          : <AskList key={title} title={t(title)} rows={list.map((a) => ({ key: `${a.sessionId}-${a.turnId}`, ...a }))} />))}
     </div>
   );
 }

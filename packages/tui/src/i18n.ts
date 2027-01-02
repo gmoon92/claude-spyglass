@@ -7,7 +7,7 @@
 
 import i18n from 'i18next';
 import { initReactI18next } from 'react-i18next';
-import type { Lang } from '@spyglass/types';
+import { DEFAULT_LANG, type Lang } from '@spyglass/types';
 
 // ── Korean ──────────────────────────────────────────────────────────────────
 import koCommon  from '../locales/ko/common.json';
@@ -48,10 +48,10 @@ const resources = {
 /**
  * i18next 초기화.
  *
- * @param lang 표시 언어. 기본값 'ko'. G2-B 단계에서 실제 CLI 인자로 대체 예정.
+ * @param lang 표시 언어. 부르는 쪽이 detectLang 으로 정해 넘긴다.
  */
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
-export function initI18n(lang: Lang = 'ko'): Promise<any> {
+export function initI18n(lang: Lang = DEFAULT_LANG): Promise<any> {
   // dev 환경 한정 runtime 안전망 — 미존재 키 호출 시 console.warn (회귀 즉시 발견).
   // test/production은 silent.
   const isDev = process.env.NODE_ENV !== 'production' && process.env.NODE_ENV !== 'test';
@@ -59,7 +59,7 @@ export function initI18n(lang: Lang = 'ko'): Promise<any> {
   return i18n.use(initReactI18next).init({
     resources,
     lng: lang,
-    fallbackLng: 'ko',
+    fallbackLng: DEFAULT_LANG,
     ns: ['common', 'request', 'badges', 'session', 'ui'],
     defaultNS: 'common',
     // single-brace 보간 ({var}) — 프로젝트 전 JSON이 이 형식을 사용.

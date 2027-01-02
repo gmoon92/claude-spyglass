@@ -2,7 +2,7 @@
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
-import { MemoryRouter, useLocation } from 'react-router-dom';
+import { MemoryRouter, useLocation, useNavigate } from 'react-router-dom';
 import type { DayAsk, DayAsks, DayHours } from '@spyglass/types';
 import { hourPath } from '../../../../app/today-route';
 import { usedName } from '../../../../components/picture/words';
@@ -45,7 +45,8 @@ let asked: string[];
 let here = '';
 let root: Root;
 let box: HTMLDivElement;
-function Here(): null { const l = useLocation(); here = l.pathname + l.search; return null; }
+let go: (path: string) => void;
+function Here(): null { const l = useLocation(); here = l.pathname + l.search; go = useNavigate(); return null; }
 const say = (key: string, vars: Record<string, unknown> = {}): string => (msg('ko', key) ?? key).replace(/\{\{(\w+)\}\}/g, (_, name: string) => String(vars[name]));
 const settle = (): Promise<void> => act(async () => { await new Promise((r) => setTimeout(r, 5)); });
 async function show(path: string): Promise<void> {
@@ -83,6 +84,41 @@ beforeEach(() => {
   root = createRoot(box);
 });
 afterEach(() => { act(() => { root.unmount(); setPrivacyMask(false); }); box.remove(); vi.unstubAllGlobals(); vi.restoreAllMocks(); });
+
+describe('연 채로 다른 시각을 누르면', () => {
+  const NEXT = AT + HOUR;
+  const shown = (): string => text('.detail:not([data-phase=coming])');
+  let release: () => void;
+  beforeEach(async () => {
+    answer = (query) => asks([row(query.get('from') === String(AT) ? '앞' : '뒤', 500)]);
+    await show(hourPath(AT));
+    const fetched = vi.mocked(fetch).getMockImplementation()!;
+    vi.mocked(fetch).mockImplementation((input, init) => (String(input).includes(`from=${NEXT}`)
+      ? new Promise((done) => { release = () => done(fetched(input, init)); }) : fetched(input, init)));
+    box.querySelector('.today')!.scrollTop = 200;
+    act(() => go(hourPath(NEXT)));
+    await settle();
+  });
+
+  it('답이 올 때까지 앞의 것을 통째로 두고, 오면 한 번에 바꾸어 맨 위에서 시작한다', async () => {
+    expect([shown().includes('요청 앞'), all('.detail').map((d) => d.dataset.phase), box.querySelector('.today')!.scrollTop]).toEqual([true, ['leaving', 'coming'], 200]);
+    await act(async () => release());
+    await settle();
+    expect([titles(), all('.detail').map((d) => d.dataset.phase), box.querySelector('.today')!.scrollTop]).toEqual([['「요청 뒤」'], [undefined], 0]);
+  });
+  it('늦으면 새 제목과 자리로 바꾼다. 앞의 수와 줄은 남지 않는다', async () => {
+    await act(async () => { await new Promise((r) => setTimeout(r, 320)); });
+    expect([all('.detail').length, shown().includes('요청 앞'), text('.detail header p')]).toEqual([1, false, '']);
+  });
+  it('기다리는 중에 닫았다가 다른 것을 열면 앞의 것이 비치지 않는다', async () => {
+    act(() => go('/'));
+    await settle();
+    expect(all('.detail')).toEqual([]);
+    act(() => go(hourPath(NEXT)));
+    await settle();
+    expect([all('.detail').length, shown().includes('요청 앞')]).toEqual([1, false]);
+  });
+});
 
 describe('시각을 눌렀을 때', () => {
   it('그 시각의 것만 읽고, 머리의 수와 몫이 누른 것의 것이다', async () => {

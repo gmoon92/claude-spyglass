@@ -1,5 +1,5 @@
 /**
- * app/hit-path.ts — 그림에서 누른 것을 주소로 바꾼다. 세 장면과 세 테마가 이 하나를 쓴다.
+ * app/hit-path.ts — 그림에서 누른 것을 주소로 바꾼다. 세 장면과 모든 테마가 이 하나를 쓴다.
  *
  * 호출 흐름: <Picture onOpen> → hitPath(누른 것, 어느 그림) → navigate.
  */

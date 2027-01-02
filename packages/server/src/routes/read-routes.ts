@@ -38,6 +38,7 @@ import { talkFilesRouter } from './talk-files';
 import { talkSavingsRouter } from './talk-savings';
 import { talksRouter } from './talks';
 import { thisComputerTalksRouter } from './this-computer-talks';
+import { trimRecordsRouter } from './trim-records';
 import { usageLimitsRouter } from './usage-limits';
 import { usageTodayRouter } from './usage-today';
 
@@ -74,6 +75,7 @@ const READ_ROUTERS = [
   projectsRouter,
   systemPromptsRouter,
   thisComputerTalksRouter,
+  trimRecordsRouter,
 ];
 
 /** 맞는 라우트를 부른다. 없으면 404. */

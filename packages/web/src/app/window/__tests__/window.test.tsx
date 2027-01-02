@@ -215,7 +215,7 @@ describe('창', () => {
     expect(q('[data-side-note="offline"]')).not.toBeNull();
   });
 
-  it('업데이트 한 줄을 누르면 확인 창이 열린다. 메뉴를 접어도 그 줄은 남는다', async () => {
+  it('업데이트 한 줄을 누르면 안내가 열린다. 메뉴를 접어도 그 줄은 남는다', async () => {
     await open('/', <div />);
     act(() => useVersionStore.setState((s) => ({ update: { ...s.update, state: 'available', version: 'v9.0.0' } })));
     await key({ key: 'b', metaKey: true });

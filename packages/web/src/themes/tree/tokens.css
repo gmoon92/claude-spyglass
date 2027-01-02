@@ -1,0 +1,36 @@
+/* 나무: 잎이 값이다. 대화 색 다섯은 잎의 빛깔이고, 익은 열매의 금빛과 나를 부르는 주홍은 대화 색에 없다 */
+[data-theme=tree] {
+  color-scheme: light;
+  --bg: #e7eddc; --face: #f6f8ef; --lift: #ffffff; --line: rgba(40, 56, 30, .14); --ink: #18241a; --sub: #4d5c4b; --dim: #5f6d5b;
+  --brand: #c9e265; --brand-ink: #1b2608; --brand-mark: #5f8f12; --hover: rgba(24, 36, 26, .05); --press: rgba(24, 36, 26, .1);
+  --t1: #3d8f4f; --t2: #2a8698; --t3: #a0577f; --t4: #7f9420; --t5: #7767b8; --rest: #86c98f;
+  --call: #b82600; --call-ink: #ffffff; --live: #00705c; --water: #6fb4c4; --usual: rgba(24, 36, 26, .6);
+  --weave-0: rgba(50, 80, 40, .07); --weave-1: #b7cfa2; --weave-2: #86ad70; --weave-3: #3c6b35;
+  --sky-hi: #dfe9ee; --sky-lo: #f6efd6; --dusk: #aebccb; --soil: #c9c3a4; --soil-2: #b3ab87; --bark: #6b5340; --bark-2: #8c715a; --pale: #b9c8a6; --leaf-shade: #17301c; --leaf-shine: #fffbe0; --sun: #fff3c4; --fruit: #e9a21b; --unripe: #cddb7d; --rind: rgba(40, 56, 20, .55); --bloom: #e77fa6; --bloom-heart: #fff0b8; --hand: #18241a; --spring: #cfe56b; --autumn: #eda02a; --snow: #ffffff; --ray: #ffd94f; --mist: #eef1ee; --rain: #5d7f93; --gloom: #5c6f6a; --now-leaf: #86b81c; --far-day: #93b07f; --far-night: #7d97a8;
+  --shadow: 0 18px 44px rgba(60, 80, 40, .18);
+}
+[data-theme=tree][data-mode=dark] {
+  color-scheme: dark;
+  --bg: #0e1712; --face: #15201a; --lift: #1f2c24; --line: rgba(200, 225, 190, .12); --ink: #f1f5ea; --sub: #b2bfad; --dim: #8a9986;
+  --brand: #cbe56a; --brand-ink: #1b2608; --brand-mark: #cbe56a; --hover: rgba(255, 255, 255, .07); --press: rgba(0, 0, 0, .14);
+  --t1: #63bd72; --t2: #4fb3c6; --t3: #cf80a9; --t4: #b0c546; --t5: #a192e0; --rest: #3c7f4a;
+  --call: #ff8a72; --call-ink: #2b0a03; --live: #4fdcb8; --water: #2f7f92; --usual: rgba(241, 245, 234, .65);
+  --weave-0: rgba(190, 220, 170, .07); --weave-1: #2f4a30; --weave-2: #527f4d; --weave-3: #b3dd9f;
+  --sky-hi: #0d1a20; --sky-lo: #24362a; --dusk: #0a1016; --soil: #1b2218; --soil-2: #141a12; --bark: #8d7059; --bark-2: #a98a6f; --pale: #36483a; --leaf-shade: #06120b; --leaf-shine: #fffbe0; --sun: #e9e2b0; --fruit: #ffbe45; --unripe: #b9cf7a; --rind: rgba(6, 16, 8, .7); --bloom: #ff9dbf; --bloom-heart: #ffe9a0; --hand: #f1f5ea; --spring: #d3ea7c; --autumn: #f0a63c; --snow: #dbe7ea; --ray: #ffe58a; --mist: #8fa39b; --rain: #c4dbe6; --gloom: #020604; --now-leaf: #cbe56a; --far-day: #6d8a5f; --far-night: #557084;
+  --shadow: 0 18px 50px rgba(0, 0, 0, .45);
+}
+/* 「문서」의 「다듬기」: 하늘, 땅, 줄기, 잎, 다듬을 것과 다듬은 자리. --soil, --bark, --bloom 은 「오늘」의 나무와 함께 쓴다 */
+[data-theme=tree] {
+  --air-1: #dbe7ea; --air-2: #f5efd8; --disc: #fdf8e2; --soil-low: #b3ab87; --grass: #8aa06b; --bark-lit: #96795f; --tree-ring: #dcc9a8; --leaf-1: #2f6f3f;
+  --leaf-2: #4f9650; --leaf-3: #8bb85a; --dry: #a98d70; --tangle: #96517a; --load: #7c6a58; --sprout: #ffc12e; --sprout-line: #9a6a00; --tree-glow: #ffe48a; --bloom-eye: #fff0b8; --cut: #f0dfc4;
+}
+[data-theme=tree][data-mode=dark] {
+  --air-1: #0d1a20; --air-2: #283b2e; --disc: #2c4636; --soil-low: #0d130c; --grass: #47603d; --bark-lit: #b8987b; --tree-ring: #e2cfae; --leaf-1: #3f8a50;
+  --leaf-2: #63ae68; --leaf-3: #a3cf72; --dry: #d5c2a4; --tangle: #cf8db4; --load: #ab9780; --sprout: #ffd766; --sprout-line: #d09a2a; --tree-glow: #ffcf5c; --bloom-eye: #ffe9a0; --cut: #ecd9ba;
+}
+/* 안내 카드의 그림(components/notice/NoticeView.tsx). 늘 밤이라 밝기로 가르지 않는다. 뒤의 것과 앞의 땅은 264×114 칸의 모양이다 */
+[data-theme=tree] {
+  --view-high: #0d1a20; --view-low: #283b2e; --view-far: #63ae68; --view-land: #1b2218;
+  --view-far-shape: path("M150 62C163.6 78 162 96 150 96C138 96 136.4 78 150 62ZM148.5 95H151.5V106H148.5ZM172 46C191 68.4 188.8 92.8 172 92.8C155.2 92.8 153 68.4 172 46ZM170.5 91.8H173.5V106H170.5ZM226 54C242.3 73.2 240.4 94.4 226 94.4C211.6 94.4 209.7 73.2 226 54ZM224.5 93.4H227.5V106H224.5ZM246 68C257.6 81.6 256.2 97.2 246 97.2C235.8 97.2 234.4 81.6 246 68ZM244.5 96.2H247.5V106H244.5Z");
+  --view-land-shape: path("M0 104Q66 92 132 102T264 100V114H0Z");
+}

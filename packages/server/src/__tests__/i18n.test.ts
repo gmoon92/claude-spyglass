@@ -101,7 +101,7 @@ describe('detectLang priority (TUI와 일관성)', () => {
     expect(detectLang([], { SPYGLASS_LANG: 'fr', LANG: 'ja_JP' })).toBe('ja');
   });
 
-  it('5. 아무것도 없으면 DEFAULT_LANG (ko)', () => {
-    expect(detectLang([], {})).toBe('ko');
+  it('5. 아무것도 없으면 DEFAULT_LANG (en)', () => {
+    expect(detectLang([], {})).toBe('en');
   });
 });

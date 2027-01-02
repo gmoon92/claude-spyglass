@@ -17,7 +17,7 @@
 | `1px dashed var(--line)` | border-top | <!--n-->1<!--/n--> | <!--n-->panels/this-computer/this-computer.css<!--/n--> |
 | `1px dashed var(--sub)` | border-top | <!--n-->1<!--/n--> | <!--n-->panels/panels.css<!--/n--> |
 | `1px solid var(--brand-mark)` | outline | <!--n-->1<!--/n--> | <!--n-->docs/docs.css<!--/n--> |
-| `1px solid var(--line)` | border-bottom, border-inline-end, border-top | <!--n-->26<!--/n--> | <!--n-->code-history/code.css, docs/docs.css, menubar/menubar.css, panels/hook-tools/hook-tools.css, panels/made-files/made-files.css, panels/panels.css, panels/savings/savings.css, panels/this-computer/this-computer.css, talks/talks.css, today/detail/detail.css<!--/n--> |
+| `1px solid var(--line)` | border-bottom, border-inline-end, border-top | <!--n-->29<!--/n--> | <!--n-->code-history/code.css, docs/docs.css, docs/trim/trim.css, menubar/menubar.css, panels/hook-tools/hook-tools.css, panels/made-files/made-files.css, panels/panels.css, panels/savings/savings.css, panels/this-computer/this-computer.css, talks/talks.css, today/detail/detail.css<!--/n--> |
 | `1px solid var(--sub)` | border | <!--n-->1<!--/n--> | <!--n-->panels/panels.css<!--/n--> |
 | `2px` | outline-offset | <!--n-->5<!--/n--> | <!--n-->kit/kit.css, picture/picture.css, settings/look-sheet.css, themes/theme-picker.css, today/today.css<!--/n--> |
 | `2px solid var(--brand-mark)` | outline | <!--n-->1<!--/n--> | <!--n-->settings/look-sheet.css<!--/n--> |
@@ -42,8 +42,11 @@
 
 | 파일 | 수로 적은 굵기 | 셈해서 정하는 곳의 수 |
 |---|---|---|
+| `features/docs/trim/TrimTree.tsx` | 1 | <!--n-->1<!--/n--> |
+| `features/docs/trim/draw-tree.ts` | 0.8, 1.6 | <!--n-->4<!--/n--> |
 | `themes/clock/pictures.js` | 1, 1.2, 1.5, 2, 3 | <!--n-->2<!--/n--> |
 | `themes/landscape/pictures.js` | 1, 1.1, 1.2, 1.3, 1.4, 1.5, 1.6, 1.8, 2.5 | <!--n-->3<!--/n--> |
 | `themes/stone/pictures.js` | 1.5, 2, 3, 5, 6, 10 | <!--n-->3<!--/n--> |
+| `themes/tree/pictures.js` | 1, 1.2, 1.3, 1.4, 1.5, 1.6, 2 | <!--n-->8<!--/n--> |
 
 지금의 앱이 쓰는 css 만 센다(`app`, `components`, `features`, `menubar`, `themes`). 수와 파일은 다시 만들 때 새로 센다.

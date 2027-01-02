@@ -89,7 +89,8 @@ const lazyNsBackend: BackendModule = {
  *   복수형 접미사(_one/_other)는 i18next 기본 그대로.
  */
 export const I18N_KEY_OPTIONS = {
-  fallbackLng: 'ko',
+  // 고른 언어의 글보다 이것이 먼저 오면 그 말로 잠깐 그려진다.
+  fallbackLng: 'en',
   supportedLngs: SUPPORTED_LANGS as unknown as string[],
   ns: NAMESPACES as unknown as string[],
   defaultNS: 'ui',

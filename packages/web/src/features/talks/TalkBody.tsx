@@ -6,7 +6,7 @@
  * 도구 패널에서 도구를 고르면 그림은 쓴 요청만 밝고, 밑에는 그 요청만 남는다(SiftedTurns). 이전과 다음도 남은 것만 넘긴다.
  * 원본 기록이 정리된 대화는 남은 합계만, 내 요청이 기록에 없는 대화는 남은 사용량과 도구를 보인다.
  *
- * 호출 흐름: TalksScreen → <TalkBody key={대화}/> → TalkTurnView.
+ * 호출 흐름: TalksScreen → <OnePiece of={대화}><TalkBody/> → TalkTurnView.
  */
 import { useEffect, useMemo, useRef, useState, type ReactElement, type UIEvent } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -17,6 +17,7 @@ import { useFollow } from '../../components/panels/follow/use-follow';
 import { onPanels, togglePanel, unfoldPanels, usePanelsBeside, usePanelsStore } from '../../components/panels/panels-store';
 import { dropSift, siftOf, useSift } from '../../components/panels/talk-sift';
 import { Icon } from '../../components/kit/Icon';
+import { useAwaited, usePhase } from '../../components/one-piece';
 import { Picture } from '../../components/picture/Picture';
 import { miniWeight } from '../../components/picture/values';
 import { clockName, momentName, usedName } from '../../components/picture/words';
@@ -65,10 +66,14 @@ export interface TalkBodyProps {
   onAsks: () => void;
 }
 
-export function TalkBody({ id, talk, name, absent, topToday, turn, cell, asks, words, back, onTurn, onAsks }: TalkBodyProps): ReactElement {
+export function TalkBody({ id, talk, name, absent, topToday, turn, cell, asks, words, back, onTurn: openTurn, onAsks }: TalkBodyProps): ReactElement {
   const { t: translate } = useTranslation();
   const t = translate as T;
   const main = useRef<HTMLElement>(null);
+  const phase = usePhase();
+  // 곧 사라질 대화가 주소를 되돌리지 않게 한다.
+  const onTurn: TalkBodyProps['onTurn'] = phase === 'leaving' ? () => undefined : openTurn;
+  const upright = useRef(phase === 'coming').current;
   const { again, begin, retry } = useTalkLive(id);
   const shape = useRead(viewKey('talk-shape', id), readShape(id), again, begin);
   const facts = useRead<SessionSummaryFacts>(viewKey('session-summary', id), (signal) => fetchSessionSummary(id, signal), again, begin);
@@ -82,6 +87,7 @@ export function TalkBody({ id, talk, name, absent, topToday, turn, cell, asks, w
   if (opened === null) before.current = undefined;
   else if (read !== undefined) before.current = read;
   const one = before.current;
+  useAwaited(shape === undefined || (opened !== null && read === undefined), true);
 
   const starts = startsOf(cells);
   const openCell = (i: number): void => { if (cells[i]) onTurn(cells[i].turnId, cells[i].turns > 1); };
@@ -166,12 +172,12 @@ export function TalkBody({ id, talk, name, absent, topToday, turn, cell, asks, w
   const onScroll = ({ currentTarget: el }: UIEvent): void => setMidway(el.scrollTop > EDGE && el.scrollHeight - el.clientHeight - el.scrollTop > EDGE);
 
   const top = <Top id={id} talk={talk} name={name} small={only !== null} topToday={topToday} back={back} />;
-  const page = (inner: ReactElement | null): ReactElement => <section ref={main} className="talks-body" data-open={open || undefined} data-sifted={sift !== null || undefined} onScroll={onScroll}><NewTurns fresh={fresh} latest={latest} />{inner}</section>;
+  const page = (inner: ReactElement | null): ReactElement => <section ref={main} className="talks-body" data-open={open || undefined} data-sifted={sift !== null || undefined} data-phase={phase === 'shown' ? undefined : phase} {...(phase === 'shown' ? {} : { inert: '' })} onScroll={onScroll}><NewTurns fresh={fresh} latest={latest} />{inner}</section>;
   if ((shape === 'gone' || (shape && cells.length === 0)) && facts?.cleaned) return page(<Cleaned left={facts.cleaned} back={back} />);
   if (shape === 'gone') return page(<Blank head={t('ui:talks.gone.head')} back={back} />);
   if (shape && cells.length === 0) return page(<Left id={id} facts={facts} again={again} top={top} back={back} />);
   if (shape === null || (absent === 'down' && !shape)) return page(<Blank head={t('ui:now.down.head')} back={back} action={{ label: t('ui:now.down.button'), run: retry }} />);
-  if (!shape) return page(top);
+  if (!shape) return page(<>{top}{!open && talk && <Ends talk={talk} />}<div className="talks-life" /></>);
 
   const detail = one === undefined ? null
     : one === null ? <Blank head={t('ui:now.down.head')} action={{ label: t('ui:now.down.button'), run: retry }} />
@@ -187,7 +193,7 @@ export function TalkBody({ id, talk, name, absent, topToday, turn, cell, asks, w
       {top}
       {!open && !sift && talk && <Ends talk={talk} />}
       <div className="talks-life">
-        <Picture kind="talk" data={shape} pick={light} lit={lit} label={t('ui:talks.life')} onOpen={(item) => openCell(cells.findIndex((c) => c.turnId === item.id))}
+        <Picture kind="talk" upright={upright} data={shape} pick={light} lit={lit} label={t('ui:talks.life')} onOpen={(item) => openCell(cells.findIndex((c) => c.turnId === item.id))}
           note={(item) => <CellNote shape={shape} starts={starts} at={cells.findIndex((c) => c.turnId === item.id)} />} />
       </div>
       {open ? (

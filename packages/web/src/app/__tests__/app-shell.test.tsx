@@ -62,7 +62,7 @@ describe('AppShell — chrome 마운트', () => {
   it('업데이트가 없으면 한 줄 알림·확인 창·띠를 그리지 않는다', () => {
     const html = renderShell(<div />);
     expect(html).not.toContain('data-side-note');
-    expect(html).not.toContain('update-dialog');
+    expect(html).not.toContain('notice-card');
     expect(html).not.toContain('data-band');
   });
 

@@ -15,25 +15,28 @@
 
 import { existsSync, readFileSync, realpathSync, statSync } from 'node:fs';
 import { homedir } from 'node:os';
-import { basename, dirname, join } from 'node:path';
+import { basename, dirname, join, resolve } from 'node:path';
 import { Glob } from 'bun';
 import type { Database } from 'bun:sqlite';
-import { logVerbose, listCompactionTimes, listEarlierCalls, listFlowCalls, listForkedSpans, listHitRateEvents, listManualOnlyDocNames, listMatchDocs, listMetaDocNames, listReloadedSkills, listRuleRoots, loadBashCommands, type MeasureQuery, namerOf, rawKeptFrom, TOOL_COMMAND_MAX, type TurnHitSummaryRow, useWindowStart } from '@spyglass/storage';
+import { humanDaysByProject, logVerbose, listCallBatches, listCompactionTimes, listEarlierCalls, listFlowCalls, listForkedSpans, listHitRateEvents, listLoadedRulePaths, listManualOnlyDocNames, listMatchDocs, listMetaDocNames, listReloadedSkills, listRuleRoots, loadBashCommands, type BatchedCall, type MeasureQuery, namerOf, rawKeptFrom, TOOL_COMMAND_MAX, type TurnHitSummaryRow, useWindowStart } from '@spyglass/storage';
 import { extractRules, isBroadRule, makeSignatureMatcher, type HitRule } from './rules';
 import { reloadedInTranscript } from './transcript-reloads';
 import { buildGroups, judgeRuleMisses, type JudgeCommand, type JudgeDeps, type JudgePrompt, type JudgeResult, type RuleHit, type TurnVerdict } from './judge';
-import { buildPairs, type DocPairsResult, type PairUse } from '../docs-health/doc-pairs';
+import { buildPairs, firstUses, type DocPairsResult, type PairUse } from '../docs-health/doc-pairs';
 import { buildFlow, type DocsFlowResult, type FlowCall, type FlowDocKind } from '../docs-health/flow';
 import { promptInputOf } from '../hook/prompt-origin';
 import { directDocOfPrompt } from './direct-call';
 import { buildDocsOverview, mergeDocsHealth, type DocsOverview } from '../docs-health/overview';
 import { docRuleRoots } from '../docs-health/doc-copies';
-import { docUses, type DocUse } from '../docs-health/doc-uses';
+import { docUses, keepDocUses, type DocUse } from '../docs-health/doc-uses';
 import { keepList } from '../docs-health/kept-list';
+import { foldersRan, skillFolders } from '../docs-health/ran-folder';
 import { attachMissCandidates, computeMissCandidates } from './miss-service';
 import type { MissCandidatesResult } from './miss-candidates';
 import type { SessionMissesData } from './session-misses';
 import type { DocProjectsData, ProjectMisses } from '../docs-health/doc-projects';
+import type { TrimDocs, TrimDocsInput, TrimFatesInput } from '../trim/docs';
+import type { Fate } from '../trim/seen';
 import type { MeasureOp, MeasureResults } from '../hub-measure/service';
 
 export const DOCS_HEALTH_CACHE_TTL_MS = 5 * 60 * 1000;
@@ -95,11 +98,13 @@ export type MissedTurns = Record<string, Array<{ session_id: string; turn_id: st
 
 /** 문서 건강 한 번 계산(캐시 없음) — 동기 경로(getDocsHealth)와 Worker(docs-health/compute-worker)가 같이 쓴다. */
 export function computeDocsHealth(db: Database, range: DocsHealthRange, now: number = Date.now()): DocsHealthResult {
-  const judged = judgeRange(db, range, now);
-  const merged = mergeDocsHealth(judged.result, buildDocsOverview(db, range, now));
   const whole = range.project === undefined && range.session === undefined && range.to >= now && range.from === useWindowStart(now);
-  const uses = whole ? docUses(db, merged, now, { from: range.from, hits: turnHitsOf(judged) }).docs.map(({ days, ...use }) => ({ ...use, last_used: days.at(-1) ?? null })) : null;
-  return { uses, ...attachMissCandidates(merged, computeMissCandidates(db, range)), rules: rulesToShow(db, judged.result, range.project), missed: judged.missed, ...computeDocsFlow(db, range, judged), rules_unread: judged.rules_unread };
+  const judged = judgeRange(db, range, now);
+  const talked = whole ? humanDaysByProject(db, { fromTs: range.from, toTs: now + 1 }) : null;
+  const merged = mergeDocsHealth(judged.result, buildDocsOverview(db, range, now));
+  const uses = whole ? docUses(db, merged, now, { from: range.from, hits: turnHitsOf(judged) }) : null;
+  if (uses && talked) keepDocUses(db, now, { ...uses, seen: { talked, ran_folders: foldersRan(judged.ranCommands(), merged.docs.flatMap(skillFolders)) } });
+  return { uses: uses?.docs.map(({ days, ...use }) => ({ ...use, last_used: days.at(-1) ?? null })) ?? null, ...attachMissCandidates(merged, computeMissCandidates(db, range)), rules: rulesToShow(db, judged.result, range.project), missed: judged.missed, ...computeDocsFlow(db, range, judged), rules_unread: judged.rules_unread };
 }
 
 /**
@@ -128,7 +133,8 @@ function computeDocsFlow(
   const usesOf = new Map<object, PairUse[]>(groups.map((g) => [g, []]));
   const nameOf = namerOf(db);
   const saidAt = new Map<string, number>();
-  const use = (group: object, kind: FlowDocKind, name: string, from: number, to = from): void => void usesOf.get(group)!.push({ ...nameOf(kind, name), from, to });
+  const use = (group: object, kind: FlowDocKind, name: string, from: number, to = from, tool_use_id: string | null = null): void => void usesOf.get(group)!.push({ ...nameOf(kind, name), from, to, tool_use_id });
+  const callOf = new Map<string, BatchedCall>();
   for (const p of judged.prompts) {
     const turn = `${p.session_id}\u0000${p.turn_id}`;
     saidAt.set(turn, Math.min(p.timestamp, saidAt.get(turn) ?? p.timestamp));
@@ -143,15 +149,21 @@ function computeDocsFlow(
     const g = byTurn.get(`${c.session_id}\u0000${c.turn_id}`);
     if (!g) continue;
     callsOf.get(g)!.push({ kind: c.kind, name: c.name, timestamp: c.timestamp, tool_use_id: c.tool_use_id, parent_tool_use_id: c.parent_tool_use_id });
-    if (c.done) use(g, c.kind, c.name, c.timestamp);
+    if (!c.done) continue;
+    use(g, c.kind, c.name, c.timestamp, c.timestamp, c.tool_use_id);
+    if (c.tool_use_id) callOf.set(c.tool_use_id, { ...c, tool_use_id: c.tool_use_id });
   }
   for (const c of listForkedSpans(db, { fromTs: range.from, toTs: range.to, project: range.project })) {
     const turn = `${c.session_id}\u0000${c.turn_id}`;
     const g = byTurn.get(turn);
-    if (g) use(g, 'skill', c.name, Math.max(c.after ?? 0, saidAt.get(turn)!), c.called_at);
+    if (!g) continue;
+    use(g, 'skill', c.name, Math.max(c.after ?? 0, saidAt.get(turn)!), c.called_at, c.tool_use_id);
+    callOf.set(c.tool_use_id, { ...c, timestamp: c.called_at });
   }
   const of = (g: (typeof groups)[number]) => ({ session_id: g.session_id, turn_id: g.turn_id, at: g.at, origin: g.origin });
-  const pairs = buildPairs(groups.map((g) => ({ ...of(g), uses: usesOf.get(g)! })));
+  // 묶음은 본문을 풀어야 안다. 두 문서를 함께 쓴 요청에서, 차례를 정하는 부름만 찾는다.
+  const deciding = [...usesOf.values()].map(firstUses).filter((first) => first.size > 1).flatMap((first) => [...first.values()].flatMap((u) => callOf.get(u.tool_use_id ?? '') ?? []));
+  const pairs = buildPairs(groups.map((g) => ({ ...of(g), uses: usesOf.get(g)! })), listCallBatches(db, deciding));
   const flow = buildFlow({
     groups: groups.map((g) => ({ ...of(g), calls: callsOf.get(g)! })),
     verdicts: judged.turns.filter((t) => t.doc !== '' && !(t.verdict === 'manual' && judged.uncounted.has(t.doc))),
@@ -219,6 +231,10 @@ export interface DocsHealthRunner {
   sessionMisses?(sessionId: string, now: number): Promise<SessionMissesData>;
   /** 문서 하나의 프로젝트 비교(docs-health/doc-projects) — 위와 같은 이유. */
   docProjects?(docId: number, range: DocsHealthRange, misses: ProjectMisses, now: number): Promise<DocProjectsData>;
+  /** 「다듬기」의 문서 쪽(trim/docs) — 위와 같은 이유. */
+  trimDocs?(input: TrimDocsInput, now: number): Promise<TrimDocs>;
+  /** 「다듬기」의 후보였던 파일이 지금 있나. 위의 것과 달리 읽을 때마다 본다. */
+  trimFates?(input: TrimFatesInput, now: number): Promise<Record<string, Fate>>;
 }
 
 /** 지금 계산을 맡길 수 있는 실행기. 없거나 다시 띄우기 전이면 null. */
@@ -360,10 +376,10 @@ function safeRealpath(p: string): string | null {
 // 있는 파일도 열기가 가끔 거부되는 기계가 있다(macOS EPERM). 그것을 「없음」으로 보면 규칙이 조용히 빠져 놓침이 0 으로 보인다.
 // 그래서 없다고 답한 것만 없음으로 보고, 다른 오류면 직전 답(내용 또는 없음)을 쓴다. 직전 답도 없으면 경고를 남긴다.
 
-/** 파일·폴더가 없다는 오류인가. ENOTDIR 은 경로 중간이 폴더가 아니라 그 아래에 있을 수 없다는 뜻이다. */
+/** 파일·폴더가 없다는 오류인가. ENOTDIR 은 경로 중간이 폴더가 아니라 그 아래에 있을 수 없다는 뜻이고, 이름이 너무 긴 것도 있을 수 없다. */
 function isMissing(err: unknown): boolean {
   const code = (err as NodeJS.ErrnoException | null)?.code;
-  return code === 'ENOENT' || code === 'ENOTDIR';
+  return code === 'ENOENT' || code === 'ENOTDIR' || code === 'ENAMETOOLONG';
 }
 
 /** 직전 답도 없이 읽지 못한 경로 — 계산마다 되풀이하지 않게 한 번만 알리고, 읽히면 지운다. */
@@ -432,14 +448,30 @@ function* ruleTextsOf(root: string, source: 'projectSettings' | 'userSettings'):
   }
 }
 
+/** 규칙 글에서 `@경로` 로 불러온 것. */
+const IMPORT = /(?:^|\s)@([^\s`"'<>()]+)/g;
+/** 불러온 글이 또 불러온 것을 몇 겹까지 따라가나. */
+const IMPORT_DEPTH = 5;
+const importsIn = (path: string, text: string): string[] => [...text.matchAll(IMPORT)].map(([, to]) => {
+  const at = to!.replace(/[.,;:]+$/, '');
+  return at.startsWith('~/') ? join(homedir(), at.slice(2)) : resolve(dirname(path), at);
+});
+
 /**
- * 다른 문서의 이름이 나올 수 있는 글: 규칙과 CLAUDE.md, 그리고 files 의 문서. 스킬은 그 폴더의 .md 까지 본다.
+ * 다른 문서의 이름이 나올 수 있는 글: 규칙과 CLAUDE.md, 최근 30일에 실린 하위 폴더의 CLAUDE.md, 그 글들이 @ 로 불러온 것,
+ * 그리고 files 의 문서. 스킬은 그 폴더의 .md 까지 본다.
  * unread: 있는데 읽지 못한 것이 있다. 이때는 「어디에도 안 나온다」고 말할 수 없다.
  */
-export function readDocTexts(db: Database, files: Iterable<string>): { texts: Array<{ path: string; text: string }>; unread: boolean } {
+export function readDocTexts(db: Database, files: Iterable<string>, now: number = Date.now()): { texts: Array<{ path: string; text: string }>; unread: boolean } {
   const before = unreadCount;
   const texts = new Map<string, string>();
-  for (const { source, root } of listRuleRoots(db)) for (const { path, text } of ruleTextsOf(root, source)) texts.set(path, text);
+  const addRule = (path: string, text: string | undefined, depth = 0): void => {
+    if (text === undefined || texts.has(path)) return;
+    texts.set(path, text);
+    if (depth < IMPORT_DEPTH) for (const to of importsIn(path, text)) addRule(to, ruleFileText(to)?.text, depth + 1);
+  };
+  for (const { source, root } of listRuleRoots(db)) for (const { path, text } of ruleTextsOf(root, source)) addRule(path, text);
+  for (const path of listLoadedRulePaths(db, useWindowStart(now))) addRule(path, ruleFileText(path)?.text);
   for (const file of files) {
     const all = basename(file) === 'SKILL.md' ? (ruleDirFiles(dirname(file)) ?? []).filter((p) => !p.includes('/node_modules/')) : [file];
     for (const path of all) {
@@ -553,7 +585,7 @@ function judgeRange(
   db: Database,
   range: DocsHealthRange,
   now: number,
-): { result: RuleMissesResult; turns: TurnVerdict[]; uncounted: ReadonlySet<string>; prompts: JudgePrompt[]; rules_unread: boolean; missed: MissedTurns } {
+): { result: RuleMissesResult; turns: TurnVerdict[]; uncounted: ReadonlySet<string>; prompts: JudgePrompt[]; rules_unread: boolean; missed: MissedTurns; ranCommands: () => Generator<string> } {
   const { rules, unread_roots } = collectRules(db);
   const rules_unread = unread_roots.size > 0;
   const manualOnly = listManualOnlyDocNames(db);
@@ -570,7 +602,7 @@ function judgeRange(
   const matcher = makeSignatureMatcher(rules.flatMap((r) => r.signatures));
   const visibleMatch = (cmd: string): boolean => matcher(cmd) !== null;
   // 이미 아는 원문: tool_command(Migration 082) 또는 잘리지 않은 앞 80자. 상한(4,096자)에 닿은 원문은 뒤가 잘렸을 수 있어 모름.
-  const knownCommand = (b: (typeof events.bash)[number]): string | null =>
+  const knownCommand = (b: (typeof events.other_bash)[number]): string | null =>
     b.command !== null && b.command.length < TOOL_COMMAND_MAX ? b.command : b.truncated ? null : b.detail;
   // payload 를 풀 행: 원문을 모르는 행(082 이전·채우기 전) + 원문에 서명이 맞은 행(저장소 판정에 cwd 가 필요).
   //   원문을 알고 서명이 없는 행은 판정에 쓰이지 않아 풀지 않는다 — 콜드 계산의 행마다 payload 조회를 없앤다.
@@ -606,7 +638,13 @@ function judgeRange(
   for (const { doc, verdict, session_id, turn_id, at } of judged.turns) {
     if (verdict === 'manual' && !uncounted.has(doc)) (missed[doc] ??= []).push({ session_id, turn_id, at });
   }
-  return { turns: judged.turns, uncounted, prompts, rules_unread, missed, result: {
+  /** 기간 안에 돌린 명령 모두. 잘린 것은 원문을 푼다. */
+  function* ranCommands(): Generator<string> {
+    const rows = [...events.bash, ...events.other_bash];
+    const whole = loadBashCommandsMemo(db, rows.filter((b) => knownCommand(b) === null).map((b) => b.id), now);
+    for (const b of rows) yield whole.get(b.id)?.command ?? b.command ?? b.detail;
+  }
+  return { turns: judged.turns, uncounted, prompts, rules_unread, missed, ranCommands, result: {
     range: { from: range.from, to: range.to },
     rules: rules.map((r) => ({ ...r, broad: isBroadRule(r.signatures), auto_invocable: !manualOnly.has(r.doc) })),
     rule_hits: judged.docs.map((h) => {

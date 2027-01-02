@@ -9,10 +9,10 @@ import { getCode } from '../../lib/late-code';
 import { useReconnect } from '../../lib/reconnect';
 import { LoadFailed } from '../LoadFailed';
 
-export function later(load: () => Promise<ComponentType>): ComponentType {
-  let ready: ComponentType | null = null;
-  return function Later(): ReactElement | null {
-    const [Got, setGot] = useState<ComponentType | 'missed' | null>(() => ready);
+export function later<P extends object>(load: () => Promise<ComponentType<P>>): ComponentType<P> {
+  let ready: ComponentType<P> | null = null;
+  return function Later(props: P): ReactElement | null {
+    const [Got, setGot] = useState<ComponentType<P> | 'missed' | null>(() => ready);
     const { asking, ask } = useReconnect();
     useEffect(() => {
       if (ready) return undefined;
@@ -21,6 +21,6 @@ export function later(load: () => Promise<ComponentType>): ComponentType {
       return () => { on = false; };
     }, []);
     if (Got === 'missed') return <div className="panel-say"><LoadFailed onRetry={ask} asking={asking} /></div>;
-    return Got && <Got />;
+    return Got && <Got {...props} />;
   };
 }

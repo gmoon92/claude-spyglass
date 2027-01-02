@@ -26,11 +26,19 @@ const RECENT = 5;
 /** 규칙 파일이 제자리에 있는 점 폴더. 이것을 떼고도 점 폴더가 남으면 작업 복사본이다. */
 const RULE_HOME = /(^|\/)\.claude(\/rules(\/[^/.][^/]*)*)?\/[^/]+$/;
 
-function copyTest(db: Database): (path: string) => boolean {
+/** 그 경로가 작업 복사본의 규칙 파일인가. */
+export function copyTest(db: Database): (path: string) => boolean {
   const home = homedir();
   // 홈이 뿌리로 등록되면 점 폴더에 둔 프로젝트가 모두 복사본이 된다.
   const roots = listRuleRoots(db).map((r) => `${r.root}/`).filter((r) => !`${home}/`.startsWith(r));
   return (path) => roots.some((r) => path.startsWith(r) && /(^|\/)\./.test(path.slice(r.length).replace(RULE_HOME, '')));
+}
+
+/** from 뒤에 대화에 실린 규칙 글. 하위 폴더의 CLAUDE.md 와 @ 로 불러온 글처럼 뿌리만 보아서는 모르는 것도 있다. */
+export function listLoadedRulePaths(db: Database, from: number): string[] {
+  const rows = db.query("SELECT DISTINCT file_path FROM doc_loads WHERE source = 'instructions' AND loaded_at >= ?").all(from) as Array<{ file_path: string }>;
+  const isCopy = copyTest(db);
+  return rows.map((r) => r.file_path).filter((path) => !isCopy(path));
 }
 
 /** 많이 실린 것부터. */

@@ -1,0 +1,79 @@
+/* trim.css — 「문서」의 「다듬기」: 창 전체에 깔린 그림, 그 위의 글, 패널 둘의 속. 색은 테마의 tokens.css 에만 있다.
+   --trim-left, --trim-right, --trim-top 은 메뉴, 패널, 창 머리가 덮은 너비다(TrimScreen). */
+.trim { position: relative; height: 100%; overflow: hidden; }
+/* 철은 잎의 빛깔만 바꾼다 */
+.trim[data-season=spring] { --leaf-1: color-mix(in oklab, var(--leaf-2) 70%, #9fd05c); --leaf-2: color-mix(in oklab, var(--leaf-3) 72%, #b6dc62); --leaf-3: #c3e27c; }
+.trim-stage { position: relative; height: 100%; background: linear-gradient(var(--air-1), var(--air-2) 78%); }
+.trim-canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
+.trim-lead { position: absolute; top: calc(var(--trim-top) + var(--space-3)); left: calc(var(--trim-left) + var(--space-2)); max-width: 320px; pointer-events: none; }
+.trim-lead p { margin-top: var(--space-2); color: var(--sub); }
+.trim-lead button { margin-top: var(--space-3); pointer-events: auto; }
+.trim-lead dl { display: flex; gap: var(--space-5); margin-top: var(--space-4); }
+.trim-lead dt { color: var(--sub); font-size: var(--text-tick); white-space: nowrap; }
+.trim-lead dd { font-weight: var(--w-mid); white-space: nowrap; }
+.trim-keys { position: absolute; bottom: var(--space-3); left: calc(var(--trim-left) + var(--space-2)); display: flex; flex-wrap: wrap; gap: var(--space-1) var(--space-4); box-sizing: border-box; max-width: calc(100% - var(--trim-left) - var(--trim-right) - var(--space-4)); margin: 0; padding: var(--space-2) var(--space-4); border-radius: var(--radius-card); background: var(--glass); backdrop-filter: var(--glass-blur); box-shadow: inset 0 0 0 1px var(--line); font-size: var(--text-tick); list-style: none; }
+/* 읽지 못했을 때는 땅의 높이만 잡는다 */
+.trim-keys:empty { visibility: hidden; }
+.trim-keys li { display: inline-flex; align-items: center; gap: var(--space-2); }
+.trim-keys i { flex: none; width: 12px; height: 12px; border-radius: 80% 0; }
+.trim-keys i[data-shape=line] { height: 3px; border-radius: var(--radius-bar); }
+.trim-keys i[data-shape=dot] { border-radius: 50%; }
+
+/* ── 그림 위의 글. 자리는 place-labels.ts 가 정한다 ── */
+.trim-limb, .trim .trim-mark, .trim-tip, .trim-half { position: absolute; box-sizing: border-box; white-space: nowrap; }
+.trim-limb { font-size: var(--text-small); line-height: 20px; font-weight: var(--w-mid); text-shadow: 0 0 8px var(--air-2), 0 0 3px var(--air-2); pointer-events: none; }
+.trim-limb small { color: var(--sub); font-size: inherit; font-weight: var(--w); }
+.trim .trim-mark { max-width: 180px; overflow: hidden; padding: 0 var(--space-2); border-radius: var(--radius-tag); background: var(--face); box-shadow: inset 0 0 0 1px var(--line); font-size: var(--text-tick); line-height: 26px; font-weight: var(--w-mid); text-overflow: ellipsis; transition: background var(--quick); }
+.trim .trim-mark:hover { background: var(--lift); }
+.trim .trim-mark[data-look=on] { background: var(--ink); color: var(--face); }
+.trim .trim-mark[data-look=done] { background: var(--sprout); color: var(--brand-ink); }
+.trim .trim-mark[data-look=need] { background: var(--call); color: var(--call-ink); }
+.trim-tip { z-index: 2; max-width: 280px; overflow: hidden; translate: -50% calc(-100% - var(--space-3)); padding: var(--space-2) var(--space-3); border-radius: var(--radius-ctl); background: var(--lift); box-shadow: var(--shadow), 0 0 0 1px var(--line); font-size: var(--text-small); text-overflow: ellipsis; pointer-events: none; }
+.trim-tip b { display: block; overflow: hidden; font-weight: var(--w-mid); text-overflow: ellipsis; }
+.trim-half { translate: -50% 0; color: var(--sub); font-size: var(--text-small); text-align: center; }
+.trim-half b { display: block; color: var(--ink); font-size: var(--text-title); line-height: 1.3; font-weight: var(--w-big); letter-spacing: -.03em; }
+
+/* ── 좁은 창: 그림 아래에 다듬을 것 ── */
+@media (max-width: 1099px) {
+  .trim { overflow: hidden auto; background: var(--soil-low); }
+  .trim-stage { height: max(460px, calc(100% - 200px)); }
+  .trim-under { display: grid; gap: var(--space-3); padding: 0 var(--space-3) var(--space-3) calc(var(--trim-left) + var(--space-2)); }
+  .trim .trim-under h2 { margin-bottom: var(--space-3); }
+  .trim-under > section { min-width: 0; padding: var(--space-4); border-radius: var(--radius-card); background: var(--face); box-shadow: inset 0 0 0 1px var(--line); }
+}
+
+/* ── 목록. 패널과 좁은 창이 함께 쓴다 ── */
+.trim-list { display: grid; gap: var(--space-3); min-width: 0; font-size: var(--text-small); }
+/* 패널의 문단 여백(panels.css)보다 세게 */
+.kit.trim-list p { margin: 0; }
+.trim-list p { color: var(--sub); font-size: var(--text-small); }
+.trim-card { display: grid; gap: var(--space-2); justify-items: start; min-width: 0; padding-top: var(--space-3); border-top: 1px solid var(--line); }
+.trim-list b { font-weight: var(--w-mid); }
+.kit .trim-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 0 var(--space-2); align-items: baseline; width: 100%; }
+.trim-row > b:first-child, .trim-pair > :first-child { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.trim-row > b:first-child { font-size: var(--text-body); }
+.trim-row:hover > b:first-child { text-decoration: underline; text-underline-offset: 3px; }
+.trim-row > span { grid-column: 1 / -1; color: var(--sub); text-wrap: pretty; }
+.trim-card[data-open] .trim-row > span { color: var(--ink); }
+.trim-gain b { display: block; color: var(--ink); font-size: var(--text-title); line-height: 1.3; font-weight: var(--w-big); letter-spacing: -.03em; }
+.trim-do { display: flex; flex-wrap: wrap; gap: var(--space-2) calc(var(--space-2) + var(--space-3)); }
+.kit .trim-list .kit-btn, .kit.trim-list .kit-btn { padding: 0 var(--space-3); font-size: var(--text-small); }
+/* 바탕이 없는 단추는 혼자 서거나 다음 줄로 내려가도 글이 위의 글과 한 줄에 선다 */
+.kit.trim-list .kit-btn.text { margin-inline-start: calc(-1 * var(--space-3)); }
+.trim-more { justify-self: start; }
+.trim-list details { width: 100%; min-width: 0; }
+.trim-list summary { color: var(--sub); cursor: default; }
+.trim-list summary:hover { color: var(--ink); }
+.trim-list pre, .trim-list details ul { margin: var(--space-2) 0 0; padding: var(--space-3); border-radius: var(--radius-ctl); background: var(--bg); font: var(--w) var(--text-small)/1.55 var(--font); white-space: pre-wrap; overflow-wrap: anywhere; user-select: text; }
+.trim-list details ul { display: grid; gap: var(--space-2); list-style: none; }
+.kit .trim-link { color: var(--ink); text-decoration: underline; text-underline-offset: 3px; }
+.trim-link:hover { color: var(--sub); }
+.trim-foot { display: grid; gap: var(--space-2); min-width: 0; padding-top: var(--space-3); border-top: 1px solid var(--line); }
+.trim-list .trim-pair { display: flex; gap: var(--space-3); align-items: baseline; justify-content: space-between; width: 100%; }
+.trim-pair > :last-child { flex: none; }
+.trim-pair > [role='status'] { flex: none; margin-inline-start: auto; }
+.trim-twigs { display: grid; gap: var(--space-1); margin-top: var(--space-2); }
+.trim-twigs .trim-pair > :first-child { color: var(--ink); }
+.trim-done .trim-pair { color: var(--ink); font-size: var(--text-body); }
+.trim-done[data-picked] .trim-pair > :first-child { text-decoration: underline; text-underline-offset: 3px; }
+.trim-need b { display: block; color: var(--call-text, var(--call)); }
