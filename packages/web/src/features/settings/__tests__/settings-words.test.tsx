@@ -25,7 +25,7 @@ const words = (over: Partial<SettingsWordsInput> = {}) => settingsWords({
   t: (key, vars) => (vars ? `${key} ${Object.values(vars).join(',')}` : key),
   lang: 'ko', theme: 'stone', ago: () => '3분 전', clock: () => '10:00', size: (n) => `${n}B`,
   privacy: { masked: false, content: (x: string) => x, session: (_: unknown, x: string) => x } as unknown as PrivacyAlias,
-  status: OK, old: { status: null, storage: null }, bundle: null, alerts: { alerts: [], muted: [] }, summon: null, app: true, dev: false, share: '글', copied: false,
+  status: OK, checked: null, old: { status: null, storage: null }, bundle: null, alerts: { alerts: [], muted: [] }, summon: null, app: true, dev: false, share: '글', copied: false,
   install: { busy: false, result: null, asking: null, undo: { hooks: null, proxy: null }, retired: false },
   cleanup: { storage: USAGE, failed: false, job: null, done: null }, act, ...over,
 });
@@ -45,6 +45,17 @@ describe('연결', () => {
   it('고칠 것이 없으면 마지막 기록을 말하고 단추가 없다', () => {
     const { why, detail } = words()('link');
     expect([why, detail!.head, detail!.todo, detail!.action]).toEqual([`${K}.link.why`, `${K}.link.head`, `${K}.link.last 3분 전`, undefined]);
+  });
+  it('지금 읽지 못해 지난 값이면 「잘 들어온다」고 하지 않고, 마지막 기록과 다시 읽는 단추는 남긴다', () => {
+    const { why, detail } = words({ old: { status: 1, storage: null } })('link');
+    expect([why, detail!.head, detail!.todo, detail!.note]).toEqual(['ui:now.down.head', 'ui:now.down.head', `${K}.link.last 3분 전`, `${K}.stale 3분 전`]);
+    expect(detail!.links).toHaveLength(1);
+  });
+  it('다시 확인한 뒤 달라진 것이 없으면 그 단추 곁에 확인한 때를 적는다', () => {
+    const more = (over: Partial<SettingsWordsInput>) => words(over)('link').detail!.more as { note?: string };
+    expect([more({}).note, more({ checked: 1 }).note]).toEqual([undefined, `${K}.link.checked 10:00`]);
+    const broken = words({ checked: 1, status: at('config', 'warn', 'parse-error', OK) })('link').detail!;
+    expect([broken.action!.label, broken.note]).toEqual(['ui:settings-view.sheet.action.recheck', `${K}.link.checked 10:00`]);
   });
   it('요즘 기록이 없으면 「잘 들어온다」고 하지 않는다', () => {
     expect(words({ status: at('hooks', 'ok', 'idle', OK) })('link').detail!.head).toBe(`${K}.link.head-ready`);

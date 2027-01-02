@@ -12,9 +12,10 @@ import type { ComputerProgram, ComputerTalk, ThisComputer } from '@spyglass/type
 import { ROUTE_PATHS } from '../../../app/app-mode-route';
 import { sessionPath } from '../../../app/browse-route';
 import { useLeave, useReturn } from '../../../app/window/use-return';
+import { lastedText } from '../../../lib/duration';
 import { useTalkApp } from '../../../lib/talk-app';
 import { useTheme } from '../../../themes/theme-store';
-import { GROUP_KEYS, isPartHour, lastedName, longResting, sizeName, splitByName, stripsOf, sumOf, talksIn, type Group } from './computer-rows';
+import { GROUP_KEYS, isPartHour, longResting, sizeName, splitByName, stripsOf, sumOf, talksIn, type Group } from './computer-rows';
 import { LoadFailed } from '../../LoadFailed';
 import { turnOnFollow } from '../follow/use-follow';
 import { MacShare } from './ComputerPanel';
@@ -92,13 +93,13 @@ function Line({ talk, value, closing }: { talk: ComputerTalk; value: ThisCompute
     <li className="mac-line" data-closing={closing || undefined}>
       <button type="button" className="who" onClick={() => { if (talk.state === 'working') turnOnFollow(); leave(sessionPath(talk.sessionId)); }}><b>{name}</b><span>{doing}</span></button>
       {closing ? <Reopen talk={talk} /> : (
-        <span className="mac-strip" role="img" aria-label={strips.map((s) => `${t(GROUP_KEYS[s.state])} ${lastedName(s.minutes * 60_000)}`).join(', ')}>
+        <span className="mac-strip" role="img" aria-label={strips.map((s) => `${t(GROUP_KEYS[s.state])} ${lastedText(s.minutes * 60_000)}`).join(', ')}>
           {strips.map((s) => <i key={s.from} data-state={s.state} style={{ left: `${s.from}%`, width: `${s.to - s.from}%` }} />)}
         </span>
       )}
       {closing ? null : <Started programs={talk.programs} />}
       <Held memory={talk.memory} cpu={talk.cpu} />
-      <span className="num">{talk.since === null ? null : t('ui:menubar.waited', { time: lastedName(value.asOf - talk.since) })}</span>
+      <span className="num">{talk.since === null ? null : t('ui:menubar.waited', { time: lastedText(value.asOf - talk.since) })}</span>
     </li>
   );
 }

@@ -7,6 +7,7 @@
 import type { HookRow, HookToolsAnswer, ServerTool, ToolServer } from '@spyglass/types';
 import { ROUTE_PATHS } from '../../../app/app-mode-route';
 import { tookText } from '../../../features/talks/talks-words';
+import { timeText } from '../../../lib/duration';
 import { getLocale } from '../../../lib/i18n-utils';
 import { usedName, type T } from '../../picture/words';
 
@@ -19,7 +20,7 @@ const DAYS = 30;
 
 /** 이름을 푼 때. 나머지는 Claude Code 의 이름 그대로다. */
 const EVENT_KEYS: Record<string, string> = {
-  PreToolUse: 'ui:load.before-tool', PostToolUse: 'ui:load.after-tool', SessionStart: 'ui:load.at-start', UserPromptSubmit: 'ui:load.at-ask', Stop: 'ui:load.at-stop',
+  PreToolUse: 'ui:load.before-tool', PostToolUse: 'ui:load.after-tool', PostToolBatch: 'ui:load.after-batch', SessionStart: 'ui:load.at-start', UserPromptSubmit: 'ui:load.at-ask', Stop: 'ui:load.at-stop',
 };
 /** 「도구 실행 후 (Bash)」. */
 export function eventName(t: T, { event, tools }: Pick<HookRow, 'event' | 'tools'>): string {
@@ -27,10 +28,18 @@ export function eventName(t: T, { event, tools }: Pick<HookRow, 'event' | 'tools
   return `${key ? t(key) : event}${tools.length > 0 ? ` (${tools.join(', ')})` : ''}`;
 }
 
+/** 도구가 넷부터는 앞의 셋과 「외 2개」. 전부는 eventName 이 말한다. */
+export const TOOLS_SHOWN = 3;
+export function eventShort(t: T, { event, tools }: Pick<HookRow, 'event' | 'tools'>): string {
+  if (tools.length <= TOOLS_SHOWN) return eventName(t, { event, tools });
+  const shown = tools.slice(0, TOOLS_SHOWN);
+  return eventName(t, { event, tools: [...shown.slice(0, -1), `${shown.at(-1)} ${t('ui:docs-detail.near-more', { n: (tools.length - TOOLS_SHOWN).toLocaleString() })}`] });
+}
+
 /** 1분이 안 되면 소수까지 적는다. 훅은 대개 몇십 ms 라 초로 자르면 모두 0 이 된다. */
 export function spentText(ms: number): string {
   if (ms >= 60 * SECOND) return tookText(ms);
-  return new Intl.NumberFormat(getLocale(), { style: 'unit', unit: 'second', unitDisplay: getLocale().startsWith('en') ? 'narrow' : 'short', maximumFractionDigits: ms < SECOND ? 2 : 1 }).format(ms / SECOND);
+  return timeText(ms / SECOND, 'second', getLocale().startsWith('en') ? 'narrow' : 'short', ms < SECOND ? 2 : 1);
 }
 
 /** 지켜본 날수. 많아야 30. */

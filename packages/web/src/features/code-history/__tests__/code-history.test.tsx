@@ -155,7 +155,7 @@ it('볼 수 없는 파일은 고친 기록만, 기록이 없는 파일은 없다
   expect(all('.code-edits button span')).toEqual(['이름 1', '이름 2']);
   file = null;
   await move(codePath('/made/up/other.ts'));
-  expect(text('.talks-none b')).toBe('ui:made.none');
+  expect(text('.talks-none b')).toBe('ui:code.no-lines');
 });
 
 it('이름을 가리는 동안에는 파일의 이력을 읽지 않는다', async () => {

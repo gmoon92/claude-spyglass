@@ -132,6 +132,12 @@ describe('SettingsSheet — 훅 설치 미리보기·되돌리기', () => {
     expect(panel.textContent).toContain('ui:fix.undo-note');
   });
 
+  it('settings.json 이 없어 새로 만들면 백업도 되돌리기 단추도 없으니 그렇게 말하지 않는다', async () => {
+    await mount(HOOKS_BROKEN, { hook: hookDeps({ hookPreview: vi.fn(async () => preview({ fingerprint: 'missing' })) }) });
+    await click('[data-line="hooks"] .sheet-line-action');
+    expect($('[data-undo-note]')!.textContent).toBe('ui:fix.new-note');
+  });
+
   it('은퇴한 Worktree 훅이 남아 있으면 [고치기] 가 있고, 미리보기는 그 이벤트를 "지움" 으로 보인다', async () => {
     const retired = withItem('hooks', { level: 'error', reason: 'retired-hooks' }, STATUS_EXAMPLE);
     const removed = preview({

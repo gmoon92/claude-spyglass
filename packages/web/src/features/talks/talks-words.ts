@@ -6,6 +6,7 @@
 import type { FindKind, FindRow } from '@spyglass/types';
 import { clockName, dayName, spanName } from '../../components/picture/words';
 import { modelChipLabel, modelClassOf } from '../../components/render/model-classify';
+import { timeText, type TimeUnit } from '../../lib/duration';
 import { getLocale } from '../../lib/i18n-utils';
 import { dateName } from '../../lib/when';
 
@@ -30,8 +31,7 @@ export function dayText(at: number, now: number, lang: string): string {
 /** 「9초」 「1분 14초」 「2시간 5분」. 1초가 안 되면 소수 한 자리. */
 export function tookText(ms: number): string {
   const lang = getLocale();
-  const of = (n: number, unit: 'hour' | 'minute' | 'second', digits = 0): string =>
-    new Intl.NumberFormat(lang, { style: 'unit', unit, unitDisplay: lang.startsWith('en') ? 'narrow' : 'short', maximumFractionDigits: digits }).format(n);
+  const of = (n: number, unit: TimeUnit, digits = 0): string => timeText(n, unit, lang.startsWith('en') ? 'narrow' : 'short', digits);
   if (ms < 1000) return of(ms / 1000, 'second', 1);
   const s = Math.round(ms / 1000);
   if (s < 60) return of(s, 'second');

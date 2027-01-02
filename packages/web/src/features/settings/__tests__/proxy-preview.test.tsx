@@ -155,6 +155,12 @@ describe('SettingsSheet — 프록시 설치 미리보기·되돌리기', () => 
     expect($('[data-proxy-what]')!.textContent).toBe(key);
   });
 
+  it('파일이 없어 새로 만들면 백업도 되돌리기 단추도 없으니 그렇게 말하지 않는다', async () => {
+    await mount(PROXY_OFF, { preview: previewDeps({ proxyPreview: vi.fn(async () => proxy({ action: 'appended', existed: false })) }) });
+    await click('[data-line="proxy"] .sheet-line-action');
+    expect($('[data-undo-note]')!.textContent).toBe('ui:fix.new-note');
+  });
+
   it('바꿀 것이 없으면 줄 비교·백업 안내가 없다', async () => {
     await mount(PROXY_OFF, { preview: previewDeps({ proxyPreview: vi.fn(async () => proxy({ action: 'unchanged', noop: true, removed: [], added: [] })) }) });
     await click('[data-line="proxy"] .sheet-line-action');

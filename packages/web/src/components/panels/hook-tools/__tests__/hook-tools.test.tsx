@@ -10,7 +10,7 @@ import { initialSSEState, useSSEStore } from '../../../../stores/sse-store';
 import { useViewStore } from '../../../../stores/view-store';
 import { REREAD_MS } from '../Filling';
 import { HookToolsPanel } from '../HookToolsPanel';
-import { daysOf, eventName, HOOK_TOOLS_PATH, hookToolsText, scaleOf, serverSize, spentText, toolSize } from '../hook-words';
+import { daysOf, eventName, eventShort, HOOK_TOOLS_PATH, hookToolsText, scaleOf, serverSize, spentText, toolSize } from '../hook-words';
 
 const AT = new Date(2026, 4, 12, 10, 0).getTime();
 const DAY = 86_400_000;
@@ -165,7 +165,14 @@ it('서버의 몫과 도구의 크기를 다른 말로 적고, 어림할 수 없
 it('아는 때만 이름을 풀고 나머지는 원문이다', () => {
   expect(eventName(t, { event: 'Stop', tools: [] })).toBe('load.at-stop');
   expect(eventName(t, { event: 'PreCompact', tools: [] })).toBe('PreCompact');
+  expect(eventName(t, { event: 'PostToolBatch', tools: [] })).toBe('load.after-batch');
   expect(eventName(t, { event: 'PreToolUse', tools: ['Bash', 'Edit'] })).toBe('load.before-tool (Bash, Edit)');
+});
+
+it('도구가 넷부터는 앞의 셋과 나머지의 수다. 셋까지는 그대로 적는다', () => {
+  const of = (tools: string[]): string => eventShort(t, { event: 'Stop', tools });
+  expect(of(['Bash', 'Edit', 'Read'])).toBe('load.at-stop (Bash, Edit, Read)');
+  expect(of(['Bash', 'Edit', 'Read', 'Write', 'Grep'])).toBe('load.at-stop (Bash, Edit, Read docs-detail.near-more 2)');
 });
 
 it('복사한 글에 서버와 훅이 모두 있다', () => {

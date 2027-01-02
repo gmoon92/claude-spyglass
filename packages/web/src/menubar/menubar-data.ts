@@ -17,7 +17,7 @@ const STALE_MS = 15 * 60_000;
 const HOUR_MS = 3_600_000;
 
 /** /api/sessions/active 의 한 줄. 30분 안에 움직인 대화다. */
-interface ActiveTalk { id: string; project_name: string | null; project_alias_no: number | null }
+interface ActiveTalk { id: string; project_name: string | null; project_alias_no: number | null; started_at: number }
 
 export interface FullTalk {
   sessionId: string;
@@ -36,6 +36,8 @@ export interface MenuBarData {
   status: StatusPayload | null;
   /** 컨텍스트가 거의 찬 대화, 많이 찬 것부터. */
   full: FullTalk[];
+  /** 대화가 시작한 때. 앞 글이 같은 이름을 가른다. */
+  started: Map<string, number | null>;
   /** 첫 답을 기다리는 것이 있나. */
   waiting: boolean;
 }
@@ -58,6 +60,7 @@ export function useMenuBarData(): MenuBarData {
     today: useMemo(() => parseUsageToday(today.value), [today.value]),
     status: useMemo(() => parseStatus(status.value), [status.value]),
     full,
+    started: useMemo(() => new Map([...Object.entries(day.value?.started ?? {}), ...(active.value ?? []).map((talk): [string, number] => [talk.id, talk.started_at])]), [active.value, day.value]),
     waiting: now.waiting || day.waiting || today.waiting || status.waiting,
   };
 }

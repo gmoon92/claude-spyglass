@@ -10,7 +10,7 @@ import type { NowWaiting } from '@spyglass/types';
 import { Icon } from '../../components/kit/Icon';
 import { useNow } from '../../components/picture/surroundings';
 import { clockName, dayName } from '../../components/picture/words';
-import { getLocale } from '../../lib/i18n-utils';
+import { lastedText } from '../../lib/duration';
 import { usePrivacyAlias, type PrivacyAlias } from '../../lib/privacy-alias';
 import { useTalkApp } from '../../lib/talk-app';
 import { useMedia } from '../../lib/use-media';
@@ -36,13 +36,6 @@ function askWords(t: T, { masked, content }: PrivacyAlias, w: NowWaiting): { hea
     return { head: t(w.tool === 'Bash' ? 'ui:now.ask.head-command' : w.tool && FILE_TOOLS.has(w.tool) ? 'ui:now.ask.head-file' : 'ui:now.ask.head-other'), code };
   }
   return { head: t(stuckHead(w)), code };
-}
-
-/** 「9분」, 「2시간」. 1분이 안 돼도 1분이다. */
-function lasted(ms: number): string {
-  const minutes = Math.max(1, Math.floor(ms / 60_000));
-  const [n, unit] = minutes < 60 ? [minutes, 'minute'] : minutes < 1440 ? [Math.floor(minutes / 60), 'hour'] : [Math.floor(minutes / 1440), 'day'];
-  return new Intl.NumberFormat(getLocale(), { style: 'unit', unit, unitDisplay: 'long' }).format(n);
 }
 
 /** 한 줄씩 보일 것과 수로만 적을 나머지. 크게 서는 첫째는 뺀다. */
@@ -76,7 +69,7 @@ export function AskLead({ asks, stopped = null, onRead, onMore }: AskLeadProps):
   const { head, code } = askWords(t, alias, ask);
   const folder = alias.masked ? null : ask.folder ?? ask.project;
   const nameOf = (w: NowWaiting): string => alias.input(w.name ?? t('ui:talks.file.no-ask'));
-  const waited = (w: NowWaiting): string => t('ui:today.waited', { time: lasted(now - w.at) });
+  const waited = (w: NowWaiting): string => t('ui:today.waited', { time: lastedText(now - w.at) });
   return (
     <>
       <p className="today-who"><em><Icon name="wait" />{t(ask.kind === 'stuck' ? 'ui:now.fail.why' : 'ui:today.waiting')}</em><span>{nameOf(ask)}</span><b>{waited(ask)}</b></p>
@@ -119,7 +112,7 @@ export function AskRest({ asks, stopped, onShut, onGone, onRead }: Omit<CutLeadP
           return (
             <RestRow
               key={w.key} tint="var(--call)" name={alias.input(w.name ?? t('ui:talks.file.no-ask'))} under={code ? `${head} · ${code}` : head}
-              end={t('ui:today.waited', { time: lasted((stopped ?? ticking) - w.at) })} onOpen={() => onRead(w)}
+              end={t('ui:today.waited', { time: lastedText((stopped ?? ticking) - w.at) })} onOpen={() => onRead(w)}
             />
           );
         })}

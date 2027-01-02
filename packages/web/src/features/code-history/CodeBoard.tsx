@@ -52,7 +52,7 @@ export function CodeBoard({ file, line, at, onClose }: CodeBoardProps): ReactEle
         </div>
       </header>
       {value === null && <div className="talks-none"><b>{t('ui:now.down.head')}</b><button type="button" className="kit-btn plain" onClick={reread}>{t('ui:now.down.button')}</button></div>}
-      {value === 'gone' && <div className="talks-none"><b>{t('ui:made.none')}</b></div>}
+      {value === 'gone' && <div className="talks-none"><b>{t('ui:code.no-lines')}</b></div>}
       {unknown && <div className="talks-none"><b>{t('ui:talks.filling')}</b></div>}
       {value && value !== 'gone' && !unknown && days && (value.lines.length > 0 ? <Lines value={value} days={days.hits} line={line} at={at} now={now} /> : <Edits value={value} />)}
     </section>

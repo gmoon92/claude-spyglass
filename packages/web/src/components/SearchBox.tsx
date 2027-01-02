@@ -19,6 +19,7 @@
  */
 
 import { useEffect, useRef } from 'react';
+import { PLAIN_FIELD } from '../lib/plain-field';
 import { useScreen } from '../lib/screen-visible';
 
 /** 원본 search-box.js 의 입력 정규화 — trim + lowercase (검색 매칭 SSoT). */
@@ -89,7 +90,7 @@ export function SearchBox({ value, placeholder = '', onSearch, clearLabel, focus
         className="feed-search-input"
         type="text"
         placeholder={placeholder}
-        autoComplete="off"
+        {...PLAIN_FIELD}
         spellCheck={false}
         value={value}
         onChange={(e) => onSearch(normalizeQuery(e.currentTarget.value))}

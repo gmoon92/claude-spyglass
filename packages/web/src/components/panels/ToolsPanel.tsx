@@ -9,7 +9,7 @@ import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router-dom';
 import type { TalkTool, TalkTools } from '@spyglass/types';
 import { sessionTurnPath } from '../../app/browse-route';
-import { getLocale } from '../../lib/i18n-utils';
+import { timeText, type TimeUnit } from '../../lib/duration';
 import { usePrivacyAlias } from '../../lib/privacy-alias';
 import { PanelRead } from './PanelRead';
 import type { PanelPlace } from './types';
@@ -24,8 +24,7 @@ const KINDS: Record<Exclude<TalkTool['kind'], 'use'>, string> = {
 
 /** 「9분 12초」. 1초가 안 되면 소수 한 자리까지. */
 export function tookName(ms: number): string {
-  const part = (n: number, unit: string, digits = 0): string =>
-    new Intl.NumberFormat(getLocale(), { style: 'unit', unit, unitDisplay: 'short', maximumFractionDigits: digits }).format(n);
+  const part = (n: number, unit: TimeUnit, digits = 0): string => timeText(n, unit, 'short', digits);
   const all = Math.round(ms / 1000);
   if (all < 1) return part(ms / 1000, 'second', 1);
   const [big, small] = all < 3600 ? [[Math.floor(all / 60), 'minute'], [all % 60, 'second']] as const : [[Math.floor(all / 3600), 'hour'], [Math.floor((all % 3600) / 60), 'minute']] as const;

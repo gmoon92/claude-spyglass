@@ -81,6 +81,7 @@
 :is(.pane, .fix-dialog) .pane-quiet { color: var(--win-text-3); }
 :is(.pane, .fix-dialog) .pane-quiet:hover { color: var(--win-text-1); }
 .pane-note { margin-top: 12px; color: var(--win-text-3); }
+.pane-near { align-self: center; color: var(--win-text-3); }
 .pane-note--first { margin-top: 28px; }
 .pane-note--first + .pane-acts, .pane-more .pane-acts { margin-top: 20px; }
 .pane-more { margin-top: 32px; padding-top: 24px; border-top: 1px solid var(--win-line); color: var(--win-text-1); }

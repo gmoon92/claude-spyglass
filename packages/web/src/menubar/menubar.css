@@ -66,6 +66,11 @@ html, body { background: transparent; overflow: hidden; }
 .menubar .menubar-talks button { display: flex; align-items: center; gap: var(--space-2); width: 100%; padding: var(--space-2); border-radius: var(--radius-ctl); }
 .menubar-talks button > span { flex: 1; min-width: 0; }
 .menubar-talks button > span > * { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; line-height: 1.4; }
+/* 앞 글이 같으면 이름이 줄고 시작한 때가 남는다 */
+.menubar-talks button > span > .menubar-name { display: flex; align-items: baseline; gap: var(--space-2); }
+.menubar-name > * { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.menubar-name > span { flex: 0 1 auto; min-width: 3em; }
+.menubar-name > small { flex: none; max-width: calc(100% - 3em - var(--space-2)); color: var(--sub); font-size: var(--text-tick); font-weight: var(--w); font-variant-numeric: tabular-nums; }
 .menubar-talks svg:is(.stuck, .full) + span .sub { color: var(--call); }
 
 .menubar .menubar-update { display: block; width: 100%; padding: var(--space-3) var(--space-4); font-weight: var(--w-mid); }

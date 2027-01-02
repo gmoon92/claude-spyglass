@@ -195,3 +195,16 @@ it('상태를 읽지 못하면 그렇다고 말하고 다시 읽는다', async (
   await click('.pane-btn');
   expect(head()).toBe(`${K}.link.not-registered`);
 });
+
+it('다시 확인한 뒤 달라진 것이 없으면 확인한 때가 그 단추 곁에 서고, 달라졌으면 서지 않는다', async () => {
+  const recheck = (): Promise<void> => click('.pane-more .pane-quiet', `${S}.action.recheck`);
+  const near = (): string | null | undefined => q('.pane-more .pane-acts .pane-near')?.textContent;
+  await open('/settings#link');
+  await click('.pane-acts .pane-quiet', 'ui:pane.more');
+  expect(near()).toBeUndefined();
+  await recheck();
+  expect(near()).toBe(`${K}.link.checked`);
+  answers['/api/status'] = () => withItem('hooks', { level: 'error', reason: 'script-missing' });
+  await recheck();
+  expect([head(), near()]).toEqual([`${K}.link.script-missing`, undefined]);
+});

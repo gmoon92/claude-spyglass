@@ -5,6 +5,7 @@
  * 호출 흐름: PaneScreen search → <PaneSearch/>.
  */
 import { useEffect, useRef, useState, type ReactElement } from 'react';
+import { PLAIN_FIELD } from '../../lib/plain-field';
 import { useScreen } from '../../lib/screen-visible';
 
 export interface PaneSearchProps {
@@ -34,6 +35,7 @@ export function PaneSearch({ value, placeholder, short, onChange, focusSignal }:
     <input
       ref={input}
       type="text"
+      {...PLAIN_FIELD}
       className="pane-field"
       data-pane-search
       value={typing ?? value}

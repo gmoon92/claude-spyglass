@@ -20,7 +20,7 @@ import { useLiveRead } from '../../../lib/use-live-read';
 import { LoadFailed } from '../../LoadFailed';
 import { momentName, type T } from '../../picture/words';
 import { Filling } from './Filling';
-import { daysOf, eventName, HOOK_TOOLS_URL, hookToolsText, inDays, scaleOf, serverSize, spentText, tokenName, toolSize, type Scale } from './hook-words';
+import { daysOf, eventName, eventShort, HOOK_TOOLS_URL, hookToolsText, inDays, scaleOf, serverSize, spentText, tokenName, TOOLS_SHOWN, toolSize, type Scale } from './hook-words';
 import { ToolsBar } from './ToolsBar';
 import './hook-tools.css';
 
@@ -150,7 +150,7 @@ function Hook({ hook, times, scale }: { hook: HookRow; times: HookTimes | null; 
   const lateName = t('ui:load.timeout', { n: hook.late, count: hook.late });
   // 도구 이름에도 서버의 이름이 들어 있다(mcp__서버__도구).
   const tools = hide.masked ? hook.tools.filter((name) => !name.startsWith('mcp__')) : hook.tools;
-  const head = <><code>{hide.content(hook.name)}</code><span className="when">{eventName(t, { event: hook.event, tools })}</span></>;
+  const head = <><code>{hide.content(hook.name)}</code><span className="when" data-tip={tools.length > TOOLS_SHOWN ? eventName(t, { event: hook.event, tools }) : undefined}>{eventShort(t, { event: hook.event, tools })}</span></>;
   return (
     <Fold className={times ? 'times' : 'late'} line={times === null ? <>{head}<b>{lateName}</b></> : (
       <>

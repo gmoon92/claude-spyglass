@@ -34,7 +34,7 @@ export interface PaneDetail {
   /** 단추에 딸린 한 줄. 단추가 없으면 그 자리에 선다. */
   note?: string;
   /** 「자세히」. 펼칠 글을 주거나, 다른 곳을 여는 run 을 준다. */
-  more?: { lead: string; code?: string; links?: readonly PaneLink[] } | { run: () => void };
+  more?: { lead: string; code?: string; links?: readonly PaneLink[]; /** 단추 곁의 한마디. */ note?: string } | { run: () => void };
   /** 단추 옆에 늘 보이는 조용한 단추. */
   links?: readonly PaneLink[];
 }
@@ -166,7 +166,7 @@ export function PaneScreen({ items, selected, onSelect, detail, onRemove, search
               <section className="pane-more">
                 <p>{opens.lead}</p>
                 {code ? <code>{code}</code> : null}
-                {opens.links?.length ? <div className="pane-acts"><Links links={opens.links} /></div> : null}
+                {opens.links?.length ? <div className="pane-acts"><Links links={opens.links} />{opens.note ? <span className="pane-near" role="status">{opens.note}</span> : null}</div> : null}
               </section>
             ) : null}
           </div>

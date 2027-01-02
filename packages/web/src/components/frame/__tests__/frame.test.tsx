@@ -166,7 +166,7 @@ const dayOf = (used: Record<string, number>, rest: number, range = 'day'): DayPi
   const talks = Object.keys(used);
   const cell = { ...used, rest };
   return {
-    range, talks, names: Object.fromEntries(talks.map((id) => [id, `${id} 이야기`])), alias_no: {}, marks: [], scale: null, typical: null,
+    range, talks, names: Object.fromEntries(talks.map((id) => [id, `${id} 이야기`])), projects: {}, alias_no: {}, project_alias_no: {}, marks: [], scale: null, typical: null,
     ...(range === 'day' ? { hours: [{ hour_ts: 1, ...cell }] } : { days: [{ day_start: 1, weight: 0, ...cell }] }),
   } as unknown as DayPicture;
 };
@@ -279,6 +279,27 @@ it.each([['day', 2], ['week', 0]] as const)('색 점은 그림이 대화로 색�
   useFrameStore.setState({ day: { ...FRAME_START.day, value: dayOf({ a: 30 }, 50, range), waiting: false } });
   await render(<MemoryRouter><TopTalks /></MemoryRouter>);
   expect([host.querySelectorAll('.top-talk').length, host.querySelectorAll('.top-talk i').length]).toEqual([2, dots]);
+});
+
+it('앞 글이 같은 대화에만 시작한 때가 붙고, 한 줄로 설 때도 같다. 옛 서버의 답이면 프로젝트로 가른다', async () => {
+  vi.useFakeTimers({ toFake: ['Date'], now: Date.UTC(2027, 0, 1, 12) });
+  (globalThis as unknown as { __setTestT: (t: (key: string, vars?: Record<string, unknown>) => string) => void }).__setTestT((key, vars) => (vars?.when ? `Started ${String(vars.when)}` : key));
+  const same = '회의록을 읽고 할 일을 표로 정리해 주세요. 끝나면 알려 주세요';
+  const value = {
+    ...dayOf({ a: 30, b: 25, c: 20 }, 25), names: { a: same, b: same, c: '가을 소식지' }, projects: { a: '가나', b: '다라', c: '가나' }, project_alias_no: {},
+    started: { a: Date.UTC(2027, 0, 1, 9, 20), b: Date.UTC(2027, 0, 1, 10, 5), c: Date.UTC(2027, 0, 1, 9, 20) },
+  } as DayPicture;
+  const show = async (few: boolean): Promise<(string | undefined)[]> => {
+    await render(<MemoryRouter><TopTalks few={few} /></MemoryRouter>);
+    return [...host.querySelectorAll('.top-talk')].map((b) => b.querySelector('small')?.textContent?.replace(/\s/g, ' '));
+  };
+  useFrameStore.setState({ day: { ...FRAME_START.day, value, waiting: false } });
+  const wide = await show(false);
+  expect(wide).toEqual(['Started 9:20 AM', 'Started 10:05 AM', undefined, undefined]);
+  expect(await show(true)).toEqual(wide);
+  expect(host.querySelector('.top-talk')!.getAttribute('data-tip')).toBe(`${same} · ${host.querySelector('small')!.textContent}`);
+  act(() => useFrameStore.setState({ day: { ...FRAME_START.day, value: { ...value, started: undefined }, waiting: false } }));
+  expect([...host.querySelectorAll('small')].map((x) => x.textContent)).toEqual(['가나', '다라']);
 });
 
 it('올려 둔 채로 메뉴가 사라져도 그림이 밝은 채로 남지 않는다', async () => {

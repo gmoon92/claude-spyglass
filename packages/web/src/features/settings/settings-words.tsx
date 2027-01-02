@@ -41,6 +41,8 @@ export interface SettingsWordsInput {
   status: StatusPayload | null | undefined;
   /** 다시 읽지 못해 지난 값을 보이고 있으면 그 값을 읽은 때. 지금 값이면 null. */
   old: { status: number | null; storage: number | null };
+  /** [다시 확인]을 눌러 확인했고 달라진 것이 없으면 그때. */
+  checked: number | null;
   bundle: DiagnosticBundle | null;
   install: Pick<Install, 'busy' | 'result' | 'asking' | 'undo' | 'retired'>;
   cleanup: Pick<Cleanup, 'storage' | 'failed' | 'job' | 'done'>;
@@ -108,7 +110,7 @@ const FOUND: Record<string, readonly [string, string]> = {
 const counted = (vars: SheetLine['messageVars']): SheetLine['messageVars'] => (typeof vars?.bypassedSessions === 'number' ? { ...vars, count: vars.bypassedSessions } : vars);
 
 export function settingsWords(input: SettingsWordsInput): (row: SettingsRowId) => SettingsWords {
-  const { t, lang, theme, privacy, ago, clock, size, status, old, bundle, install, cleanup, alerts, summon, app, dev, share, copied, act } = input;
+  const { t, lang, theme, privacy, ago, clock, size, status, old, checked, bundle, install, cleanup, alerts, summon, app, dev, share, copied, act } = input;
   const terms: PaneLink = { label: t(`${V}.keys.terms`), run: act.terms };
   const recheck: PaneLink = { label: t(`${S}.action.recheck`), run: act.recheck };
   const down = { head: t(`${V}.down`), action: recheck };
@@ -166,13 +168,15 @@ export function settingsWords(input: SettingsWordsInput): (row: SettingsRowId) =
     const past = stale(old.status, act.retryStatus);
     const usedAt = findStatusItem(status, 'proxy')?.detail.lastRequestAt;
     const checkedAt = version?.detail.lastCheckedAt;
+    const again = checked === null ? undefined : t(`${V}.link.checked`, { when: clock(checked) });
+    const rechecks = first?.action.run === act.recheck;
     const note = install.result ? told(install.result) : past ? past.note
       : newer ? (version.detail.updateVersion ? t(`${V}.link.newer`, { version: version.detail.updateVersion }) : t(`${V}.link.newer-unnamed`))
-        : rebuild ? t(`${S}.graph.rebuilding`, { percent: rebuild.percent }) : undefined;
+        : rebuild ? t(`${S}.graph.rebuilding`, { percent: rebuild.percent }) : rechecks ? again : undefined;
 
     const detail: PaneDetail = install.asking ? asked(install.asking) : {
       ...(first ?? {
-        head: t(receiving ? `${V}.link.head` : `${V}.link.head-ready`),
+        head: t(past ? 'ui:now.down.head' : receiving ? `${V}.link.head` : `${V}.link.head-ready`),
         todo: at ? t(`${V}.link.last`, { when: ago(at) }) : t(status.recordsUnread ? 'ui:unread.head' : `${V}.link.todo-first`),
         action: install.busy ? working : newer ? update : undefined,
       }),
@@ -188,16 +192,17 @@ export function settingsWords(input: SettingsWordsInput): (row: SettingsRowId) =
         code,
         links: [
           ...(first && newer ? [update] : []),
-          ...(first?.action.run === act.recheck ? [] : [recheck]),
+          ...(rechecks ? [] : [recheck]),
           ...(install.busy ? [] : [
             { label: t(`${V}.link.reinstall`), run: act.reinstall },
             ...(install.undo.hooks ? [{ label: t(install.retired ? UNDO_BUTTON_KEYS.retired : UNDO_BUTTON_KEYS.hooks), run: () => act.ask('undo-hooks') }] : []),
             ...(install.undo.proxy ? [{ label: t(UNDO_BUTTON_KEYS.proxy), run: () => act.ask('undo-proxy') }] : []),
           ]),
         ],
+        note: rechecks ? undefined : again,
       },
     };
-    return { name, why: t(first ? `${V}.link.why-fix` : newer ? `${V}.link.why-newer` : receiving ? `${V}.link.why` : `${V}.link.why-ready`), detail };
+    return { name, why: t(first ? `${V}.link.why-fix` : past ? 'ui:now.down.head' : newer ? `${V}.link.why-newer` : receiving ? `${V}.link.why` : `${V}.link.why-ready`), detail };
   };
 
   const disk = (): SettingsWords => {

@@ -87,6 +87,15 @@ it('평소 — 몇 배, 한도 둘, 도는 대화 셋까지. 볼 것이 없으�
   expect(host.querySelector('.menubar-day p b')!.textContent).toBe('6,300만');
 });
 
+it('앞 글이 같은 대화가 둘이면 그 줄에만 시작한 때가 붙는다', async () => {
+  const same = '회의록을 읽고 할 일을 표로 정리해 주세요. 끝나면 알려 주세요';
+  now({ running: running(3).map((r, i) => (i < 2 ? { ...r, name: same } : r)) });
+  answers['/api/sessions/active'] = [0, 1, 2].map((i) => ({ id: `r${i}`, project_name: 'shop', project_alias_no: 1, started_at: NOW - (i + 1) * 20 * MINUTE }));
+  await show();
+  const rows = (): (string | undefined)[] => [...host.querySelectorAll('.menubar-name')].map((b) => b.querySelector('small')?.textContent ?? undefined);
+  expect(rows()).toEqual(['11:40 시작', '11:20 시작', undefined]);
+});
+
 it('한 번도 연결되지 않은 날 — 쓴 양 0 을 적지 않는다', async () => {
   answers['/api/usage/today'] = { weight: 0, tokens: 0, typical_weight: null, ratio: null, days_of_history: 0 };
   status(item('hooks', { lastEventAt: null }, 'error', 'not-registered'), item('proxy', { lastRequestAt: null }));

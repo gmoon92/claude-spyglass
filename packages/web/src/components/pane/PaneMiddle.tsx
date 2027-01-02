@@ -10,6 +10,7 @@
  * 호출 흐름: 화면 → PaneScreen detail.middle 에 넣는다.
  */
 import type { ReactElement } from 'react';
+import { PLAIN_FIELD } from '../../lib/plain-field';
 
 export interface PaneBlank { value: string; placeholder: string; onChange: (value: string) => void }
 
@@ -20,6 +21,7 @@ export function PaneSay({ text, blank, after }: { text: string; blank?: PaneBlan
       {blank ? (
         <input
           type="text"
+          {...PLAIN_FIELD}
           // 이 칸에서 Enter 를 치면 으뜸 단추가 눌린다(use-keyboard-shortcuts). 비어 있으면 PaneScreen 이 이 칸으로 데려온다.
           data-enter-primary
           value={blank.value}

@@ -67,6 +67,8 @@ export interface DayTalks {
   /** 이름을 가렸을 때 「세션 3」, 「프로젝트 2」로 보일 번호. 둘 다 대화의 것이고, 모르면 null. */
   alias_no: Record<string, number | null>;
   project_alias_no: Record<string, number | null>;
+  /** 대화가 시작한 때. 앞 글이 같은 이름을 가른다. 이름이 있는 대화의 것이고, 모르면 null. 옛 서버에는 없다. */
+  started?: Record<string, number | null>;
 }
 
 /** 기둥 하나. talks 의 id 를 열쇠로 그 대화가 쓴 양을 담는다. 그때 안 쓴 대화는 열쇠가 없다. */

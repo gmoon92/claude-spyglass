@@ -14,8 +14,10 @@ import { clockName, dayName, usedName, weekdayName, weekdayShort } from '../comp
 import { blankOf, hasAny } from '../features/now/use-now-feed';
 import { useBeforePaint } from '../hooks/use-before-paint';
 import { useDesktopUpdate } from '../lib/desktop-update';
+import { lastedText } from '../lib/duration';
 import { getLocale } from '../lib/i18n-utils';
 import { usePrivacyAlias } from '../lib/privacy-alias';
+import { apart } from '../lib/same-names';
 import { findStatusItem } from '../lib/status-api';
 import { useTalkApp } from '../lib/talk-app';
 import { toolWords } from '../lib/wall-words';
@@ -29,7 +31,6 @@ interface MenuBarBridge { resize: (height: number) => void; act: (name: Act, rou
 const bridge = (): MenuBarBridge | undefined => (window as unknown as { electronAPI?: { menuBar?: MenuBarBridge } }).electronAPI?.menuBar;
 const act = (name: Act, route?: string): void => bridge()?.act(name, route);
 
-const MINUTE_MS = 60_000;
 /** 첫 답을 기다리는 시간. 넘으면 받은 것만으로 먼저 뜬다. */
 const FIRST_WAIT_MS = 500;
 const TALKS_MAX = 3;
@@ -38,13 +39,6 @@ const NEAR_LIMIT = 85;
 
 const number = (options: Intl.NumberFormatOptions) => (n: number): string => new Intl.NumberFormat(getLocale(), options).format(n);
 const times = number({ maximumSignificantDigits: 2 });
-
-/** 「9분」, 「2시간」. 1분이 안 돼도 1분이다. */
-function lasted(ms: number): string {
-  const minutes = Math.max(1, Math.floor(ms / MINUTE_MS));
-  const [n, unit] = minutes < 60 ? [minutes, 'minute'] : minutes < 1440 ? [Math.floor(minutes / 60), 'hour'] : [Math.floor(minutes / 1440), 'day'];
-  return number({ style: 'unit', unit, unitDisplay: 'long' })(n);
-}
 
 /** 오늘이면 「11:20」, 아니면 앞에 요일이나 날짜를 붙인다. */
 const clock = (at: number, now: number, other: (at: number) => string): string =>
@@ -70,7 +64,7 @@ export function MenuBar(): ReactElement {
   const { t } = useTranslation();
   const alias = usePrivacyAlias();
   const { name: theme, attributes } = useTheme();
-  const { now, day, today, status, full, waiting } = useMenuBarData();
+  const { now, day, today, status, full, started, waiting } = useMenuBarData();
   const update = useDesktopUpdate().state as { state?: string } | null;
   const root = useRef<HTMLDivElement>(null);
   const [late, setLate] = useState(false);
@@ -104,11 +98,12 @@ export function MenuBar(): ReactElement {
   const nearlyFull = full.filter((f) => !seen.has(f.sessionId));
   for (const f of nearlyFull) seen.add(f.sessionId);
   const talks = [
-    ...stuck.map((w) => ({ id: w.sessionId, path: w.turnId ? sessionTurnPath(w.sessionId, w.turnId) : sessionPath(w.sessionId), icon: 'stuck' as const, name: nameOf(w), doing: t('ui:menubar.stuck', { where: toolWords(t, w.tool ?? ''), n: w.count }) })),
-    ...nearlyFull.map((f) => ({ id: f.sessionId, path: sessionPath(f.sessionId), icon: 'full' as const, name: f.name === null && f.project !== null ? alias.project(f.projectAliasNo, f.project) : nameOf(f), doing: t('ui:mac.full', { pct: f.used }) })),
+    ...stuck.map((w) => ({ id: w.sessionId, path: w.turnId ? sessionTurnPath(w.sessionId, w.turnId) : sessionPath(w.sessionId), icon: 'stuck' as const, name: nameOf(w), project: alias.project(w.projectAliasNo, w.project), doing: t('ui:menubar.stuck', { where: toolWords(t, w.tool ?? ''), n: w.count }) })),
+    ...nearlyFull.map((f) => ({ id: f.sessionId, path: sessionPath(f.sessionId), icon: 'full' as const, name: f.name === null && f.project !== null ? alias.project(f.projectAliasNo, f.project) : nameOf(f), project: f.project && alias.project(f.projectAliasNo, f.project), doing: t('ui:mac.full', { pct: f.used }) })),
     ...(now?.running ?? []).filter((r) => !seen.has(r.sessionId))
-      .map((r) => ({ id: r.sessionId, path: sessionPath(r.sessionId), icon: 'running' as const, name: nameOf(r), doing: r.doing && alias.content(r.doing) })),
+      .map((r) => ({ id: r.sessionId, path: sessionPath(r.sessionId), icon: 'running' as const, name: nameOf(r), project: alias.project(r.projectAliasNo, r.project), doing: r.doing && alias.content(r.doing) })),
   ];
+  const began = apart(talks.slice(0, TALKS_MAX).map((talk) => ({ ...talk, startedAt: started.get(talk.id) ?? null })), at, getLocale(), (when) => t('ui:frame.started', { when }));
   const since = findStatusItem(status, 'hooks')?.detail.lastEventAt ?? null;
   const cut = blank === 'cut' || blank === 'first';
 
@@ -145,7 +140,7 @@ export function MenuBar(): ReactElement {
             <button key={talk.id} type="button" onClick={() => act('open', talk.path)}>
               <Icon name={talk.icon} />
               <span>
-                <b>{talk.name}</b>
+                <b className="menubar-name"><span>{talk.name}</span>{began.has(talk.id) && <small>{began.get(talk.id)}</small>}</b>
                 {talk.doing && <span className="sub">{talk.doing}</span>}
               </span>
             </button>
@@ -181,7 +176,7 @@ function Ask({ ask, name, at, more }: { ask: NowWaiting; name: string; at: numbe
   return (
     <div className="menubar-ask">
       <button type="button" className="menubar-asked" onClick={openTalk}>
-        <span className="who"><Icon name="waiting" /><span>{name}</span><b>{t('ui:menubar.waited', { time: lasted(at - ask.at) })}</b></span>
+        <span className="who"><Icon name="waiting" /><span>{name}</span><b>{t('ui:menubar.waited', { time: lastedText(at - ask.at) })}</b></span>
         {ask.kind === 'question' ? <>
           <strong>{text ?? t('ui:now.pick.head')}</strong>
           {choices.map((choice) => <span key={choice} className="choice">{choice}</span>)}
