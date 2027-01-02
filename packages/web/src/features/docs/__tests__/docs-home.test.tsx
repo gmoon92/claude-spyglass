@@ -680,3 +680,34 @@ it('문서를 고르는 목록에서 「CLAUDE.md」 둘이 다르게 읽힌다.
   act(() => setPrivacyMask(true));
   expect(names()).toEqual(['ui:privacy.path', 'ui:privacy.path']);
 });
+
+it('에이전트 문서에는 최근 30일의 실행이 나온다. 답이 올 때까지 아래도 함께 기다린다', async () => {
+  const runs = { runs: 5, guessed: 2, weight: 400, models: [{ model: 'claude-haiku-5-5', runs: 4, weight: 300 }, { model: null, runs: 1, weight: 100 }] };
+  answers['/api/docs-health/docs/8/asks'] = ASKS;
+  answers['/api/docs-health/docs/8/runs'] = runs;
+  let come = (): void => {};
+  const held = new Promise<void>((done) => { come = done; });
+  const real = globalThis.fetch;
+  vi.stubGlobal('fetch', vi.fn(async (input: string, init?: RequestInit) => { if (input.endsWith('/runs')) await held; return real(input, init); }));
+  await openDoc('/docs/8');
+  expect(all('.docs-runs[data-waiting] ~ .docs-cols')).toHaveLength(1);
+  come();
+  await settle();
+  expect(all('.docs-runs[data-waiting]')).toHaveLength(0);
+  expect(all('.docs-runs li > span > b').map((b) => b.textContent).filter(Boolean)).toEqual(['Haiku 5.5', 'ui:today.unknown']);
+  expect(all('.docs-runs .meter b').map((b) => b.style.width)).toEqual(['75%', '25%']);
+  expect(text('.docs-runs')).toContain('ui:docs-detail.runs-guessed');
+});
+
+it('스킬 문서에는 실행이 나오지 않는다', async () => {
+  await openDoc();
+  expect([all('.docs-cols').length, all('.docs-runs').length]).toEqual([1, 0]);
+});
+
+it.each([[{ runs: 0, guessed: 0, weight: 0, models: [] }, 'ui:docs-detail.runs-none'], [null, 'ui:panels.broken']])('실행이 없거나 못 읽었으면 그렇게 적고 아래는 보인다 %#', async (runs, say) => {
+  answers['/api/docs-health/docs/8/asks'] = ASKS;
+  answers['/api/docs-health/docs/8/runs'] = runs;
+  await openDoc('/docs/8');
+  expect(text('.docs-runs p')).toContain(say);
+  expect(all('.docs-runs[data-waiting]')).toHaveLength(0);
+});

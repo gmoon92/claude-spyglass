@@ -21,6 +21,7 @@ import { useLocalDay } from '../../lib/use-local-day';
 import { clockWords, dayOfCell, dayWords, firstCell } from './again/again-words';
 import { cutAt } from './cut-at';
 import { docRequest } from './doc-request';
+import { DocRuns } from './DocRuns';
 import { Cells } from './DocsWeave';
 import { changedNear, keyOf, sidesOf, weaveOf, type WeaveRow } from './docs-weave';
 
@@ -82,6 +83,7 @@ export function DocDetail({ id, day, recorded, notify, onDay, onMoved, onClose }
         {missed && health ? <Counted of={health.rule_summary} unsure={unsure} /> : null}
       </div>
       {row && days ? <div className="docs-row docs-band" data-fix={row.missedCells ? '' : undefined}><Cells row={row} from={days.from} first={first} on={day} onDay={(d) => onDay(d === day ? null : d)} /></div> : null}
+      {doc.kind === 'agent' ? <DocRuns key={doc.id} id={doc.id} /> : null}
       <div className="docs-cols">
         <div className="again-side">
           <Describe asks={asks.value} path={docPathOf(doc)} word={word} onWord={setWord} notify={notify} />
