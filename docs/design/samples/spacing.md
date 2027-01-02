@@ -10,12 +10,12 @@
 
 | 이름 | 값 | 안쪽(padding) | 바깥(margin) | 사이(gap) |
 |---|---|---|---|---|
-| `--space-1` | `4px` | <!--n-->22<!--/n--> | <!--n-->29<!--/n--> | <!--n-->25<!--/n--> |
-| `--space-2` | `8px` | <!--n-->57<!--/n--> | <!--n-->47<!--/n--> | <!--n-->47<!--/n--> |
-| `--space-3` | `12px` | <!--n-->57<!--/n--> | <!--n-->33<!--/n--> | <!--n-->44<!--/n--> |
+| `--space-1` | `4px` | <!--n-->23<!--/n--> | <!--n-->31<!--/n--> | <!--n-->25<!--/n--> |
+| `--space-2` | `8px` | <!--n-->57<!--/n--> | <!--n-->51<!--/n--> | <!--n-->48<!--/n--> |
+| `--space-3` | `12px` | <!--n-->58<!--/n--> | <!--n-->35<!--/n--> | <!--n-->45<!--/n--> |
 | `--space-4` | `16px` | <!--n-->30<!--/n--> | <!--n-->19<!--/n--> | <!--n-->18<!--/n--> |
-| `--space-5` | `24px` | <!--n-->20<!--/n--> | <!--n-->11<!--/n--> | <!--n-->8<!--/n--> |
-| `--space-6` | `32px` | <!--n-->9<!--/n--> | <!--n-->2<!--/n--> | <!--n-->4<!--/n--> |
+| `--space-5` | `24px` | <!--n-->20<!--/n--> | <!--n-->11<!--/n--> | <!--n-->9<!--/n--> |
+| `--space-6` | `32px` | <!--n-->9<!--/n--> | <!--n-->3<!--/n--> | <!--n-->4<!--/n--> |
 | `--space-7` | `48px` | <!--n-->4<!--/n--> | <!--n-->0<!--/n--> | <!--n-->0<!--/n--> |
 
 ## 모서리
@@ -23,9 +23,9 @@
 | 이름 | 값 | 수 | 쓰는 곳의 보기 |
 |---|---|---|---|
 | `--radius-panel` | `18px` | <!--n-->4<!--/n--> | <!--n-->`.menubar` `.panel` `.talks-life` `.win-side`<!--/n--> |
-| `--radius-card` | `14px` | <!--n-->8<!--/n--> | <!--n-->`.code-diff` `.kit-card` `.mac-board .mac-held` `.panel-menu` `.savings-how`<!--/n--> |
+| `--radius-card` | `14px` | <!--n-->9<!--/n--> | <!--n-->`.code-diff` `.docs .docs-flow-wait` `.kit-card` `.mac-board .mac-held` `.panel-menu`<!--/n--> |
 | `--radius-ctl` | `10px` | <!--n-->40<!--/n--> | <!--n-->`.docs .again-hit pre` `.docs .again-pick > button:not(.kit-btn)` `.docs-flow-open` `.kit .kit-btn` `.kit-field`<!--/n--> |
-| `--radius-tag` | `6px` | <!--n-->10<!--/n--> | <!--n-->`.docs .again-answer .kit-btn` `.docs .hook-turn` `.docs-flow-mid` `.look .look-modes > button` `.made-history`<!--/n--> |
+| `--radius-tag` | `6px` | <!--n-->11<!--/n--> | <!--n-->`.docs .again-answer .kit-btn` `.docs .docs-flow-mid` `.docs .docs-flow-n` `.docs .hook-turn` `.look .look-modes > button`<!--/n--> |
 | `--radius-bar` | `4px` | <!--n-->25<!--/n--> | <!--n-->`.axis b` `.axis b::before` `.detail-ask > button > i` `.detail-shares i` `.docs mark`<!--/n--> |
 
 ## 이름을 쓰지 않은 모서리

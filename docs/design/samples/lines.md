@@ -17,7 +17,7 @@
 | `1px dashed var(--line)` | border-top | <!--n-->1<!--/n--> | <!--n-->panels/this-computer/this-computer.css<!--/n--> |
 | `1px dashed var(--sub)` | border-top | <!--n-->1<!--/n--> | <!--n-->panels/panels.css<!--/n--> |
 | `1px solid var(--brand-mark)` | outline | <!--n-->1<!--/n--> | <!--n-->docs/docs.css<!--/n--> |
-| `1px solid var(--line)` | border-bottom, border-inline-end, border-top | <!--n-->26<!--/n--> | <!--n-->code-history/code.css, docs/docs.css, menubar/menubar.css, panels/hook-tools/hook-tools.css, panels/made-files/made-files.css, panels/panels.css, panels/savings/savings.css, panels/this-computer/this-computer.css, talks/talks.css, today/detail/detail.css<!--/n--> |
+| `1px solid var(--line)` | border-bottom, border-inline-end, border-top | <!--n-->27<!--/n--> | <!--n-->code-history/code.css, docs/docs.css, menubar/menubar.css, panels/hook-tools/hook-tools.css, panels/made-files/made-files.css, panels/panels.css, panels/savings/savings.css, panels/this-computer/this-computer.css, talks/talks.css, today/detail/detail.css<!--/n--> |
 | `1px solid var(--sub)` | border | <!--n-->1<!--/n--> | <!--n-->panels/panels.css<!--/n--> |
 | `2px` | outline-offset | <!--n-->5<!--/n--> | <!--n-->kit/kit.css, picture/picture.css, settings/look-sheet.css, themes/theme-picker.css, today/today.css<!--/n--> |
 | `2px solid var(--brand-mark)` | outline | <!--n-->1<!--/n--> | <!--n-->settings/look-sheet.css<!--/n--> |

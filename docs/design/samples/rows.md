@@ -57,7 +57,8 @@
 | `.talks .talks-row[aria-current]` | 바탕 `var(--lift)` 테 `inset 0 0 0 1px var(--line)` |
 | `.theme-picker > [aria-pressed=true] > .theme-thumb` | 테 `2px solid var(--brand)` |
 | `.tool-groups button[aria-pressed=true]` | 바탕 `var(--lift)` 테 `inset 0 0 0 1px var(--line)` 글 `var(--ink)` |
-| `.tool-rows button[aria-pressed=true]` | 바탕 `var(--chosen)` |
+| `.tool-rows [aria-current]` | 바탕 `var(--chosen)` |
+| `.tool-rows [aria-pressed=true]` | 바탕 `var(--chosen)` |
 | `.top-talks .top-talk[aria-pressed=true]` | 바탕 `var(--chosen)` |
 | `.win-head .win-seg button[aria-pressed=true]` | 바탕 `var(--lift)` 테 `0 0 0 1px var(--line)` 글 `var(--ink)` |
 | `.win-side .win-nav[aria-current]` | 바탕 `var(--chosen)` 글 `var(--ink)` |
