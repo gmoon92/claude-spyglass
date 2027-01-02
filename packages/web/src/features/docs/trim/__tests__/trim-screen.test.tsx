@@ -97,6 +97,70 @@ describe('한 답', () => {
   });
 });
 
+describe('문서를 세지 못했을 때', () => {
+  const lead = (): string => host.querySelector('.trim-lead')!.textContent!;
+  const reread = async () => { await act(async () => { useTrimStore.setState(({ moves }) => ({ moves: moves + 1 })); }); await settle(); };
+
+  it('다른 후보가 있으면 머리에서 말하고, 다시 시도하는 동안 후보와 나무가 남는다', async () => {
+    openRoom();
+    answer = { ...trimUsual, gap: 'failed' };
+    await render(<><DocsScreen /><Panel of="todo" /></>);
+    const before = names();
+    expect(lead()).toContain('ui:trim.count');
+    expect(lead()).toContain('ui:unread.head');
+    answer = { ...trimUsual, waiting: true };
+    act(() => button('ui:load-failed.retry').click());
+    expect(names()).toEqual(before);
+    await settle();
+    expect(lead()).toContain('ui:docs-home.filling');
+    answer = trimUsual;
+    await reread();
+    expect(lead()).not.toContain('ui:unread.head');
+    expect(names()).toEqual(before);
+  });
+  it('후보가 없어도 없다고 하지 않고, 패널을 닫아도 머리에서 다시 시도한다', async () => {
+    openRoom();
+    answer = { ...trimNone, gap: 'failed' };
+    await render(<DocsScreen />);
+    expect(host.querySelector('.trim-lead h1')!.textContent).toBe('ui:unread.head');
+    expect(host.textContent).not.toContain('ui:trim.none');
+    answer = trimNone;
+    await press(button('ui:now.down.button', host.querySelector('.trim-lead')!));
+    expect(host.querySelector('.trim-lead h1')!.textContent).toBe('ui:trim.none');
+  });
+  it('누르지 않았는데 서버가 또 세는 동안에는 못 셌다는 말이 그대로 있고, 세면 사라진다', async () => {
+    openRoom();
+    answer = { ...trimNone, gap: 'failed' };
+    await render(<DocsScreen />);
+    for (const next of [{ ...trimNone, waiting: true }, { ...trimNone, gap: 'failed' as const }, { ...trimNone, waiting: true }]) {
+      answer = next;
+      await reread();
+      expect(host.querySelector('.trim-lead h1')!.textContent).toBe('ui:unread.head');
+    }
+    answer = trimNone;
+    await reread();
+    expect(host.querySelector('.trim-lead h1')!.textContent).toBe('ui:trim.none');
+  });
+  it('좁은 창은 머리 아래에 목록이 서므로 머리만 말한다', async () => {
+    openRoom();
+    vi.stubGlobal('matchMedia', (q: string) => ({ matches: q === '(max-width: 1099px)', addEventListener() {}, removeEventListener() {} }));
+    for (const [gap, word] of [['failed', 'ui:unread.head'], ['unread', 'ui:trim.gap-unread']] as const) {
+      answer = { ...trimNone, gap };
+      await render(<DocsScreen key={gap} />);
+      await reread();
+      expect(lead()).toContain(word);
+      expect(host.querySelector('.trim-under')!.textContent).not.toContain(word);
+    }
+  });
+  it('다듬은 것이 있으면 머리는 그것을 말하고 못 읽은 것을 아래에 적는다', async () => {
+    openRoom();
+    answer = { ...trimAfter, items: [], gap: 'unread' };
+    await render(<DocsScreen />);
+    expect(host.querySelector('.trim-lead h1')!.textContent).toBe('ui:trim.saved');
+    expect(lead()).toContain('ui:trim.gap-unread-note');
+  });
+});
+
 describe('다듬을 것', () => {
   it('서버의 차례대로 다섯을 보이고 첫 것이 펴진다. 나머지는 수로 적고 누르면 모두 보인다', async () => {
     answer = trimTwelve;
@@ -105,6 +169,13 @@ describe('다듬을 것', () => {
     expect(all('[data-open] .trim-row > b:first-child').map((b) => b.textContent)).toEqual([trimTwelve.items[0].name]);
     await press(button('ui:trim.rest'));
     expect(names()).toEqual(trimTwelve.items.map((i) => i.name));
+  });
+  it('읽지 못한 문서가 있으면 단추 없이 그렇다고만 말한다', async () => {
+    answer = { ...trimNone, gap: 'unread' };
+    await render(<TodoPanel />);
+    expect(host.textContent).toContain('ui:trim.gap-unread-note');
+    expect(host.textContent).not.toContain('ui:trim.none');
+    expect(button('ui:load-failed.retry')).toBeUndefined();
   });
   it('복사하면 글이 담기고 아직 바뀐 것이 없다고 말한다', async () => {
     answer = { ...trimUsual, items: trimUsual.items.filter((i) => i.name === 'compost-guide') }; // 첫 것은 펴져 있다

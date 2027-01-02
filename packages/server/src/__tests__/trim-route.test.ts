@@ -1,6 +1,6 @@
 /** GET /api/trim 과 POST /api/trim/excluded. 지어낸 폴더와 기록으로, 옮기고 되돌리는 것까지 본다. */
 import { afterAll, beforeAll, describe, expect, it, setSystemTime } from 'bun:test';
-import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, renameSync, rmSync, writeFileSync } from 'node:fs';
+import { chmodSync, copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, renameSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { createProxyRequest, createRequest, createSession, deleteOldData, insertDocLoads, pruneSummaryTables, SpyglassDatabase, splitConversation, storeProxyPayloadChunks } from '@spyglass/storage';
@@ -134,6 +134,53 @@ describe('후보', () => {
       const tokens = await size();
       if (isWhole) expect(tokens).toBe(whole); else expect(tokens).toBeLessThan(10);
     }
+    w.close();
+  });
+
+  it('링크로 이어진 같은 문서는 겹친 것이 아니다', async () => {
+    const w = world('linked');
+    const own = w.file('CLAUDE.md', `- ${SAME[0]}\n`);
+    const link = join(dirname(own), 'AGENTS.md');
+    symlinkSync(own, link);
+    for (const path of [own, link]) w.load('t1', noon(1), path);
+    expect(item(await w.get(), 'repeated-rule')).toBeUndefined();
+    w.close();
+  });
+
+  it('읽은 적이 있는 규칙을 다음 셈에서 열지 못해도 셈이 끝나고 겹친 문장은 그대로다', async () => {
+    const w = world('refused');
+    const paths = ['CLAUDE.md', '.claude/rules/watering.md'].map((p, i) => w.file(p, `- ${SAME[0]}\n- ${i}번째 규칙의 글\n`));
+    for (const path of paths) w.load('t1', noon(1), path);
+    const before = item(await w.get(), 'repeated-rule');
+    expect(before).toBeDefined();
+    try {
+      for (const path of paths) chmodSync(path, 0);
+      expect(item(await w.get(), 'repeated-rule')).toEqual(before!);
+    } finally {
+      for (const path of paths) chmodSync(path, 0o644);
+      w.close();
+    }
+  });
+
+  it('읽지 못한 규칙이 하나 있으면 나머지로 겹친 문장을 세고, 빠진 것이 있다고 알린다', async () => {
+    const w = world('one-closed');
+    w.skill('old-planner');
+    const [a, b, closed] = ['CLAUDE.md', '.claude/rules/watering.md', '.claude/rules/closed.md'].map((p, i) => w.file(p, `- ${SAME[0]}\n- ${i}번째 규칙의 글\n`));
+    for (const path of [a, b, closed]) w.load('t1', noon(1), path);
+    chmodSync(closed, 0);
+    try {
+      const t = await w.get();
+      expect(t).toMatchObject({ waiting: false, gap: 'unread', unused: null, left_out: null });
+      expect(item(t, 'unused-doc')).toBeUndefined(); // 못 읽은 글에 이름이 있을 수 있다
+      const rules = t.items.flatMap((i) => (i.kind === 'repeated-rule' ? [[...i.why.places].sort()] : []));
+      expect(rules).toEqual([[a, b].sort()]);
+    } finally {
+      chmodSync(closed, 0o644);
+    }
+    const t = await w.get();
+    expect(t.gap).toBeNull();
+    expect(item(t, 'unused-doc')?.name).toBe('old-planner');
+    expect(t.items.filter((i) => i.kind === 'repeated-rule')).toHaveLength(3);
     w.close();
   });
 
@@ -381,6 +428,46 @@ describe('열어 둔 화면', () => {
       expect(tried).toBe(3); // 5초, 10초, 20초를 쉰다
     } finally {
       setSystemTime();
+      w.close();
+    }
+  });
+
+  it('처음부터 세지 못하면 사이를 두고 두 번 더 센 뒤 못 셌다고 알리고, 다시 읽으면 또 센다', async () => {
+    const w = world('never-counted');
+    w.skill('old-planner');
+    w.db.query('INSERT INTO talk_tools (session_id, at, tools) VALUES (?, ?, ?)').run('t1', noon(1), JSON.stringify([['mcp__tide__table', 1_000, 0, noon(100), 200]]));
+    let tried = 0;
+    let broken = true;
+    clearDocsHealthCache();
+    clearTrimMemo();
+    setDocsHealthRunner({
+      compute: async (range, t) => computeDocsHealth(w.db, range, t), computeTurnHits: async (range, t) => computeTurnHits(w.db, range, t),
+      trimDocs: async (input, t) => { tried++; if (broken) throw new Error('읽지 못함'); return trimDocs(w.db, input, t); }, trimFates: async (input, t) => trimFates(w.db, input, t),
+    });
+    /** 셈 하나가 끝나 답이 달라질 때까지 읽는다. */
+    const next = async () => {
+      for (let i = 0; i < 50; i++) {
+        const before = tried;
+        const res = await apiRouter(new Request('http://x/api/trim'), w.db);
+        expect(res.status).toBe(200);
+        const { data, status, retry_after_ms } = (await res.json()) as { data: Trim; status?: string; retry_after_ms?: number };
+        const counting = data.waiting && (retry_after_ms ?? 0) < 5_000;
+        if (!counting) return { waiting: data.waiting, gap: data.gap, status, retry_after_ms, tried: before, tools: branch(data, 'tool').length };
+        await new Promise((done) => setTimeout(done, 5));
+      }
+      throw new Error('아직 세는 중');
+    };
+    try {
+      const first = await next();
+      expect(first).toMatchObject({ waiting: true, gap: null, status: 'stale', retry_after_ms: 5_000, tried: 1 });
+      expect(first.tools).toBeGreaterThan(0); // 문서가 아닌 것은 보인다
+      expect(await next()).toMatchObject({ waiting: true, retry_after_ms: 10_000, tried: 2 });
+      const last = await next();
+      expect(last).toMatchObject({ waiting: false, gap: 'failed', tried: 3 });
+      expect(last.status).toBeUndefined(); // 화면이 스스로 다시 읽지 않는다
+      broken = false;
+      expect(await next()).toMatchObject({ waiting: false, gap: null, tried: 4 });
+    } finally {
       w.close();
     }
   });

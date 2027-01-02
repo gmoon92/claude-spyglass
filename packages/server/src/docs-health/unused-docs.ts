@@ -45,7 +45,7 @@ const escaped = (text: string): string => text.replace(/[.*+?^${}()|[\]\\]/g, '\
 const wordOf = (name: string): RegExp => new RegExp(`(?<![A-Za-z0-9_-])${escaped(name)}(?![A-Za-z0-9_-])`);
 
 /** @param list 놓친 수(rule)까지 붙은 목록(mergeDocsHealth). 붙지 않았으면 고칠 것을 가르지 못한다. */
-export function unusedDocs(db: Database, list: Pick<DocsOverview, 'docs'>, uses: DocUses, now: number = Date.now()): UnusedDocs {
+export async function unusedDocs(db: Database, list: Pick<DocsOverview, 'docs'>, uses: DocUses, now: number = Date.now(), opened = (): void => {}): Promise<UnusedDocs> {
   const from = useWindowStart(now);
   const talked = uses.seen?.talked ?? humanDaysByProject(db, { fromTs: from, toTs: now + 1 });
   const everyDay = new Set([...talked.values()].flatMap((days) => [...days]));
@@ -70,7 +70,7 @@ export function unusedDocs(db: Database, list: Pick<DocsOverview, 'docs'>, uses:
   if (quiet.length === 0) return { docs: [], left_out, texts_unread: false };
 
   const filesOf = (d: DocHealthRow): string[] => d.locations.flatMap((l) => (l.file_path === null ? [] : [l.file_path]));
-  const { texts, unread } = readDocTexts(db, list.docs.flatMap((d) => d.locations.flatMap((l) => (l.work_copy || l.file_path === null ? [] : [l.file_path]))), now);
+  const { texts, unread } = await readDocTexts(db, list.docs.flatMap((d) => d.locations.flatMap((l) => (l.work_copy || l.file_path === null ? [] : [l.file_path]))), now, opened);
   if (unread || uses.rules_unread) return { docs: [], left_out, texts_unread: true };
   const first = new Date(from).toLocaleDateString('en-CA');
   const unnamed = quiet.filter(({ doc, use }) => {

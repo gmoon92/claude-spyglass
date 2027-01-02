@@ -108,6 +108,8 @@ describe('머리', () => {
     ['줄어든 양을 모른다', { ...trimAfter, items: [], saved: null }, '다듬은 것 3개'],
     ['30일이 안 됐고 후보가 없다', { ...trimYoung, items: [] }, '기록을 모으는 중입니다'],
     ['세는 중에는 없다고 하지 않는다', { ...trimNone, waiting: true }, '지난 기록에서 찾는 중입니다'],
+    ['세지 못했으면 없다고 하지 않는다', { ...trimNone, gap: 'failed' as const }, '기록을 읽지 못했습니다'],
+    ['읽지 못한 문서가 있어도 없다고 하지 않는다', { ...trimNone, gap: 'unread' as const }, '읽지 못한 문서가 있습니다'],
     ['없음', trimNone, '다듬을 것이 없습니다'],
   ])('%s', (_, trim, title) => expect(leadOf(ko, trim).title).toBe(title));
   it('더한 것의 수에는 크기를 잰 것만 센다', () => {

@@ -98,7 +98,7 @@ const usualItems: TrimItem[] = [
 
 /** 보통: 여섯 종류가 모두 있다. 줄어드는 양을 재지 못한 것과, 사람이 제외한 것이 하나씩 있다. */
 export const trimUsual: Trim = {
-  since: '2025-10-01', unused_from: null, waiting: false, start: { tokens: 18_200, docs: 46, before_tokens: null },
+  since: '2025-10-01', unused_from: null, waiting: false, gap: null, start: { tokens: 18_200, docs: 46, before_tokens: null },
   items: usualItems,
   unused: 12,
   left_out: { total: 9, by: { new: 2, by_hand: 3, few_talks: 1, named: 1, script_ran: 1, to_fix: 1 } },

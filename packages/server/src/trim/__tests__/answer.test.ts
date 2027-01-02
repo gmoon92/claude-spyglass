@@ -19,7 +19,7 @@ const parts: TrimParts = {
     since: '2025-10-01', filling: false, servers: [server('plant-book'), server('tide-table')], long: [], fates: {},
     hooks: [{ id: 'h1', name: 'check-leaves.sh', times: 3, wait_ms: 1_000 }], problems: [{ id: 'p1', name: '잎 색을 잘못 읽음', days: 2, clear: 1, stopped: false }],
   },
-  computer: null, closed: new Set(), excluded: new Set(), now: NOW,
+  docsFailed: false, computer: null, closed: new Set(), excluded: new Set(), now: NOW,
   seen: [gone('unused-doc:skill:old-planner', 'unused-doc', '/garden/.claude/skills/old-planner/SKILL.md'), gone('unused-tool:tide-table', 'unused-tool', null), gone('repeated-rule:x', 'repeated-rule', '/garden/CLAUDE.md')],
 };
 

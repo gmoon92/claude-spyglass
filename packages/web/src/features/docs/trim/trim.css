@@ -8,6 +8,8 @@
 .trim-lead { position: absolute; top: calc(var(--trim-top) + var(--space-3)); left: calc(var(--trim-left) + var(--space-2)); max-width: 320px; pointer-events: none; }
 .trim-lead p { margin-top: var(--space-2); color: var(--sub); }
 .trim-lead button { margin-top: var(--space-3); pointer-events: auto; }
+.trim-lead .load-failed { margin-top: var(--space-2); }
+.trim-lead .load-failed button { margin-top: 0; }
 .trim-lead dl { display: flex; gap: var(--space-5); margin-top: var(--space-4); }
 .trim-lead dt { color: var(--sub); font-size: var(--text-tick); white-space: nowrap; }
 .trim-lead dd { font-weight: var(--w-mid); white-space: nowrap; }

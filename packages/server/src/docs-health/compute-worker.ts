@@ -7,7 +7,7 @@
  * 규약(docs-health/worker-runner.ts 와 짝):
  *   다 불러오면 보냄 { ready: true } — 실행기는 이것을 받은 뒤에 계산을 맡긴다
  *   받음 { id, op, dbPath, range, now } → 보냄 { id, ok: true, value } | { id, ok: false, error }
- *   계산하는 동안 보냄 { progress: true } — 조회를 시작할 때마다, 1초에 한 번까지. 실행기가 멈춘 계산과 오래 걸리는 계산을 가른다
+ *   계산하는 동안 보냄 { progress: true } — 조회를 시작하거나 파일을 열 때마다, 1초에 한 번까지. 실행기가 멈춘 계산과 오래 걸리는 계산을 가른다
  *   op: 'docs-health'(기본 — 문서 건강 응답) | 'turn-hits'(5.1 E4 턴 단위 히트 요약 행 — 저장은 메인 스레드가 한다)
  *       hub-measure/service 의 MeasureOp(허브 실측용 집계 — range 자리에 MeasureQuery 가 온다)
  *   받음 { type: 'close' } → DB 를 닫고 스스로 끝난다(실행기 stop — terminate 를 쓰지 않는 이유는 worker-runner.ts).
@@ -84,24 +84,30 @@ function compute(conn: Database, m: ComputeMessage): unknown {
     case 'turn-hits': return computeTurnHits(conn, m.range, m.now);
     case 'session-misses': return buildSessionMisses(conn, m.range.session, { now: m.now });
     case 'doc-projects': return docProjects(conn, m.range);
-    case 'trim': return trimDocs(conn, m.range, m.now);
+    case 'trim': return trimDocs(conn, m.range, m.now, reportProgress);
     case 'trim-fates': return trimFates(conn, m.range, m.now);
     default: return computeDocsHealth(conn, m.range, m.now);
   }
 }
 
-self.onmessage = (event: MessageEvent<ComputeMessage | { type: 'close' }>) => {
-  if ('type' in event.data) {
+async function answer(message: ComputeMessage | { type: 'close' }): Promise<void> {
+  if ('type' in message) {
     db?.close();
     db = null;
     process.exit(0); // Worker 안의 process.exit 는 이 Worker 만 끝낸다
   }
-  const { id, dbPath } = event.data;
+  const { id, dbPath } = message;
   try {
-    self.postMessage({ id, ok: true, value: compute(dbFor(dbPath), event.data) });
+    self.postMessage({ id, ok: true, value: await compute(dbFor(dbPath), message) });
   } catch (err) {
     self.postMessage({ id, ok: false, error: err instanceof Error ? err.message : String(err) });
   }
+}
+
+// 파일을 여는 동안 기다리는 계산이 있어도 맡긴 순서대로 하나씩 한다 — 실행기가 그 순서로 제한 시간을 잰다.
+let last = Promise.resolve();
+self.onmessage = (event: MessageEvent<ComputeMessage | { type: 'close' }>) => {
+  last = last.then(() => answer(event.data));
 };
 
 self.postMessage({ ready: true });
