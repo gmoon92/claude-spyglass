@@ -48,15 +48,15 @@ const MORE = ['rose', 'fern', 'mint', 'basil', 'tulip', 'iris', 'maple', 'olive'
 
 /**
  * 가지의 item 과 done 을 후보와 다듬은 것에 맞춘다. 다듬은 것은 더는 읽히지 않아도 가지로 남는다.
- * 나머지 스킬로 채워, 훅과 다듬은 것을 뺀 가지의 수가 docs(문서와 도구의 수)와 같고 그 가운데 unused 만큼은 30일 동안 사용되지 않았다.
+ * 나머지 스킬로 채워, 규칙과 스킬과 도구의 가지에서 지금 있는 것의 합이 docs(문서와 도구의 수)와 같고 그 가운데 unused 만큼은 30일 동안 사용되지 않았다.
  */
 function branchesOf(items: TrimItem[], { docs, unused }: { docs: number; unused: number }, done: TrimDone[] = []): TrimBranch[] {
   const used: Array<[string, number]> = [['prune-roses', 148], ['water-plan', 19], ['seed-finder', 7]];
   const twig = (key: string, name: string, days: number | null, days_30: number | null, item: string | null = null, was: string | null = null) => ({ key, name, days, days_30, bloomed: false, item, done: was });
   const of = (kind: TrimItem['kind']) => items.filter((i) => i.kind === kind);
   const was = (kind: TrimDone['kind']) => done.filter((d) => d.kind === kind);
-  const [found, servers] = [of('unused-doc').length, of('unused-tool').length + 1];
-  const more = MORE.slice(0, docs - 3 - found - used.length - servers)
+  const [found, tools] = [of('unused-doc').length, of('unused-tool').length + of('slow-hook').length + 1];
+  const more = MORE.slice(0, docs - 3 - found - used.length - tools)
     .map((name, i) => (i < unused - found ? twig(`skill:${name}`, name, i % 3, 0) : twig(`skill:${name}`, name, 6 + (i * 7) % 50, 1 + (i * 5) % 20)));
   return [
     { kind: 'rule', docs: [

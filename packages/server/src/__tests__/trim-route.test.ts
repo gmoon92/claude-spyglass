@@ -1,5 +1,5 @@
 /** GET /api/trim 과 POST /api/trim/excluded. 지어낸 폴더와 기록으로, 옮기고 되돌리는 것까지 본다. */
-import { afterAll, beforeAll, describe, expect, it } from 'bun:test';
+import { afterAll, beforeAll, describe, expect, it, setSystemTime } from 'bun:test';
 import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
@@ -8,7 +8,7 @@ import type { Trim, TrimItem } from '@spyglass/types';
 import { apiRouter } from '../api';
 import { clearDocsHealthCache, computeDocsHealth, computeTurnHits, setDocsHealthRunner } from '../hit-rate/service';
 import { clearTrimMemo } from '../routes/trim';
-import { trimDocs } from '../trim/docs';
+import { trimDocs, trimFates } from '../trim/docs';
 
 const TMP = realpathSync(mkdtempSync(join(tmpdir(), 'spyglass-trim-')));
 const DAY = 86_400_000;
@@ -26,7 +26,7 @@ beforeAll(() => {
   const store = new SpyglassDatabase({ dbPath: EMPTY, autoInit: true }); // 표는 한 번만 만들고 베껴 쓴다
   store.instance.run('PRAGMA wal_checkpoint(TRUNCATE)');
   store.close();
-});
+}, 30_000); // 표를 모두 만드는 데 붐빌 때는 5초를 넘는다
 afterAll(() => {
   if (configDir === undefined) delete process.env.CLAUDE_CONFIG_DIR; else process.env.CLAUDE_CONFIG_DIR = configDir;
   setDocsHealthRunner(null);
@@ -67,12 +67,18 @@ function world(name: string, { since = 120, talkDays = 12 } = {}) {
   db.query(`INSERT INTO usage_by_session_hour (hour, session_id, model, estimated, calls, errors, streams, tokens_input, tokens_output, cache_creation_tokens, cache_read_tokens, response_ms_sum, response_ms_count, first_token_ms_sum, first_token_ms_count, cost_usd)
     VALUES (?, 'long-ago', 'm', 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0)`).run(noon(since));
   for (let d = 1; d <= talkDays; d++) { talk(`t${d}`, noon(d)); ask(`t${d}`, 'a', noon(d) + 1_000); call(`t${d}`, noon(d) + 2_000, 18_000 + d); }
+  const counted = { docs: 0 };
   const get = async (): Promise<Trim> => {
     clearDocsHealthCache();
     clearTrimMemo();
     setDocsHealthRunner({
-      compute: async (range, t) => computeDocsHealth(db, range, t), computeTurnHits: async (range, t) => computeTurnHits(db, range, t), trimDocs: async (input, t) => trimDocs(db, input, t),
+      compute: async (range, t) => computeDocsHealth(db, range, t), computeTurnHits: async (range, t) => computeTurnHits(db, range, t),
+      trimDocs: async (input, t) => { counted.docs++; return trimDocs(db, input, t); }, trimFates: async (input, t) => trimFates(db, input, t),
     });
+    return read();
+  };
+  /** 화면을 열어 둔 채 다시 읽는 것. 셈해 둔 것은 그대로다. */
+  const read = async (): Promise<Trim> => {
     for (let i = 0; i < 20; i++) {
       const res = await apiRouter(new Request('http://x/api/trim'), db);
       const { data, error } = (await res.json()) as { data: Trim; error?: string };
@@ -83,7 +89,7 @@ function world(name: string, { since = 120, talkDays = 12 } = {}) {
     throw new Error('아직 세는 중');
   };
   const post = async (body: unknown): Promise<number> => (await apiRouter(new Request('http://x/api/trim/excluded', { method: 'POST', body: JSON.stringify(body) }), db)).status;
-  return { db, root, file, skill, talk, ask, tool, load, call, get, post, close: () => store.close() };
+  return { db, root, file, skill, talk, ask, tool, load, call, get, read, counted, post, close: () => store.close() };
 }
 const item = (t: Trim, kind: TrimItem['kind']): TrimItem | undefined => t.items.find((i) => i.kind === kind);
 const branch = (t: Trim, kind: string) => t.branches.find((b) => b.kind === kind)!.docs;
@@ -122,9 +128,12 @@ describe('후보', () => {
     w.call('roof', noon(0) - DAY + 61_000, 18_000, undefined, '- old-planner\n- water-plan');
     expect(whole).toBeGreaterThan(20);
     expect(await size()).toBeLessThan(10);
-    w.talk('yard', noon(3), 'yard');
-    w.call('yard', noon(3) + 1_000, 18_000);
-    expect(await size()).toBe(whole);
+    for (const [project, isWhole] of [['yard', false], ['shed', true]] as const) { // 가운데가 둘이면 작은 쪽이다
+      w.talk(project, noon(3), project);
+      w.call(project, noon(3) + 1_000, 18_000);
+      const tokens = await size();
+      if (isWhole) expect(tokens).toBe(whole); else expect(tokens).toBeLessThan(10);
+    }
     w.close();
   });
 
@@ -261,6 +270,43 @@ describe('다듬은 것', () => {
     two.w.close();
   });
 
+  it('겹친 문장을 새 파일로 떼어 내면 줄인 것이 아니고, 셋에 있던 것을 하나에서 지우면 줄인 것이다', async () => {
+    const both = `- ${SAME[0]}\n- ${SAME[1]}\n`;
+    const w = world('split-out');
+    const [a, b] = [w.file('CLAUDE.md', both), w.file('.claude/rules/watering.md', `${both}\n- 다른 글`)];
+    for (const path of [a, b]) w.load('t1', noon(1), path);
+    await w.get();
+    writeFileSync(b, '- 다른 글\n');
+    w.file('.claude/rules/shared.md', both);
+    const split = await w.get();
+    expect([split.done, split.saved]).toEqual([[], null]);
+    w.close();
+
+    const three = world('three');
+    const paths = ['CLAUDE.md', '.claude/rules/watering.md', '.claude/rules/soil.md'].map((path, i) => three.file(path, `${both}\n- ${i}번째 글`));
+    for (const path of paths) three.load('t1', noon(1), path);
+    expect((await three.get()).items.filter((i) => i.kind === 'repeated-rule')).toHaveLength(3);
+    writeFileSync(paths[1]!, '- 다른 글\n');
+    const t = await three.get();
+    expect(t.done.map((d) => d.from)).toEqual([paths[1]!, paths[1]!]);
+    expect(t.saved).toBe(t.done[0]!.before); // 한 번 지운 문장은 한 번만 센다
+    expect(t.items.filter((i) => i.kind === 'repeated-rule')).toHaveLength(1);
+    three.close();
+  });
+
+  it('저장소 옆에 작업 복사본이 있어도 원본이 후보이고, 거기에 줄이기 전의 글이 남아 있어도 줄인 것이다', async () => {
+    const both = `- ${SAME[0]}\n- ${SAME[1]}\n`;
+    const w = world('beside');
+    const [a, b] = [w.file('CLAUDE.md', both), w.file('.claude/rules/watering.md', `${both}\n- 다른 글`)];
+    for (const path of [a, b]) w.load('t1', noon(1), path);
+    w.load('t2', noon(2), w.file('../garden.worktrees/look/.claude/rules/watering.md', `${both}\n- 다른 글`));
+    expect(item(await w.get(), 'repeated-rule')?.why).toMatchObject({ places: [b, a] });
+    w.db.query('UPDATE trim_seen SET seen_day = ?').run(dayOf(NOW + DAY)); // 복사본을 만든 다음 날까지 후보였다
+    writeFileSync(b, '- 다른 글\n');
+    for (let i = 0; i < 2; i++) expect((await w.get()).done).toMatchObject([{ kind: 'repeated-rule', from: b }]);
+    w.close();
+  });
+
   it('규칙 파일의 이름만 바꾸면 문장을 줄인 것이 아니고, 파일을 지우면 줄인 것이다', async () => {
     const w = world('rule-renamed');
     const both = `- ${SAME[0]}\n- ${SAME[1]}\n`;
@@ -275,6 +321,68 @@ describe('다듬은 것', () => {
     rmSync(c);
     expect((await w.get()).done).toMatchObject([{ kind: 'repeated-rule', from: c, on: dayOf(NOW) }]);
     w.close();
+  });
+});
+
+describe('열어 둔 화면', () => {
+  it('1분 동안 5초마다 읽고 제외하고 옮겨도 무거운 셈은 한 번이고, 옮긴 것과 되돌린 것은 다음에 읽을 때 안다', async () => {
+    const w = world('kept-open');
+    w.skill('old-planner');
+    const other = w.skill('bed-planner');
+    const [from, to] = ['skills', 'archive/skills'].map((dir) => join(w.root, '.claude', dir, 'old-planner')) as [string, string];
+    const start = Date.now();
+    const at = async (sec: number): Promise<Trim> => {
+      setSystemTime(new Date(start + sec * 1_000));
+      await w.read(); // 지난 값을 받으면서 가벼운 셈을 맡긴다
+      await new Promise((done) => setTimeout(done, 20));
+      return w.read();
+    };
+    const names = (t: Trim) => t.items.filter((i) => i.kind === 'unused-doc').map((i) => i.name).sort();
+    try {
+      expect(names(await w.get())).toEqual(['bed-planner', 'old-planner']);
+      for (let sec = 5; sec <= 60; sec += 5) {
+        if (sec === 15) expect(await w.post({ key: 'unused-doc:skill:bed-planner', on: true })).toBe(200);
+        if (sec === 25) expect(await w.post({ key: 'unused-doc:skill:bed-planner', on: false })).toBe(200);
+        if (sec === 30) { mkdirSync(dirname(to), { recursive: true }); renameSync(from, to); }
+        if (sec === 45) renameSync(to, from);
+        if (sec === 55) renameSync(dirname(other), join(w.root, '.claude/skills/new-planner'));
+        const t = await at(sec);
+        expect([sec, names(t), t.done.map((d) => d.name), t.excluded.length]).toEqual([
+          sec, [...(sec >= 15 && sec < 25 || sec >= 55 ? [] : ['bed-planner']), ...(sec >= 30 && sec < 45 ? [] : ['old-planner'])], sec >= 30 && sec < 45 ? ['old-planner'] : [], sec >= 15 && sec < 25 ? 1 : 0,
+        ]);
+        expect(branch(t, 'skill').some((d) => d.item === null && d.done === null && d.name === 'old-planner')).toBe(false);
+      }
+      expect(w.counted.docs).toBe(1);
+      await at(400); // 「문서」의 셈이 새로 나온다
+      await at(401);
+      expect(w.counted.docs).toBe(2);
+    } finally {
+      setSystemTime();
+      w.close();
+    }
+  });
+
+  it('다시 세다 실패하면 지난 값을 보이고, 읽을 때마다 다시 맡기지 않는다', async () => {
+    const w = world('failing');
+    w.skill('old-planner');
+    const start = Date.now();
+    try {
+      await w.get();
+      let tried = 0;
+      setDocsHealthRunner({
+        compute: async (range, t) => computeDocsHealth(w.db, range, t), computeTurnHits: async (range, t) => computeTurnHits(w.db, range, t),
+        trimDocs: async () => { tried++; throw new Error('읽지 못함'); }, trimFates: async (input, t) => trimFates(w.db, input, t),
+      });
+      for (let sec = 400; sec < 430; sec++) {
+        setSystemTime(new Date(start + sec * 1_000));
+        expect(item(await w.read(), 'unused-doc')?.name).toBe('old-planner');
+        await new Promise((done) => setTimeout(done, 1));
+      }
+      expect(tried).toBe(3); // 5초, 10초, 20초를 쉰다
+    } finally {
+      setSystemTime();
+      w.close();
+    }
   });
 });
 
