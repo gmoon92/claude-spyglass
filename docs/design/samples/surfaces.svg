@@ -1,0 +1,23 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="760" height="420" viewBox="0 0 760 420">
+<!-- design-samples 가 만든다. 손으로 고치지 않는다 -->
+<title>바탕과 면을 고르는 차례</title>
+<rect x="0" y="0" width="760" height="420" rx="0" fill="#f1f2ec"/>
+<text x="24" y="392" font-family="ui-monospace, Menlo, monospace" font-size="13" font-weight="650" text-anchor="start" fill="#0f2a3f">① --wash</text>
+<text x="24" y="410" font-family="-apple-system, 'Apple SD Gothic Neo', 'Hiragino Sans', 'PingFang SC', sans-serif" font-size="11" font-weight="500" text-anchor="start" fill="#46596a">창의 맨 뒤</text>
+<rect x="16" y="16" width="150" height="350" rx="18" fill="#f1f2ec" fill-opacity="0.62"/><rect x="16.5" y="16.5" width="149" height="349" rx="17.5" fill="#000000" fill-opacity="0" stroke="#0f2a3f" stroke-opacity="0.13" stroke-width="1"/>
+<text x="28" y="44" font-family="ui-monospace, Menlo, monospace" font-size="13" font-weight="650" text-anchor="start" fill="#0f2a3f">② --glass</text>
+<text x="28" y="62" font-family="-apple-system, 'Apple SD Gothic Neo', 'Hiragino Sans', 'PingFang SC', sans-serif" font-size="11" font-weight="500" text-anchor="start" fill="#46596a">메뉴</text>
+<rect x="590" y="16" width="154" height="190" rx="18" fill="#f1f2ec" fill-opacity="0.62"/><rect x="590.5" y="16.5" width="153" height="189" rx="17.5" fill="#000000" fill-opacity="0" stroke="#0f2a3f" stroke-opacity="0.13" stroke-width="1"/>
+<text x="602" y="44" font-family="ui-monospace, Menlo, monospace" font-size="13" font-weight="650" text-anchor="start" fill="#0f2a3f">② --glass</text>
+<text x="602" y="62" font-family="-apple-system, 'Apple SD Gothic Neo', 'Hiragino Sans', 'PingFang SC', sans-serif" font-size="11" font-weight="500" text-anchor="start" fill="#46596a">패널</text>
+<rect x="178" y="16" width="400" height="390" rx="18" fill="#fafbf7"/><rect x="178.5" y="16.5" width="399" height="389" rx="17.5" fill="#000000" fill-opacity="0" stroke="#0f2a3f" stroke-opacity="0.13" stroke-width="1"/>
+<text x="198" y="44" font-family="ui-monospace, Menlo, monospace" font-size="13" font-weight="650" text-anchor="start" fill="#0f2a3f">③ --face</text>
+<text x="198" y="62" font-family="-apple-system, 'Apple SD Gothic Neo', 'Hiragino Sans', 'PingFang SC', sans-serif" font-size="11" font-weight="500" text-anchor="start" fill="#46596a">읽는 면</text>
+<rect x="198" y="84" width="360" height="130" rx="14" fill="#ffffff"/><rect x="198.5" y="84.5" width="359" height="129" rx="13.5" fill="#000000" fill-opacity="0" stroke="#0f2a3f" stroke-opacity="0.13" stroke-width="1"/>
+<text x="214" y="112" font-family="ui-monospace, Menlo, monospace" font-size="13" font-weight="650" text-anchor="start" fill="#0f2a3f">④ --lift</text>
+<text x="214" y="130" font-family="-apple-system, 'Apple SD Gothic Neo', 'Hiragino Sans', 'PingFang SC', sans-serif" font-size="11" font-weight="500" text-anchor="start" fill="#46596a">카드, 보통 단추, 고른 칸</text>
+<rect x="214" y="150" width="328" height="40" rx="10" fill="#f1f2ec"/><rect x="214.5" y="150.5" width="327" height="39" rx="9.5" fill="#000000" fill-opacity="0" stroke="#0f2a3f" stroke-opacity="0.13" stroke-width="1"/>
+<text x="226" y="174" font-family="ui-monospace, Menlo, monospace" font-size="13" font-weight="650" text-anchor="start" fill="#0f2a3f">⑤ --bg</text>
+<text x="226" y="192" font-family="-apple-system, 'Apple SD Gothic Neo', 'Hiragino Sans', 'PingFang SC', sans-serif" font-size="11" font-weight="500" text-anchor="start" fill="#46596a"></text>
+<text x="290" y="174" font-family="-apple-system, 'Apple SD Gothic Neo', 'Hiragino Sans', 'PingFang SC', sans-serif" font-size="11" font-weight="500" text-anchor="start" fill="#46596a">입력칸, 코드 칸</text>
+</svg>

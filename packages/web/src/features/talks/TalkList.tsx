@@ -6,7 +6,7 @@
  */
 import { useRef, type ReactElement } from 'react';
 import { useTranslation } from 'react-i18next';
-import type { FindKind, FindResponse, FindRow, Talk, TalkSort } from '@spyglass/types';
+import type { FindKind, FindResponse, FindRow, Talk } from '@spyglass/types';
 import { Picture } from '../../components/picture/Picture';
 import { miniWeight } from '../../components/picture/values';
 import { DRAW_ALL, drawnRows, scrollToRow } from '../../components/pane/pane-window';
@@ -14,7 +14,6 @@ import { useView } from '../../components/pane/use-view';
 import { useBeforePaint } from '../../hooks/use-before-paint';
 import { copyTarget } from '../../lib/copy-target';
 import { usePrivacyAlias } from '../../lib/privacy-alias';
-import { useRowsSlide } from '../../hooks/use-settling';
 import { whenName } from '../../lib/when';
 import { Lit } from './talk-parts';
 import { namesOf } from './talks-rows';
@@ -25,14 +24,12 @@ export const TALK_ROW = 58;
 /** 작은 그림은 이만큼씩 끊어 읽는다. 줄 하나를 넘길 때마다 다시 묻지 않는다. */
 const MINI_PAGE = 20;
 
-export function TalkRows({ rows, top, selected, byFull = false, order, stood, came, onSelect }: {
+export function TalkRows({ rows, top, selected, byFull = false, stood, came, onSelect }: {
   rows: readonly Talk[]; selected: string | null;
   /** 하루에 많이 쓴 다섯. 작은 그림의 색이 이 차례다(use-day useTopToday). */
   top: readonly string[] | undefined;
   /** 컨텍스트가 많이 찬 순으로 섰나. 그러면 때 대신 찬 몫을 적는다. */
   byFull?: boolean;
-  /** rows 가 선 차례. 바뀌면 줄이 제자리를 찾아 미끄러진다. */
-  order?: TalkSort;
   /** 화면을 열고 줄을 다시 세운 것이 몇 번째 열었을 때인가. */
   stood?: number;
   /** 다른 화면에서 이 대화를 열었으면 그때마다 다른 값. */
@@ -68,9 +65,6 @@ export function TalkRows({ rows, top, selected, byFull = false, order, stood, ca
     }
   }, [selected, at < 0, stood, came]);
 
-  // 굴린 자리를 맞춘 뒤에 견준다.
-  useRowsSlide(box, order ?? '');
-
   const view = useView(box, scroller, rows.length > DRAW_ALL, TALK_ROW);
   const drawn = drawnRows(rows.length, view.scrolled, view.height, at, TALK_ROW);
   const seen = drawn.length === rows.length || at < 0 ? drawn : drawn.filter((i) => i !== at);
@@ -91,7 +85,7 @@ export function TalkRows({ rows, top, selected, byFull = false, order, stood, ca
         return (
           <button
             key={r.sessionId} type="button" className="talks-row" style={{ top: i * TALK_ROW }}
-            data-list-row={r.sessionId} data-slides={r.sessionId} {...copyTarget({ id: r.sessionId }, privacy.masked)}
+            data-list-row={r.sessionId} {...copyTarget({ id: r.sessionId }, privacy.masked)}
             aria-current={i === at ? 'true' : undefined} tabIndex={i === at || (at < 0 && i === 0) ? 0 : -1}
             onClick={() => onSelect(r.sessionId)}
           >

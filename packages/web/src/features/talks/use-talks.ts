@@ -63,8 +63,6 @@ function useMore(): (load: () => Promise<void>) => void {
 export interface TalksFeed {
   /** 읽는 중이거나 접혀 있으면 undefined, 읽지 못했으면 null. */
   rows: readonly Talk[] | null | undefined;
-  /** rows 가 선 차례. 정렬을 바꾼 답이 오기 전에는 앞의 것이다. */
-  order: TalkSort;
   more: (() => void) | undefined;
   /** 지난 기록을 아직 담는 중인가. */
   filling: boolean;
@@ -86,8 +84,7 @@ export function useTalks(group: TalkGroup, project: string | null, reading: bool
   const view = viewKey('talks', group, project, sort);
   const [list, put] = useKept<TalkList>(view);
   // 정렬을 바꾼 답이 올 때까지 보던 차례를 그대로 둔다.
-  const last = sort === 'full' ? 'recent' : 'full';
-  const [other] = useKept<TalkList>(viewKey('talks', group, project, last));
+  const [other] = useKept<TalkList>(viewKey('talks', group, project, sort === 'full' ? 'recent' : 'full'));
   const loadMore = useMore();
   const retry = useCallback(() => setAsked((n) => n + 1), []);
 
@@ -117,7 +114,6 @@ export function useTalks(group: TalkGroup, project: string | null, reading: bool
 
   return {
     rows: list === undefined ? other?.rows : list && list.rows,
-    order: list === undefined && other ? last : sort,
     more: list?.next ? () => loadMore(async () => {
       const older = await readTalks(group, sort, MORE_ROWS, project, list.next!)(new AbortController().signal);
       const now = readView(view)?.value as TalkList | undefined;

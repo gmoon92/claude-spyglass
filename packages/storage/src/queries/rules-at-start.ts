@@ -33,6 +33,13 @@ function copyTest(db: Database): (path: string) => boolean {
   return (path) => roots.some((r) => path.startsWith(r) && /(^|\/)\./.test(path.slice(r.length).replace(RULE_HOME, '')));
 }
 
+/** from 뒤에 대화에 실린 규칙 글. 하위 폴더의 CLAUDE.md 와 @ 로 불러온 글처럼 뿌리만 보아서는 모르는 것도 있다. */
+export function listLoadedRulePaths(db: Database, from: number): string[] {
+  const rows = db.query("SELECT DISTINCT file_path FROM doc_loads WHERE source = 'instructions' AND loaded_at >= ?").all(from) as Array<{ file_path: string }>;
+  const isCopy = copyTest(db);
+  return rows.map((r) => r.file_path).filter((path) => !isCopy(path));
+}
+
 /** 많이 실린 것부터. */
 export function getRulesAtStart(db: Database, range: { from: number; to: number }): RuleAtStart[] {
   const files = new Map<string, Map<string, number>>();
