@@ -249,6 +249,28 @@ it('결 — 지금 없는 문서는 이름만 보이고, 고칠 것이 먼저, �
   expect(here).toBe('/docs/7');
 });
 
+it('부를 일이 있었는데 한 번도 안 불린 문서는 접지 않고 고칠 것에 선다. 접은 줄의 두 수를 더하면 거르기의 수다', async () => {
+  const words = (key: string, vars: Record<string, unknown> = {}): string => (key.startsWith('ui:docs-home.fold') ? `${key} ${vars.name} ${vars.n}+${vars.up}` : key);
+  (globalThis as unknown as { __setTestT: (t: typeof words) => void }).__setTestT(words);
+  const rule = { called_turns: 0, manual_turns: 6, held_turns: 0, hit_rate: 0, broad: false };
+  answers['/api/docs-health?'] = { ...HEALTH, docs: HEALTH.docs.map((d) => (['idle', 'gone'].includes(d.name) ? { ...d, rule } : d)) };
+  answers['/api/again?'] = feed([]);
+  await open('/docs');
+  await settle();
+  expect(names()).toEqual(['idle', 'report']);
+  expect(all('.docs-row').map((e) => e.dataset.fix)).toEqual(['true', 'true']);
+  expect(all('.docs-fold').map((e) => e.textContent)).toContain('ui:docs-home.fold-up ui:docs-home.show-unused 1+1');
+  await click('.docs-find button', 'docs-home.sift');
+  expect(all('[role=menuitemradio]').find((e) => e.textContent!.includes('show-unused'))!.textContent).toContain('2');
+});
+
+it('고칠 것은 안 불린 때가 많은 것부터이고, 같으면 한 번도 안 불린 것이 먼저다. 지운 문서는 들지 않는다', () => {
+  const row = (name: string, state: WeaveRow['state'], days: number, n: number): WeaveRow => ({ key: `skill:${name}`, name, id: 1, path: null, cells: [], days, missed: { of: n + days, n }, missedCells: null, state, calls: days, last: null, renamed: null, edited: [] });
+  const look = firstLook([row('used', 'used', 3, 4), row('never', 'unused', 0, 4), row('most', 'used', 1, 9), row('hazy', 'unsure', 0, 1), row('left', 'gone', 0, 8), row('fine', 'unused', 0, 0)]);
+  expect(look.fix.map((r) => r.name)).toEqual(['most', 'never', 'used', 'hazy']);
+  expect([look.rest, look.once, look.unused, look.unsure, look.gone].map((l) => l.map((r) => r.name))).toEqual([[], [], ['fine'], [], ['left']]);
+});
+
 it('창을 켜 둔 채 자정이 지나면 칸과 안 사용된 횟수와 그때의 요청을 함께 다시 읽는다', async () => {
   const asked = (key: string): number => vi.mocked(fetch).mock.calls.filter(([u]) => `${String(u)}?`.startsWith(key)).length;
   const keys = ['/api/picture/docs', '/api/docs-health?', '/api/docs-health/docs/7/asks'];

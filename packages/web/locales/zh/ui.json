@@ -667,6 +667,7 @@
   "docs-home.find": "文档名称",
   "docs-home.find-none": "没有匹配的文档",
   "docs-home.fold": "{{name}} {{n}}",
+  "docs-home.fold-up": "{{name}} {{n}} · 上方还有{{up}}个",
   "docs-home.gone": "这个文档已删除或改名",
   "docs-home.kind": "选择类型",
   "docs-home.kind-agent": "智能体",

@@ -42,19 +42,20 @@ export const sorted = (rows: readonly WeaveRow[], order: Order): WeaveRow[] => [
 export const FOLDS = ['once', 'unused', 'unsure', 'gone'] as const;
 
 export interface FirstLook extends Record<(typeof FOLDS)[number], WeaveRow[]> {
-  /** 고칠 것. 안 불린 때가 많은 것부터. */
+  /** 고칠 것. 안 불린 때가 많은 것부터이고, 같으면 한 번도 안 불린 것이 먼저다. */
   fix: WeaveRow[];
   rest: WeaveRow[];
 }
 
 /** 아무것도 고르지 않았을 때의 차례. 모든 줄이 한 곳에만 든다. */
 export function firstLook(rows: readonly WeaveRow[]): FirstLook {
-  const of = (state: DocUseState): WeaveRow[] => sorted(rows.filter((r) => r.state === state), 'recent');
-  const used = rows.filter((r) => r.state === 'used').sort((a, b) => b.days - a.days || byName(a, b));
-  const isFix = (r: WeaveRow): boolean => (r.missed?.n ?? 0) > 0;
+  // 지운 문서는 고칠 수 없다.
+  const isFix = (r: WeaveRow): boolean => r.state !== 'gone' && (r.missed?.n ?? 0) > 0;
+  const of = (state: DocUseState): WeaveRow[] => sorted(rows.filter((r) => r.state === state && !isFix(r)), 'recent');
+  const used = rows.filter((r) => r.state === 'used' && !isFix(r)).sort((a, b) => b.days - a.days || byName(a, b));
   return {
-    fix: used.filter(isFix).sort((a, b) => b.missed!.n - a.missed!.n),
-    rest: used.filter((r) => !isFix(r) && r.days !== 1), once: used.filter((r) => !isFix(r) && r.days === 1),
+    fix: rows.filter(isFix).sort((a, b) => b.missed!.n - a.missed!.n || Number(a.calls > 0) - Number(b.calls > 0) || b.days - a.days || byName(a, b)),
+    rest: used.filter((r) => r.days !== 1), once: used.filter((r) => r.days === 1),
     unused: of('unused'), unsure: of('unsure'), gone: of('gone'),
   };
 }

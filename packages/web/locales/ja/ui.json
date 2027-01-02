@@ -667,6 +667,7 @@
   "docs-home.find": "ドキュメント名",
   "docs-home.find-none": "一致するドキュメントはありません",
   "docs-home.fold": "{{name}} {{n}}",
+  "docs-home.fold-up": "{{name}} {{n}} · 上にあと{{up}}件",
   "docs-home.gone": "削除したか名前を変更したドキュメントです",
   "docs-home.kind": "種類を選ぶ",
   "docs-home.kind-agent": "エージェント",

@@ -79,6 +79,13 @@ export function DocsWeave({ weave, ahead, told, onDoc }: { weave: WeaveRead; ahe
   const found = plain ? pool.length : list.length;
   const shown = all ? list : list.slice(0, plain ? Math.max(0, SHOWN - look.fix.length) : cutAt(list.length, PAGE));
 
+  /** 접은 줄의 이름. 고칠 것으로 위에 선 것이 있으면 그 수도 적는다. 더하면 거르기에 적힌 수다. */
+  const foldName = (fold: (typeof FOLDS)[number]): string => {
+    const n = look[fold].length;
+    if (fold === 'once') return t('ui:docs-home.once', { n });
+    const up = look.fix.filter((r) => r.state === fold).length;
+    return t(up > 0 ? 'ui:docs-home.fold-up' : 'ui:docs-home.fold', { name: t(SHOW_KEYS[fold]), n, up });
+  };
   const row = (r: WeaveRow): ReactElement => <Row key={r.key} row={r} from={days.from} first={first} most={sift.order === 'most'} name={hide.path(r.name)} renamed={r.renamed === null ? null : hide.path(r.renamed)} copy={copyTarget({ path: r.path }, hide.masked)} onDoc={onDoc} />;
   const why = [wanted && t('ui:docs-home.why-word', { word: wanted }), sift.kind !== 'all' && t(KIND_KEYS[sift.kind]), sift.show !== 'all' && t(SHOW_KEYS[sift.show])].filter(Boolean).join(' · ');
   return (
@@ -120,7 +127,7 @@ export function DocsWeave({ weave, ahead, told, onDoc }: { weave: WeaveRead; ahe
       {shown.map(row)}
       {shown.length < list.length ? <button type="button" className="docs-fold" onClick={() => setAll(true)}>{t('ui:docs-home.more', { n: list.length - shown.length, count: list.length - shown.length })}</button> : null}
       {FOLDS.map((f) => (look[f].length === 0 ? null
-        : <DocsFold key={f} name={f === 'once' ? t('ui:docs-home.once', { n: look.once.length }) : t('ui:docs-home.fold', { name: t(SHOW_KEYS[f]), n: look[f].length })}>{look[f].map(row)}</DocsFold>))}
+        : <DocsFold key={f} name={foldName(f)}>{look[f].map(row)}</DocsFold>))}
     </section>
   );
 }

@@ -688,6 +688,7 @@
   "docs-home.find": "Document name",
   "docs-home.find-none": "No matching documents",
   "docs-home.fold": "{{name}}: {{n}}",
+  "docs-home.fold-up": "{{name}}: {{n}} · {{up}} more above",
   "docs-home.gone": "This document was deleted or renamed",
   "docs-home.kind": "Choose a type",
   "docs-home.kind-agent": "Agents",
