@@ -2,9 +2,11 @@
  * features/alerts/alert-text.ts — 알림 한 건의 제목·설명·갈 곳(순수). 무엇을 알릴지와 묶음은 서버(server alerts/)가 정한다.
  * 데스크톱 앱의 시스템 알림도 같은 말을 쓴다(desktop alert-notifier.js·desktop-text.js).
  */
+import type { ContextBasis } from '@spyglass/types';
 import { ROUTE_PATHS } from '../../app/app-mode-route';
 import { TODAY_PANELS, todayPanelPath } from '../../app/today-route';
 import { sessionPath } from '../../app/browse-route';
+import { autoLine, contextText } from '../../components/picture/context-words';
 import type { PrivacyAlias } from '../../lib/privacy-alias';
 import { resetLabel } from '../topbar/quota-view';
 
@@ -24,6 +26,7 @@ export interface AlertItem {
   count: number;
   session: { id: string; project_name: string | null; alias_no: number | null } | null;
   pct?: number;
+  basis?: ContextBasis | null;
   tool?: string;
   streak?: number;
   window?: 'five_hour' | 'seven_day';
@@ -41,7 +44,8 @@ export function alertText(a: AlertItem, ctx: { t: T; locale: string; privacy: Pr
     : t('ui:alerts.sessions', { count: a.count }));
   const path = a.session ? sessionPath(a.session.id) : '/sessions';
   switch (a.kind) {
-    case 'context': return { title: t('ui:alerts.context'), detail: about(`${a.pct}%`), path };
+    // 제목이 컨텍스트라고 말하니, 자동 압축 기준으로 나눈 것은 수만 적는다.
+    case 'context': return { title: t('ui:alerts.context'), detail: about(`${!a.basis || autoLine(t, a.basis) ? `${a.pct}%` : contextText(t, a.pct!, a.basis)} · ${t('ui:alerts.context-do')}`), path };
     case 'failures': return { title: t('ui:alerts.failures'), detail: about(t('ui:alerts.failures-detail', { tool: a.tool, count: a.streak })), path };
     case 'limit': {
       // 지난 알림의 시각이라, 알린 때를 기준으로 「내일」·요일을 붙인다.

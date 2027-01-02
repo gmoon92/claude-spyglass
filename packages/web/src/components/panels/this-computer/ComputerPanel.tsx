@@ -13,6 +13,8 @@ import { useLeave } from '../../../app/window/use-return';
 import { useLate } from '../../../lib/use-late';
 import { Icon } from '../../kit/Icon';
 import { LoadFailed } from '../../LoadFailed';
+import { contextText } from '../../picture/context-words';
+import type { T } from '../../picture/words';
 import { turnOnFollow } from '../follow/use-follow';
 import { useSized, WAITED } from '../stand-store';
 import { counts, GROUP_KEYS, splitByName, sumOf, talksIn } from './computer-rows';
@@ -73,7 +75,7 @@ function Row({ talk }: { talk: ComputerTalk }): ReactElement {
       <b>{name}</b>
       <b>{shareName(talk.cpu)}</b>
       <span>{doing}</span>
-      <span>{talk.full === null ? null : t('ui:mac.full', { pct: Math.round(talk.full * 100) })}</span>
+      <span>{talk.full === null ? null : contextText(t as T, Math.round(talk.full * 100), talk.basis)}</span>
     </button>
   );
 }

@@ -77,7 +77,9 @@ describe('까닭과 양', () => {
   });
   it('긴 대화는 컨텍스트 사용률, 대기하는 대화는 대기한 날과 메모리', () => {
     expect(gainOf(ko, item(trimUsual, 'slow-hook'))?.value).toMatch(/^모두 3/);
-    expect(gainOf(ko, item(trimUsual, 'long-talk'))?.value).toBe('컨텍스트 86% 사용');
+    const long = item(trimUsual, 'long-talk') as TrimItem & { kind: 'long-talk' };
+    expect(gainOf(ko, long)?.value).toBe('컨텍스트 86% 사용');
+    expect(gainOf(ko, { ...long, why: { full: .41, basis: { max: 1_000_000, why: 'model' } } })?.value).toMatch(/^모델 한도 .+ 중 41%$/);
     expect(whyOf(ko, open, item(trimUsual, 'idle-talk'), trimUsual.since)).toContain('3일째 대기 중');
     expect(gainOf(ko, item(trimUsual, 'idle-talk'))?.value).toContain('메모리');
   });

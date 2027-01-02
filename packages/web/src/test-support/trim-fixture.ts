@@ -37,7 +37,7 @@ const hook: TrimItem = {
 };
 const longTalk: TrimItem = {
   key: 'long-talk:s-long', kind: 'long-talk', name: '온실 온도표를 만들어 줘', doc: null, place: null, excluded: false, session_id: 's-long',
-  why: { full: 0.86 }, saves: null,
+  why: { full: 0.86, basis: { max: 400_000, why: 'default' } }, saves: null,
 };
 const idleTalk: TrimItem = {
   key: 'idle-talk:s-idle', kind: 'idle-talk', name: '씨앗 목록을 정리해 줘', doc: null, place: null, excluded: false, session_id: 's-idle',

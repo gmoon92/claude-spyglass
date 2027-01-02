@@ -124,6 +124,8 @@ export interface PictureText {
   filled: string;
   /** 찬 정도를 수와 함께 적는 말. 그림이 {n} 에 수를 넣는다. */
   fill: string;
+  /** 모델의 한도로 나눈 몫이면 그 이름(「모델 한도 100만 중」). 수만 따로 적는 그림은 이것을 곁에 적는다. */
+  of?: string;
   /** 하루 그림의 가운데 수 위에 적는 말. */
   used: string;
   /** 날 그림의 기간(「7일」). */

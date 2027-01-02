@@ -7,7 +7,7 @@ import { counts, hourShape, isPartHour, longResting, stripsOf, sumOf, talksIn } 
 const MINUTE = 60_000;
 const NOW = 1_000 * MINUTE;
 const talk = (sessionId: string, more: Partial<ComputerTalk> = {}): ComputerTalk => ({
-  sessionId, name: sessionId, project: null, projectAliasNo: null, aliasNo: null, state: 'idle', since: NOW, doing: null, full: null, cpu: 0, memory: 100, programs: [], path: [], ...more,
+  sessionId, name: sessionId, project: null, projectAliasNo: null, aliasNo: null, state: 'idle', since: NOW, doing: null, full: null, basis: null, cpu: 0, memory: 100, programs: [], path: [], ...more,
 });
 const value = (more: Partial<ThisComputer> = {}): ThisComputer => ({ asOf: NOW, memory: 1_000, all: 40, claude: 20, hour: [], talks: [], ...more });
 const minute = (ago: number, claude: number | null = 20, all = 40) => ({ at: NOW - ago * MINUTE, claude, all });

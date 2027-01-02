@@ -27,7 +27,7 @@ const NOW = Date.now();
 const MINUTE = 60_000;
 const talk = (id: string, ago = 10, over: Partial<Talk> = {}): Talk => ({
   sessionId: id, at: NOW - ago * MINUTE, name: `이름 ${id}`, lastAsk: `마지막 ${id}`, tellingAsk: `가를 말 ${id}`, project: 'shop', projectAliasNo: 1, aliasNo: 4, folder: 'shop-web',
-  state: 'answered', live: false, waiting: null, left: null, full: null, answer: `답 ${id}`, rest: '둘째 문장입니다.', ...over,
+  state: 'answered', live: false, waiting: null, left: null, full: null, basis: null, answer: `답 ${id}`, rest: '둘째 문장입니다.', ...over,
 });
 const asking = (id: string, over: Partial<NowWaiting> = {}): NowWaiting => ({
   key: `permission:${id}`, sessionId: id, project: 'shop', projectAliasNo: 1, at: NOW, name: null, kind: 'permission', turnId: 't', folder: 'shop-web',
@@ -38,14 +38,14 @@ const found = (kind: FindRow['kind'], over: Partial<FindRow> = {}): FindRow => (
   kind, id: `${kind}:1`, at: NOW, sessionId: 's3', turnId: 't3', name: '결제 시험 고치기', project: 'shop', projectAliasNo: 1, text: '장바구니 합계가 틀려', cut: false, mark: [0, 4], path: null, ...over,
 });
 const cells = (n: number): TalkCell[] => Array.from({ length: n }, (_, i) => ({
-  at: NOW + i, turnId: `t${i + 1}`, turns: 1, human: 1, weight: (i + 1) * 100, model: 'claude-opus-4-1', peak: 50, window_max: 100, tools: {}, edits: 0, failed: i === 1 ? 2 : 0, compacted: 0, rest_before_min: 0,
+  at: NOW + i, turnId: `t${i + 1}`, turns: 1, human: 1, weight: (i + 1) * 100, model: 'claude-opus-4-1', peak: 50, window_max: 100, window_why: 'model', tools: {}, edits: 0, failed: i === 1 ? 2 : 0, compacted: 0, rest_before_min: 0,
 }));
 const turnOf = (id: string, turns: number): TalkTurn => {
   const index = Number(id.slice(1));
   return {
     turnId: id, place: index, at: NOW, index, to: index, last: index, turns, prev: index > 1 ? `t${index - 1}` : null, next: index < turns ? `t${index + 1}` : null, origin: 'human', asks: [{ turnId: id, at: NOW, text: `장바구니 합계가 틀려 ${id}` }], notices: [], end: 'done', error: null, answer: `할인을 두 번 뺍니다 ${id}`, midway: null,
     steps: Array.from({ length: 14 }, (_, i) => ({ id: `s${i}`, at: NOW, kind: 'edit' as const, name: `cart-${i}.ts`, ms: 1000, error: i === 1 ? '파일이 없습니다' : null })),
-    more: 0, weight: 700, calls: 5, model: 'claude-opus-4-1', peak: 9, window_max: 100, ms: 74_000,
+    more: 0, weight: 700, calls: 5, model: 'claude-opus-4-1', peak: 9, window_max: 100, window_why: 'default', ms: 74_000,
   };
 };
 const ids = (rows: readonly Talk[]): string => rows.map((r) => r.sessionId).join('');
@@ -276,7 +276,7 @@ describe('화면', () => {
     await open();
     expect([...container.querySelectorAll('.talks-ends p')].map((e) => e.textContent)).toEqual(['마지막 a', '답 a 둘째 문장입니다.']);
     const facts = [...container.querySelectorAll('.talks-facts > *')].map((e) => `${e.querySelector('b')!.textContent}|${e.lastChild!.textContent}`);
-    expect(facts.slice(0, 3)).toEqual(['600|ui:talks.fact.used-times', '3|ui:talks.fact.turns', '50%|ui:talks.fact.full']);
+    expect(facts.slice(0, 3)).toEqual(['600|ui:talks.fact.used-times', '3|ui:talks.fact.turns', '50%|ui:context.of-model-name']);
     expect(facts.at(-1)).toBe('4|ui:talks.fact.files');
     // 한 차례에서 오류가 둘 났다. 난 차례의 수가 아니라 오류의 수로 말한다.
     expect(facts).toContain('ui:today.asks-count|ui:talks.fact.stuck-first');

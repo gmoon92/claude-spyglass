@@ -21,10 +21,10 @@ import {
   nearestPointByX,
   buildCtxPointHoverDetail,
   placeCompactionMarkers,
+  windowAt,
   type ContextTurn,
   type ChartDims,
   type ChartPoint,
-  type ContextWindowInfo,
   type ContextCompaction,
   type CompactionMarker,
 } from './context-chart-data';
@@ -45,7 +45,8 @@ function getCssVar(name: string, fallback: string): string {
 /** drawContextChartToCanvas 결과 — 그린 점 좌표계 + window. 컴포넌트가 hit-test 에 재사용. */
 export interface ContextChartRender {
   pts: ChartPoint[];
-  window: ContextWindowInfo;
+  /** pts 와 차례가 같다. 점마다의 한도를 읽는다. */
+  turns: ContextTurn[];
   /** 압축 경계 — 호버한 점 바로 앞 경계의 압축 정보를 툴팁에 싣는 데 쓴다. */
   markers: CompactionMarker[];
 }
@@ -192,7 +193,7 @@ export function drawContextChartToCanvas(
     ctx.restore();
   }
 
-  return { pts, window: model.window, markers };
+  return { pts, turns: model.sortedTurns, markers };
 }
 
 /** 호버한 점 바로 앞(또는 마지막 점이면 오른쪽 끝)에 놓인 경계의 압축 — 툴팁 보조. 가장 최근 것을 쓴다. */
@@ -259,14 +260,14 @@ export function ContextChart({ turns, loading = false, failed = false, onRetry, 
     if (idx === hoveredRef.current) {
       // 같은 점 위 이동: 강조는 그대로, 툴팁 위치만 갱신(불필요한 redraw 회피).
       if (idx >= 0) {
-        setPointHover({ kind: 'ctx', detail: buildCtxPointHoverDetail(render.pts[idx], render.window, e.clientX, e.clientY, compactionBefore(render, idx)) });
+        setPointHover({ kind: 'ctx', detail: buildCtxPointHoverDetail(render.pts[idx], windowAt(render.turns, idx), e.clientX, e.clientY, compactionBefore(render, idx)) });
       }
       return;
     }
     hoveredRef.current = idx;
     redraw();
     if (idx >= 0) {
-      setPointHover({ kind: 'ctx', detail: buildCtxPointHoverDetail(render.pts[idx], render.window, e.clientX, e.clientY, compactionBefore(render, idx)) });
+      setPointHover({ kind: 'ctx', detail: buildCtxPointHoverDetail(render.pts[idx], windowAt(render.turns, idx), e.clientX, e.clientY, compactionBefore(render, idx)) });
     } else {
       clearPointHover();
     }

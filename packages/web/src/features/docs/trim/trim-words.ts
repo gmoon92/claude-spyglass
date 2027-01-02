@@ -5,6 +5,7 @@
  */
 import type { Trim, TrimDone, TrimItem, TrimTwig, TrimWhy } from '@spyglass/types';
 import { LONG_REST_HOURS, sizeName } from '../../../components/panels/this-computer/computer-rows';
+import { contextText } from '../../../components/picture/context-words';
 import { dayName, type T } from '../../../components/picture/words';
 import { lastedText } from '../../../lib/duration';
 import type { PrivacyAlias } from '../../../lib/privacy-alias';
@@ -56,7 +57,7 @@ const otherPlace = ({ place, why: { places } }: { place: string | null; why: Tri
 
 /** 줄어드는 양과 그것이 무엇인지. 재지 못했으면 null. */
 export function gainOf(t: T, item: TrimItem): { value: string; what: string } | null {
-  if (item.kind === 'long-talk') return { value: t('ui:mac.full', { pct: Math.round(item.why.full * 100) }), what: t('ui:trim.per-full') };
+  if (item.kind === 'long-talk') return { value: contextText(t, Math.round(item.why.full * 100), item.why.basis), what: t('ui:trim.per-full') };
   const { saves } = item;
   if (saves === null) return null;
   if ('memory_bytes' in saves) return { value: t('ui:mac.memory', { size: sizeName(saves.memory_bytes) }), what: t('ui:trim.per-memory') };
