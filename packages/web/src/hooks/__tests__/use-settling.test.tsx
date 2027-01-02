@@ -15,7 +15,7 @@ let drift: Record<string, number>;
 let scrolled: number;
 
 const show = (node: ReactElement) => act(async () => { root.render(node); });
-const ghosts = () => [...document.querySelectorAll<HTMLElement>('[data-closing]')];
+const ghosts = () => [...document.querySelectorAll<HTMLElement>('[data-fading]')];
 const since = async (run: () => Promise<unknown>): Promise<Move[]> => { moves = []; await run(); return moves.filter((m) => !m.cancelled); };
 const slid = (of: Move[]) => of.flatMap((m) => (m.frames[0].transform ? [[m.name, m.frames[0].transform]] : []));
 const cameIn = (of: Move[]) => of.flatMap((m) => (m.frames[0].opacity === 0 ? [m.name] : []));
@@ -24,10 +24,10 @@ const wentOut = (of: Move[]) => of.flatMap((m) => (m.frames.at(-1)!.opacity === 
 /** 줄의 높이는 10 이고 차례대로 놓인다. 칸은 0~100 만 보인다. */
 function boxOf(el: Element): DOMRect {
   const row = el as HTMLElement;
-  if (row.dataset.closing !== undefined) return new DOMRect(0, parseFloat(row.style.top) || 0, 50, 10);
+  if (row.dataset.fading !== undefined) return new DOMRect(0, parseFloat(row.style.top) || 0, 50, 10);
   const name = row.dataset.slides ?? row.dataset.panel ?? row.dataset.at;
   if (name === undefined) return new DOMRect(0, 0, 100, 100);
-  const all = [...document.querySelectorAll('[data-slides], [data-panel], [data-at]')].filter((n) => !n.closest('[data-closing]'));
+  const all = [...document.querySelectorAll('[data-slides], [data-panel], [data-at]')].filter((n) => !n.closest('[data-fading]'));
   return new DOMRect(0, all.indexOf(row) * 10 - scrolled + (drift[name] ?? 0), 50, 10);
 }
 
@@ -95,6 +95,20 @@ it('긴 목록에서는 화면 안의 줄만 들여다본다', async () => {
   const inner = vi.spyOn(Element.prototype, 'querySelectorAll');
   await show(<Rows by="2" rows={many.slice(1)} />);
   expect(inner.mock.contexts.filter((el) => (el as HTMLElement).dataset?.slides !== undefined).length, '보이는 열 줄과, 베끼는 떠나는 한 줄').toBeLessThanOrEqual(11);
+});
+it('빠지는 것은 이름표를 떼어도 보이던 바탕 그대로 옅어진다', async () => {
+  const sheet = document.head.appendChild(document.createElement('style'));
+  sheet.textContent = '[data-slides=a] { background-color: rgb(9, 8, 7); box-shadow: 0 0 1px red; }';
+  await show(<Rows by="1" rows={['a', 'b']} />);
+  await show(<Rows by="2" rows={['b']} />);
+  sheet.remove();
+  expect([ghosts()[0].style.backgroundColor, ghosts()[0].style.boxShadow]).toEqual(['rgb(9, 8, 7)', '0 0 1px red']);
+});
+it('빠진 줄의 자리에 새로 서는 줄은 목록의 바탕을 입어 두 글이 포개지지 않는다. 빈 자리에 서는 줄은 입지 않는다', async () => {
+  await show(<Rows by="1" rows={['a', 'b']} />);
+  const now = await since(() => show(<Rows by="2" rows={['x', 'b', 'y']} />));
+  const worn = now.filter((m) => m.frames[0].opacity === 0).map((m) => [m.name, m.frames[0].backgroundColor, m.frames.at(-1)!.backgroundColor]);
+  expect(worn).toEqual([['x', 'rgb(1, 2, 3)', 'rgb(1, 2, 3)'], ['y', undefined, undefined]]);
 });
 it('새 기록이 들어와 밀린 줄은 움직이지 않는다', async () => {
   await show(<Rows by="1" rows={['a', 'b']} />);
@@ -178,7 +192,7 @@ it('펴면 속은 옅게 나타나고 밑의 것만 미끄러진다. 접으면 �
 
 function Side({ scene, on }: { scene: string; on: string[] }): ReactElement | null {
   usePanelSlide(scene, on);
-  return on.length === 0 ? null : <div className="panels">{on.map((id) => <p key={id} data-panel={id}>{id}</p>)}</div>;
+  return on.length === 0 ? null : <div className="panels" style={{ overflowY: 'auto' }}>{on.map((id) => <p key={id} data-panel={id}>{id}</p>)}</div>;
 }
 it('켠 패널만 오른쪽에서 들어오고, 장면을 옮기면 밀지 않는다', async () => {
   await show(<Side scene="today" on={['a']} />);
@@ -191,6 +205,12 @@ it('끈 패널은 옅어지고 남은 패널은 미끄러진다', async () => {
   const now = await since(() => show(<Side scene="today" on={['b']} />));
   expect(wentOut(now)).toEqual(['a']);
   expect(slid(now)).toEqual([['b', 'translate(0px, 10px)']]);
+});
+it('화면 밖에 있던 패널은 이웃이 꺼지면 새로 켠 것처럼 옆에서 오지 않고 밑에서 함께 올라온다', async () => {
+  const many = Array.from({ length: 12 }, (_, i) => `p${i}`);
+  await show(<Side scene="today" on={many} />);
+  const now = await since(() => show(<Side scene="today" on={many.slice(1)} />));
+  expect(slid(now).find(([name]) => name === 'p10')).toEqual(['p10', 'translate(0px, 10px)']);
 });
 it('마지막 패널을 끄면 본문을 밀지 않는 칸에서 옅어지고, 다 옅어지면 칸도 없어진다', async () => {
   await show(<Side scene="today" on={['a']} />);
