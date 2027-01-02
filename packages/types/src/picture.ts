@@ -297,6 +297,16 @@ export interface DocAsks {
   words: string[];
 }
 
+/** GET /api/docs-health/docs/:id/runs — 에이전트 문서 하나의 30일치 실행. 모델마다의 값을 더하면 전체와 같다. */
+export interface DocRuns {
+  runs: number;
+  /** 모델을 실제 호출 기록에서 확인하지 못한 실행의 수. */
+  guessed: number;
+  weight: number;
+  /** 많이 쓴 것부터. 모르는 모델이면 model 이 null. */
+  models: Array<{ model: string | null; runs: number; weight: number }>;
+}
+
 /** 도구 하나를 쓴 요청. */
 export interface ToolTurn {
   sessionId: string;
