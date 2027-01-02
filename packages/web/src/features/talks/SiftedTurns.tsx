@@ -10,10 +10,11 @@ import type { ReactElement } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { TalkAsk, TalkCell, TalkToolTurn } from '@spyglass/types';
 import type { Sift } from '../../components/panels/talk-sift';
-import { clockName, usedName } from '../../components/picture/words';
+import { clockName, dayName, usedName } from '../../components/picture/words';
 import { usePrivacyAlias } from '../../lib/privacy-alias';
 import { viewKey } from '../../stores/view-store';
 import { readAsks, readToolTurns } from './talks-api';
+import { daysAgo } from './talks-words';
 import { stepName } from './TalkTurnView';
 import { useRead } from './use-talks';
 
@@ -65,6 +66,8 @@ export function SiftedTurns({ id, sift, cells, starts, again, openCell, onAll }:
   const rows = new Map(useToolTurns(id, grouped ? null : sift, 1, sift.of, again)?.map((r) => [r.place, r]));
   const count = countIn(sift.turns, starts);
   const left = cells.flatMap((_, i) => (count[i] > 0 ? [i] : []));
+  // 하루를 넘긴 대화는 시각만으로 어느 날인지 모른다.
+  const acrossDays = grouped && daysAgo(cells[0].at, cells.at(-1)!.at) !== 0;
   const firstAsk = (i: number): string => {
     const own = asks?.findLast((a) => a.at >= cells[i].at && a.at < (cells[i + 1]?.at ?? Infinity));
     return own ? privacy.input(own.text) : '';
@@ -76,13 +79,13 @@ export function SiftedTurns({ id, sift, cells, starts, again, openCell, onAll }:
         <span><button type="button" className="kit-btn text" onClick={onAll}>{t('ui:talks.sift.all')}</button></span>
       </div>
       {grouped && <p className="talks-why kit-sub kit-small kit-num">{t('ui:talks.sift.groups', { of: cells.length, n: left.length })}</p>}
-      <div className="talks-asks talks-sifted">
+      <div className="talks-asks talks-sifted" data-days={acrossDays || undefined}>
         {left.map((i) => {
           const { at, turnId, turns, weight } = cells[i];
           const nth = t('ui:talks.nth', { n: starts[i] });
           const [name, below] = turns > 1 ? [t('ui:talks.sift.title', { tool: sift.name, of: turns, n: count[i] }), firstAsk(i)]
             : [textOf(turnId), grouped ? nth : rows.get(starts[i])?.did.map((d) => stepName(privacy, d)).join(', ') ?? ''];
-          return <Row key={turnId} when={grouped ? clockName(at) : nth} name={name} below={below} end={usedName(weight)} onPick={() => openCell(i)} />;
+          return <Row key={turnId} when={acrossDays ? `${dayName(at)} ${clockName(at)}` : grouped ? clockName(at) : nth} name={name} below={below} end={usedName(weight)} onPick={() => openCell(i)} />;
         })}
       </div>
     </>

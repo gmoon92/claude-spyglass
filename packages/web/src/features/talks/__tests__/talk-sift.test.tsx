@@ -45,6 +45,8 @@ let here = '';
 let lateSteps: TalkTurnStep[] | null;
 /** 도구마다 첫 요청에서만 썼다고 한다. */
 let lone: boolean;
+/** 그림의 칸 사이. */
+let apart: number;
 const Spy = (): null => { const l = useLocation(); here = l.pathname; return null; };
 const settle = (): Promise<void> => act(async () => { await new Promise((r) => setTimeout(r, 20)); });
 const open = async (path: string): Promise<void> => {
@@ -70,6 +72,7 @@ beforeEach(async () => {
   (globalThis as unknown as { __setTestT: (t: typeof say) => void }).__setTestT(say);
   lateSteps = null;
   lone = false;
+  apart = 0;
   const ok = (data: unknown): Response => new Response(JSON.stringify({ success: true, data }), { status: 200 });
   vi.stubGlobal('fetch', vi.fn(async (input: string) => {
     const url = new URL(input, 'http://x');
@@ -78,7 +81,7 @@ beforeEach(async () => {
     switch (url.pathname) {
       case '/api/talks': return ok({ asOf: NOW, filling: false, rows: Object.keys(TALKS).map(talk), next: null });
       case '/api/talks/folds': return ok({ once: 0, given: 0 });
-      case '/api/picture/talk': return ok({ talkId: p.get('id'), live: false, cells: cellsOf(shape), tail: [], compactions: [], one: null, scale: null, marks: [] });
+      case '/api/picture/talk': return ok({ talkId: p.get('id'), live: false, cells: cellsOf(shape).map((c, i) => ({ ...c, at: c.at + i * apart })), tail: [], compactions: [], one: null, scale: null, marks: [] });
       case '/api/talks/turn': { const turn = turnOf(Number(p.get('turn')!.slice(1)), shape[0]); return ok(lateSteps ? { ...turn, steps: lateSteps } : turn); }
       case '/api/talks/asks': return ok({ rows: Array.from({ length: shape[0] }, (_, i) => shape[0] - i).filter((n) => n !== 7).map((n) => ({ id: `a${n}`, turnId: `t${n}`, at: NOW + n, text: `요청 ${n}` })) });
       case '/api/talks/tools': return ok({ tools: KINDS.map((kind): TalkTool => ({ key: kind, kind, name: null, calls: 1, failed: 0, ms: 1, turns: lone ? [1] : placesOf(kind, shape[0]) })), slowest: null, of: shape[0] });
@@ -228,6 +231,19 @@ it('거른 채 옅은 막대를 누르면 그 요청을 몇 번째라는 말 없
   expect(lines()).toHaveLength(1);
   await draw('t11');
   expect([lines().length, all('.talks-asks button').length]).toEqual([0, 10]);
+});
+
+it('며칠 이어진 대화의 묶음에는 날도 적는다', async () => {
+  await open('/sessions/big');
+  await press(tool('파일 고치기'));
+  const whens = (): string[] => lines().map((b) => b.querySelector('small')!.textContent!);
+  expect(whens()[0]).toMatch(/^\d+:\d+\s[AP]M$/);
+  apart = 5 * 3_600_000;
+  useViewStore.setState({ views: new Map() });
+  await open('/sessions/a');
+  await open('/sessions/big');
+  await press(tool('파일 고치기'));
+  expect(whens()[0]).toMatch(/^[A-Z][a-z]{2} \d+ \d+:\d+\s[AP]M$/);
 });
 
 it('요청이 하나인 대화는 거르지 않는다', async () => {

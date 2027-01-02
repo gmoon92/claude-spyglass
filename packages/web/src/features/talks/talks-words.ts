@@ -16,7 +16,7 @@ export type T = (key: string, vars?: Record<string, unknown>) => string;
 export const FIND_KINDS = ['mine', 'answer', 'decision', 'file'] as const satisfies readonly FindKind[];
 
 export const fileName = (path: string): string => path.split('/').at(-1) || path;
-const daysAgo = (at: number, now: number): number => {
+export const daysAgo = (at: number, now: number): number => {
   const day = (ms: number): number => { const d = new Date(ms); return Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()) / 86_400_000; };
   return day(now) - day(at);
 };

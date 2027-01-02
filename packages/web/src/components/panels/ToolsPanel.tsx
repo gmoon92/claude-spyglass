@@ -78,7 +78,7 @@ function Tools({ value, talkId }: { value: TalkTools; talkId: string }): ReactEl
   );
   return (
     <>
-      <p className="tool-what">{t('ui:panels.tool-what')}</p>
+      <p className="tool-say">{t('ui:panels.tool-say')}</p>
       <input
         type="text" {...PLAIN_FIELD} className="tool-find" value={typing ?? seek} placeholder={t('ui:panels.tool-find')} aria-label={t('ui:panels.tool-find')}
         onChange={(e) => { const composing = (e.nativeEvent as InputEvent).isComposing; setTyping(composing ? e.target.value : null); if (!composing) setSeek(e.target.value); }}
