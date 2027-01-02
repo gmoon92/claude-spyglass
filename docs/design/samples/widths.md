@@ -29,7 +29,7 @@
 | `@media (max-height: 700px)` | <!--n-->`.today-lead[data-ask] :is(code, .today-go, .today-line)` `.today-lead[data-ask] h1`<!--/n--> | <!--n-->today/today.css<!--/n--> |
 | `@media (max-width: 799px)` | <!--n-->`.today .today-limits` `.today .today-limits > span + span::before` `.today-lead .today-who`<!--/n--> | <!--n-->today/today.css<!--/n--> |
 | `@media (max-width: 959px)` | <!--n-->`.today-limits [data-gone]`<!--/n--> | <!--n-->today/today.css<!--/n--> |
-| `@media (max-width: 1099px)` | <!--n-->`.today[data-theme=clock] .today-limits` `.today[data-theme=clock] .today-limits > span + span::before`<!--/n--> | <!--n-->today/today.css<!--/n--> |
+| `@media (max-width: 1099px)` | <!--n-->`.today[data-theme=clock] .today-limits` `.today[data-theme=clock] .today-limits > span + span::before` `.trim` `.trim .trim-under h2` `.trim-stage` `.trim-under` `.trim-under > section`<!--/n--> | <!--n-->docs/trim/trim.css, today/today.css<!--/n--> |
 
 ## 코드가 묻는 조건
 
