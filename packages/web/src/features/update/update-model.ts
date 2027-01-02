@@ -95,7 +95,8 @@ export function resolveUpdateInfo(p: VersionPayloadLike | null | undefined): Upd
 export function mergeDesktop(server: UpdateInfo, desktop: unknown): UpdateInfo {
   if (!desktop || typeof desktop !== 'object') return server;
   const contract = fromContract(desktop, server.current);
-  if (contract) return contract;
+  // 끝난 것은 다시 뜬 서버만 안다. 앱은 늘 비워 보낸다.
+  if (contract) return { ...contract, done: contract.done ?? server.done };
   const d = desktop as { available?: unknown; version?: unknown; installing?: unknown };
   const version = typeof d.version === 'string' ? showTag(d.version) : server.version;
   if (d.installing === true) return { ...server, state: 'installing', version, action: 'app', phase: 'install', failure: null };
