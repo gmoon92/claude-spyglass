@@ -1364,6 +1364,7 @@
   "panels.tool-group.linked": "연결한 도구",
   "panels.tool-group.run": "명령",
   "panels.tool-group.search": "찾기",
+  "panels.tool-month-failed": "최근 30일 오류 {{n}}회",
   "panels.tool-no-match": "일치하는 도구가 없습니다",
   "panels.tool-none": "아직 쓴 도구가 없습니다",
   "panels.tool-one": "요청이 1개인 대화에서는 거르지 않습니다",

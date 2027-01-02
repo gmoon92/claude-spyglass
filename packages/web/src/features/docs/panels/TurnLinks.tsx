@@ -9,7 +9,7 @@ import { cutAt } from '../cut-at';
 
 const SHOWN = 5;
 
-export interface TurnLink { sessionId: string; turnId: string | null; at: number; text: string | null }
+export interface TurnLink { sessionId: string; turnId: string | null; at: number; text: string | null; /** 그 요청에서 실패한 횟수. 한 번이면 적지 않는다. */ times?: number }
 
 /** @param cut 더 있지만 여기까지만 받았다. */
 export function TurnLinks({ turns, cut }: { turns: readonly TurnLink[]; cut: boolean }): ReactElement {
@@ -22,7 +22,7 @@ export function TurnLinks({ turns, cut }: { turns: readonly TurnLink[]; cut: boo
       <ul className="panel-turns">
         {turns.slice(0, shown).map((r) => (
           <li key={`${r.sessionId} ${r.turnId ?? r.at}`}>
-            <Link to={historyPath(r.sessionId, r.turnId)}><span>{r.text === null ? t('ui:docs-detail.ask-gone') : hide.input(r.text)}</span><small>{dayWords(r.at)} {clockWords(r.at)}</small></Link>
+            <Link to={historyPath(r.sessionId, r.turnId)}><span>{r.text === null ? t('ui:docs-detail.ask-gone') : hide.input(r.text)}</span><small>{dayWords(r.at)} {clockWords(r.at)}{(r.times ?? 1) > 1 ? ` · ${t('ui:panels.tool-failed', { n: r.times })}` : null}</small></Link>
           </li>
         ))}
       </ul>

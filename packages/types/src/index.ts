@@ -149,7 +149,7 @@ export { FOG_FROM, LOW_FROM, lowOf, RAIN_FROM, seasonOf, skyAt, STUCK_GROUP_MS }
 export type { Season, Sky, StuckRun } from './weather';
 export type {
   AskSum, AsksWhole, AskWhy, DayAlive, DayAsk, DayAsks, DayDay, DayDays, DayHour, DayHours, DayPicture, DayRewind, DayRewindAnswer, DayTalks, DayUsed, DocAsk, DocAsks, DocCalledAsk, DocRuns, DocDay,
-  DocDays, DocRow, LoadedFile, PictureFrame, PictureMark, PictureScale, ClearMark, TalkMark, RewindAsk, RewindStep, TalkCell, TalkCompaction, TalkMini, TalkMiniCell, TalkMinis, TalkOneTurn, TalkShape, ToolTurn,
+  DocDays, DocRow, LoadedFile, PictureFrame, PictureMark, PictureScale, ClearMark, TalkMark, RewindAsk, RewindStep, TalkCell, TalkCompaction, TalkMini, TalkMiniCell, TalkMinis, TalkOneTurn, TalkShape, ToolErrorCounts, ToolErrors, ToolTurn,
   WeekLimit, WeekLimitSource,
 } from './picture';
 

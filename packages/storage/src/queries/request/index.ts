@@ -80,7 +80,7 @@ export {
   getProjectToolStats,
 } from './aggregate-tool';
 
-export { type ToolTurnRef, listToolTurns } from './tool-turns';
+export { type ToolTurnRef, listFailedTurns, listToolTurns } from './tool-turns';
 
 // 시계열 — 히트맵/선그래프
 export {

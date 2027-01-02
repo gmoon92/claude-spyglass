@@ -11,6 +11,8 @@ export interface PanelPlace {
   turnId?: string | null;
   /** 이 대화의 그 요청을 여는 주소. */
   turnPath?: (turnId: string) => string;
+  /** 그 도구(TalkTool.key)가 모든 대화에서 최근 30일에 실패한 요청들. 「문서」의 목록을 그대로 쓰고, 함께 온 수를 onCount 로 알린다. */
+  toolErrors?: (tool: string, onCount: (count: number) => void) => ReactNode;
   project?: string | null;
   /** 고른 기간. 시각은 ms. */
   from?: number;

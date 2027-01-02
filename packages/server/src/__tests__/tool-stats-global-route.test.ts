@@ -11,7 +11,8 @@
  */
 import { afterEach, beforeEach, describe, expect, it } from 'bun:test';
 import { Database } from 'bun:sqlite';
-import { createEvent, createRequest, createSession, runMigrations } from '@spyglass/storage';
+import { createEvent, createRequest, createSession, drainRecountQueue, getTalkTools, RECOUNT_KINDS, runMigrations } from '@spyglass/storage';
+import type { ToolErrors } from '@spyglass/types';
 import { sessionsRouter } from '../routes/sessions';
 import { apiRouter } from '../api';
 import { toolSource } from '../mcp-tool-name';
@@ -122,6 +123,64 @@ describe('GET /api/tool-stats/turns — 도구 하나를 쓴 요청', () => {
     failed('f2', 'Grep', now - 20_000, { is_interrupt: true });
     failed('f3', 'Edit', now - 20_000);
     expect(await turnsOf('tool=Grep&failed=1')).toEqual([['t1', '장바구니 고쳐 줘']]);
+  });
+
+  /** 배열이 아닌 답이라 따로 읽는다. */
+  const errorsOf = async (tool: string): Promise<ToolErrors> => {
+    const url = new URL(`http://localhost/api/tool-stats/errors?tool=${encodeURIComponent(tool)}`);
+    return ((await (sessionsRouter(new Request(url), db, url, url.pathname, 'GET') as Response).json()) as { data: ToolErrors }).data;
+  };
+
+  it('「대화」에서 누른 도구의 오류 수는 그 요청들의 횟수를 더한 것과 같다. 한 이름으로 묶인 도구를 모두 세고, 30일이 지난 것과 사람이 멈춘 것은 뺀다', async () => {
+    ask('p1', 't1', now - 50_000, '장바구니 고쳐 줘');
+    ask('p2', 't2', now - 30_000, '배포해 줘');
+    failed('f1', 'Edit', now - 45_000);
+    failed('f2', 'NotebookEdit', now - 40_000);
+    failed('f3', 'Edit', now - 20_000);
+    failed('f4', 'Edit', now - 19_000, { is_interrupt: true });
+    failed('f5', 'Edit', now - 31 * 86_400_000);
+    failed('f6', 'mcp__shop__find_item', now - 18_000);
+    const { count, turns } = await errorsOf('edit');
+    expect([count, turns.map((r) => [r.turnId, r.times, r.text])]).toEqual([3, [['t2', 1, '배포해 줘'], ['t1', 2, '장바구니 고쳐 줘']]]);
+    expect((await errorsOf('use shop find_item')).count).toBe(1);
+    expect(await errorsOf('run')).toEqual({ count: 0, turns: [] });
+    // 「문서」에서 연 목록도 같은 횟수를 적는다.
+    expect((await get('/api/tool-stats/turns?tool=Edit&failed=1')).map((r) => r.times)).toEqual([1, 1]);
+  });
+
+  it('요청이 50개를 넘으면 목록만 자르고 수는 모두 센다', async () => {
+    for (let i = 0; i < 52; i++) { ask(`p${i}`, `t${i}`, now - 900_000 + i * 1000, `요청 ${i}`); failed(`f${i}`, 'Bash', now - 900_000 + i * 1000 + 1); }
+    const { count, turns } = await errorsOf('run');
+    expect([count, turns.length, turns[0]!.turnId]).toEqual([52, 50, 't51']);
+  });
+
+  it('50개가 찬 뒤에 나온 실패도 목록에 든 요청의 것이면 그 횟수에 더한다', async () => {
+    for (let i = 0; i < 52; i++) { ask(`p${i}`, `t${i}`, now - 900_000 + i * 1000, `요청 ${i}`); failed(`f${i}`, 'Bash', now - 900_000 + i * 1000 + 1); failed(`g${i}`, 'Bash', now - 900_000 + i * 1000 + 2); }
+    const { count, turns } = await errorsOf('run');
+    expect([count, turns.length, turns.at(-1)!.turnId, new Set(turns.map((r) => r.times))]).toEqual([104, 50, 't2', new Set([2])]);
+  });
+
+  it('미리 받는 도구마다의 수는 그 도구를 펼친 목록의 수와 같다. 실패가 없는 도구는 없다', async () => {
+    ask('p1', 't1', now - 50_000, '장바구니 고쳐 줘');
+    for (const [i, tool] of ['Edit', 'NotebookEdit', 'Bash', 'mcp__shop__find_item'].entries()) failed(`f${i}`, tool, now - 40_000 + i);
+    failed('f8', 'Bash', now - 30_000, { is_interrupt: true });
+    failed('f9', 'Bash', now - 31 * 86_400_000);
+    // 몇 시간 전의 것은 시간마다 세어 둔 줄에서 읽는다.
+    failed('fa', 'Edit', now - 5 * 3_600_000);
+    while (drainRecountQueue(db, RECOUNT_KINDS) > 0);
+    const url = new URL('http://localhost/api/tool-stats/error-counts');
+    const { data } = (await (sessionsRouter(new Request(url), db, url, url.pathname, 'GET') as Response).json()) as { data: Record<string, number> };
+    expect(data).toEqual({ edit: 3, run: 1, 'use shop find_item': 1 });
+    for (const [key, n] of Object.entries(data)) expect((await errorsOf(key)).count).toBe(n);
+  });
+
+  it('누른 도구의 key 는 「대화」의 패널이 쓰는 것과 같다', async () => {
+    for (const [i, tool] of ['Edit', 'Bash', 'Grep', 'Skill', 'mcp__shop__find_item', 'ToolSearch'].entries()) { ask(`q${i}`, `u${i}`, now - 20_000 + i * 10, '요청'); failed(`g${i}`, tool, now - 20_000 + i * 10 + 1); }
+    const { tools } = getTalkTools(db, 'a1');
+    for (const key of ['edit', 'search', 'skill', 'use shop find_item', 'use ToolSearch']) {
+      expect(tools.find((r) => r.key === key)?.failed).toBe(1);
+      expect((await errorsOf(key)).count).toBe(1);
+    }
   });
 
   it('도구를 안 주면 400', async () => {

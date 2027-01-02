@@ -10,6 +10,8 @@ import { initialSSEState, useSSEStore } from '../../../stores/sse-store';
 import { useViewStore } from '../../../stores/view-store';
 import { LastWeekPanel } from '../LastWeekPanel';
 import { LimitPanel } from '../LimitPanel';
+import type { StatusPayload } from '../../../lib/status-api';
+import { limitsOf } from '../../../menubar/menubar-data';
 import { limitFoot } from '../limit-words';
 import { clockName, dayName } from '../../picture/words';
 
@@ -96,6 +98,15 @@ describe('한도', () => {
     expect(days().map((d) => d.disabled)).toEqual([false, false, false, false, false, true, true, true]);
     await act(async () => days()[1].click());
     expect(where()).toBe('/today/2026-10-06');
+  });
+  it('두 한도에 지난 시간의 눈금이 있다. 5시간 한도의 눈금은 메뉴 막대의 것과 같은 자리다', async () => {
+    given();
+    await show(<LimitPanel />);
+    const marks = [...host.querySelectorAll<HTMLElement>('.limit-line .meter i')].map((i) => i.style.insetInlineStart);
+    const status = { items: [{ id: 'limits', detail: { ...limits(), observed_at: NOW } }] } as unknown as StatusPayload;
+    expect(marks).toHaveLength(2);
+    expect(marks[1]).toBe('80%');
+    expect(marks[1]).toBe(`${limitsOf(status, NOW).find((l) => l.name === 'five')!.elapsed}%`);
   });
   it('앞 한도의 길이 있으면 겹치고 이맘때를 견준다. 길을 누르면 지난번의 그날로 간다', async () => {
     given();

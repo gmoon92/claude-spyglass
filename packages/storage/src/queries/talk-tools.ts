@@ -32,6 +32,8 @@ const placesOf = (db: Database, talkId: string): Place[] => turnStarts(db, talkI
 const placeAt = (places: Place[], at: number): Place | undefined => lastAtOrBefore(places, at) ?? places[0];
 const keyOf = (kind: TalkTool['kind'], name: string | null): string => (name === null ? kind : `${kind} ${name}`);
 const nameOfTool = (tool: string): string | null => (kindOf(tool) === 'use' ? nameOfCall(tool, {}, null) : null);
+/** 기록에 적힌 도구의 이름 → TalkTool.key. 고치는 도구 셋이 「수정」 하나이듯 여럿이 한 key 일 수 있다. */
+export const talkToolKey = (tool: string): string => keyOf(kindOf(tool), nameOfTool(tool));
 
 function failuresOf(db: Database, talkId: string, range: { fromTs?: number; toTs?: number } = {}): Failure[] {
   return getEventsByTypesInRange(db, { eventTypes: ['PostToolUseFailure'], sessionId: talkId, ...range, rareInSession: true, limit: FAILURES_MAX }).flatMap((e): Failure[] => {
@@ -86,7 +88,7 @@ export function getTalkToolTurns(db: Database, talkId: string, keys: readonly st
   const fromTs = from === 1 ? 0 : first.timestamp;
   const toTs = (places[to]?.timestamp ?? Number.MAX_SAFE_INTEGER) - 1;
   const wanted = new Set(keys);
-  const fits = (tool: string): boolean => wanted.has(keyOf(kindOf(tool), nameOfTool(tool)));
+  const fits = (tool: string): boolean => wanted.has(talkToolKey(tool));
 
   const done = db.query(`SELECT id, tool_name AS tool, timestamp AS at FROM requests WHERE ${DONE} AND timestamp >= ? AND timestamp <= ?`).all(talkId, fromTs, toTs) as Array<Pick<Done, 'id' | 'tool' | 'at'>>;
   const used = [
