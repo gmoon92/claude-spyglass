@@ -96,9 +96,3 @@ const unit = (n: number, name: string, digits = 0): string =>
 
 export const sizeName = (bytes: number): string => (bytes >= 1e9 ? unit(bytes / 1e9, 'gigabyte', 1) : unit(Math.max(1, Math.round(bytes / 1e6)), 'megabyte'));
 
-/** 「9분」, 「2시간」. 1분이 안 돼도 1분이다. */
-export function lastedName(ms: number): string {
-  const minutes = Math.max(1, Math.floor(ms / MINUTE_MS));
-  const [n, name] = minutes < 60 ? [minutes, 'minute'] : minutes < 1440 ? [Math.floor(minutes / 60), 'hour'] : [Math.floor(minutes / 1440), 'day'];
-  return new Intl.NumberFormat(getLocale(), { style: 'unit', unit: name, unitDisplay: 'long' }).format(n);
-}

@@ -84,6 +84,9 @@ export const UNDO_BUTTON_KEYS = {
   proxy: 'ui:settings-view.sheet.proxy-undo.button',
 } as const;
 
+/** 파일이 없을 때 서버가 주는 지문(server settings/backup-history MISSING_FINGERPRINT). */
+const NO_FILE = 'missing';
+
 /** 요약 문장 키 — 리터럴로 둬 언어리소스 검사가 찾는다. */
 const SENTENCE_KEYS = {
   register: 'ui:fix.hook-sentence',
@@ -217,11 +220,15 @@ export function InstallPreviewPanel({ t, hook, proxy, place, busy, error = null,
   const card = place ?? t('ui:settings-view.sheet.diagnostics-title');
   const hookUndoKey = retiredOnly ? UNDO_BUTTON_KEYS.retired : UNDO_BUTTON_KEYS.hooks;
   const undoKeys: string[] = [];
-  if (hook !== undefined) undoKeys.push(hookUndoKey);
-  if (proxy !== undefined) undoKeys.push(UNDO_BUTTON_KEYS.proxy);
-  const undoNote = undoKeys.length === 2
-    ? t(`${F}.undo-note-both`, { card, hooks: t(undoKeys[0]), proxy: t(undoKeys[1]) })
-    : t(`${F}.undo-note`, { card, button: t(undoKeys[0] ?? hookUndoKey) });
+  // 새로 만드는 파일은 백업이 없어 되돌리기 단추도 생기지 않는다.
+  if (hook !== undefined && hook?.fingerprint !== NO_FILE) undoKeys.push(hookUndoKey);
+  if (proxy !== undefined && proxy?.existed !== false) undoKeys.push(UNDO_BUTTON_KEYS.proxy);
+  const made = hook?.fingerprint === NO_FILE || proxy?.existed === false;
+  const undoNote = [
+    made ? t(`${F}.new-note`) : '',
+    undoKeys.length === 2 ? t(`${F}.undo-note-both`, { card, hooks: t(undoKeys[0]), proxy: t(undoKeys[1]) })
+      : undoKeys.length === 1 ? t(`${F}.undo-note`, { card, button: t(undoKeys[0]) }) : '',
+  ].filter(Boolean).join(' ');
 
   useEffect(() => { cancelRef.current?.focus(); }, []);
   useScreenEffect(() => {

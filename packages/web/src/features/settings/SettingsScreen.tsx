@@ -4,7 +4,7 @@
  * 줄과 주소는 settings-rows, 말은 settings-words 가 정한다. 여기서는 읽은 값과 누른 일을 잇는다.
  * 호출 흐름: App.AppRoutes → <SettingsScreen/> → PaneScreen · InstallPreviewPanel · CleanupDialog.
  */
-import { useEffect, useMemo, useState, type ReactElement } from 'react';
+import { useEffect, useMemo, useRef, useState, type ReactElement } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useLocation } from 'react-router-dom';
 import { useBack, useLeave, useStay } from '../../app/window/use-return';
@@ -18,7 +18,7 @@ import { usePrivacyAlias } from '../../lib/privacy-alias';
 import { setPrivacyMask } from '../../lib/privacy-mask';
 import { isInApp } from '../../lib/in-app';
 import { formatBytes } from '../../lib/settings-format';
-import { requestStatusRefresh, STATUS_VIEW, useStatus } from '../../lib/status-api';
+import { requestStatusRefresh, STATUS_VIEW, useStatus, type StatusPayload } from '../../lib/status-api';
 import { useSummon } from '../../lib/summon';
 import { useHelpStore } from '../../stores/help-store';
 import { useVersionStore } from '../../stores/version-store';
@@ -39,6 +39,9 @@ import { useAsyncResource } from './use-settings-diag';
 
 const COPIED_MS = 2_200;
 
+/** 항목마다의 까닭. 마지막 기록의 때처럼 늘 바뀌는 것은 뺀다. */
+const shapeOf = (status: StatusPayload | null): string => JSON.stringify(status?.items.map(({ id, reason }) => [id, reason]) ?? []);
+
 export function SettingsScreen(): ReactElement {
   const { t: translate, i18n } = useTranslation();
   const t = (key: string, vars?: Record<string, unknown>): string => translate(key, vars) as unknown as string;
@@ -49,6 +52,9 @@ export function SettingsScreen(): ReactElement {
   const back = useBack();
   const [toast, notify] = usePaneToast();
   const [copied, setCopied] = useState(false);
+  /** [다시 확인]을 누를 때의 모습. 다 읽으면 견주고 비운다. */
+  const asked = useRef<string | null>(null);
+  const [checked, setChecked] = useState<number | null>(null);
 
   const status = useStatus({ keepLastOnError: true });
   const bundle = useAsyncResource(fetchDiagnosticBundle, viewKey('settings-bundle'));
@@ -87,8 +93,15 @@ export function SettingsScreen(): ReactElement {
   };
   const recheck = (): void => {
     reload();
-    void useVersionStore.getState().recheckNow().then(requestStatusRefresh, () => undefined);
+    const was = shapeOf(status.data);
+    const reread = (): void => { asked.current = was; requestStatusRefresh(); };
+    void useVersionStore.getState().recheckNow().then(reread, reread);
   };
+  useEffect(() => {
+    if (asked.current === null || !status.data) return;
+    setChecked(asked.current === shapeOf(status.data) ? Date.now() : null);
+    asked.current = null;
+  }, [status.data]);
   const muteKinds = (kinds: readonly AlertKind[]): void => {
     const before = alerts?.muted ?? [];
     const change = (to: readonly AlertKind[], done?: () => void): void => {
@@ -107,7 +120,7 @@ export function SettingsScreen(): ReactElement {
       status: status.failed && status.data ? readView(STATUS_VIEW)?.at ?? null : null,
       storage: cleanup.failed && cleanup.storage ? readView(STORAGE_VIEW)?.at ?? null : null,
     },
-    bundle: bundle.data,
+    checked, bundle: bundle.data,
     act: {
       recheck, fix, retryAlerts,
       retryStatus: () => status.refresh({ fresh: true }),

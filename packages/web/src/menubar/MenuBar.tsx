@@ -14,6 +14,7 @@ import { clockName, dayName, usedName, weekdayName, weekdayShort } from '../comp
 import { blankOf, hasAny } from '../features/now/use-now-feed';
 import { useBeforePaint } from '../hooks/use-before-paint';
 import { useDesktopUpdate } from '../lib/desktop-update';
+import { lastedText } from '../lib/duration';
 import { getLocale } from '../lib/i18n-utils';
 import { usePrivacyAlias } from '../lib/privacy-alias';
 import { apart } from '../lib/same-names';
@@ -30,7 +31,6 @@ interface MenuBarBridge { resize: (height: number) => void; act: (name: Act, rou
 const bridge = (): MenuBarBridge | undefined => (window as unknown as { electronAPI?: { menuBar?: MenuBarBridge } }).electronAPI?.menuBar;
 const act = (name: Act, route?: string): void => bridge()?.act(name, route);
 
-const MINUTE_MS = 60_000;
 /** 첫 답을 기다리는 시간. 넘으면 받은 것만으로 먼저 뜬다. */
 const FIRST_WAIT_MS = 500;
 const TALKS_MAX = 3;
@@ -39,13 +39,6 @@ const NEAR_LIMIT = 85;
 
 const number = (options: Intl.NumberFormatOptions) => (n: number): string => new Intl.NumberFormat(getLocale(), options).format(n);
 const times = number({ maximumSignificantDigits: 2 });
-
-/** 「9분」, 「2시간」. 1분이 안 돼도 1분이다. */
-function lasted(ms: number): string {
-  const minutes = Math.max(1, Math.floor(ms / MINUTE_MS));
-  const [n, unit] = minutes < 60 ? [minutes, 'minute'] : minutes < 1440 ? [Math.floor(minutes / 60), 'hour'] : [Math.floor(minutes / 1440), 'day'];
-  return number({ style: 'unit', unit, unitDisplay: 'long' })(n);
-}
 
 /** 오늘이면 「11:20」, 아니면 앞에 요일이나 날짜를 붙인다. */
 const clock = (at: number, now: number, other: (at: number) => string): string =>
@@ -183,7 +176,7 @@ function Ask({ ask, name, at, more }: { ask: NowWaiting; name: string; at: numbe
   return (
     <div className="menubar-ask">
       <button type="button" className="menubar-asked" onClick={openTalk}>
-        <span className="who"><Icon name="waiting" /><span>{name}</span><b>{t('ui:menubar.waited', { time: lasted(at - ask.at) })}</b></span>
+        <span className="who"><Icon name="waiting" /><span>{name}</span><b>{t('ui:menubar.waited', { time: lastedText(at - ask.at) })}</b></span>
         {ask.kind === 'question' ? <>
           <strong>{text ?? t('ui:now.pick.head')}</strong>
           {choices.map((choice) => <span key={choice} className="choice">{choice}</span>)}
