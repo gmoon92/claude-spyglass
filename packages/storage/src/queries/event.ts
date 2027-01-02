@@ -209,6 +209,12 @@ export function getLatestCompactionAt(db: Database, sessionId: string): number |
   return row?.ts ?? null;
 }
 
+/** 압축이 있었던 때, 앞선 것부터. 시작과 끝이 모두 들 수 있다. 호출자: usage/context-basis.ts */
+export function getCompactionCuts(db: Database, sessionId: string): number[] {
+  return getEventsByTypesInRange(db, { eventTypes: ['PreCompact', 'SessionStart'], sessionId, rareInSession: true, limit: 2_000 })
+    .filter((e) => e.event_type === 'PreCompact' || e.source === 'compact').map((e) => e.timestamp).reverse();
+}
+
 export function getEventStats(db: Database): { event_type: string; count: number }[] {
   return db.query(
     'SELECT event_type, COUNT(*) as count FROM claude_events GROUP BY event_type ORDER BY count DESC'

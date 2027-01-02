@@ -34,6 +34,7 @@ if (process.env.SPYGLASS_TEST_REAL_HOME !== '1' && !process.env.SPYGLASS_TEST_HO
   delete process.env.SPGLASS_DB_PATH;
   delete process.env.SPYGLASS_PID_FILE;
   delete process.env.SPYGLASS_DAEMON_LOG;
+  delete process.env.CLAUDE_CONFIG_DIR;
 }
 
 function setProcessHome(home: string): void {

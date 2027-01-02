@@ -624,6 +624,7 @@ export {
   DEFAULT_MAX_TOKENS,
   EXTENDED_MAX_TOKENS,
 } from './domain/model-limits';
+export { basisReader, type BasisCall } from './queries/usage/context-basis';
 export { projectRoot } from './runtime/project-root';
 
 // =============================================================================

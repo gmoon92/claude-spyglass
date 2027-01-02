@@ -107,26 +107,19 @@ export function getModelMaxTokens(
   anthropicBeta?: string | null,
 ): number {
   if (!model) return DEFAULT_MAX_TOKENS;
+  // 1M opt-in 이면 관측을 읽지 않는다.
+  if (isExtended(model, anthropicBeta)) return EXTENDED_MAX_TOKENS;
+  // 시드가 운영 한도보다 작게 잡혀 있어도 그 모델로 들어온 요청이 시드를 넘었으면 그 관측치가 한도의 최소 보장값이다.
+  return Math.max(getModelOwnLimit(db, model), getObservedMaxCached(db, model));
+}
 
-  // 1) [1m] suffix — 클라이언트 명시 opt-in, 최우선
-  if (/\[1m\]/i.test(model)) return EXTENDED_MAX_TOKENS;
+/** 명시 suffix 가 최우선, 그다음 anthropic-beta 헤더(Anthropic 만 의미). */
+const isExtended = (model: string, beta?: string | null): boolean => /\[1m\]/i.test(model) || !!beta?.includes(CONTEXT_1M_BETA);
 
-  // 2) anthropic-beta 헤더 기반 1M opt-in (Anthropic만 의미)
-  if (anthropicBeta && anthropicBeta.includes(CONTEXT_1M_BETA)) return EXTENDED_MAX_TOKENS;
-
-  // 3) 시드 매칭(최장 우선) — 미매칭이면 DEFAULT를 시드로 사용
-  const rows = ensureSeedCache(db);
-  let seed = DEFAULT_MAX_TOKENS;
-  for (const row of rows) {
-    if (model.includes(row.pattern)) { seed = row.max_tokens; break; }
-  }
-
-  // 4) 요청 페이로드 관측치 — exact model 매칭, TTL 캐시.
-  //    시드가 운영 한도보다 작게 잡혀 있어도 실제로 그 모델로 들어온 요청이 시드를 초과하면
-  //    그 관측치가 곧 한도의 최소 보장값. max()로 묶어 시드와 관측 양쪽을 모두 만족시킨다.
-  const observed = getObservedMaxCached(db, model);
-
-  return Math.max(seed, observed);
+/** 관측으로 올리지 않은 한도 — 시드의 최장 매칭, 없으면 DEFAULT. 자동 압축 기준은 이것을 넘지 못한다(domain/context-basis.ts). */
+export function getModelOwnLimit(db: Database, model: string, anthropicBeta?: string | null): number {
+  if (isExtended(model, anthropicBeta)) return EXTENDED_MAX_TOKENS;
+  return ensureSeedCache(db).find((row) => model.includes(row.pattern))?.max_tokens ?? DEFAULT_MAX_TOKENS;
 }
 
 /**
