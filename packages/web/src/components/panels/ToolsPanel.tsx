@@ -1,26 +1,26 @@
 /**
- * components/panels/ToolsPanel.tsx — 도구와 걸린 시간(K17)
+ * components/panels/ToolsPanel.tsx — 도구와 걸린 시간(K17), 도구로 거르기
  *
- * 이 대화가 무엇을 많이 했고 무엇이 오래 걸렸나. 막대는 잰 시간 가운데 그 도구의 몫이다.
- * 스킬, 맡긴 일, 물음은 걸린 시간을 모르므로 횟수만 적고 막대를 그리지 않는다.
+ * 이 대화가 무엇을 많이 했고 무엇이 오래 걸렸나. 막대는 그 도구를 쓴 요청의 수다. 누르면 가운데의 그림과 목록에 그 요청만 남는다(talk-sift).
+ * 스킬, 맡긴 일, 물음은 걸린 시간을 모르므로 적지 않는다. 요청이 하나면 거를 것이 없어 누르지 못한다.
  */
 import { useState, type ReactElement } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router-dom';
 import type { TalkTool, TalkTools } from '@spyglass/types';
 import { sessionTurnPath } from '../../app/browse-route';
+import { useBeforePaint } from '../../hooks/use-before-paint';
 import { timeText, type TimeUnit } from '../../lib/duration';
+import { PLAIN_FIELD } from '../../lib/plain-field';
 import { usePrivacyAlias } from '../../lib/privacy-alias';
+import { useKept, viewKey } from '../../stores/view-store';
 import { PanelRead } from './PanelRead';
+import { unfoldPanels, useNarrow } from './panels-store';
+import { groupName, groupOf, TOOL_GROUPS, toggleSift, toolName, useSift } from './talk-sift';
 import type { PanelPlace } from './types';
 
 /** 처음에 보이는 줄. 나머지는 펼친다. */
 const ROWS = 6;
-
-const KINDS: Record<Exclude<TalkTool['kind'], 'use'>, string> = {
-  run: 'ui:panels.tool-run', edit: 'ui:panels.tool-edit', write: 'ui:panels.tool-write', read: 'ui:panels.tool-read', search: 'ui:panels.tool-search',
-  skill: 'ui:panels.tool-skill', agent: 'ui:panels.tool-agent', question: 'ui:panels.tool-question',
-};
 
 /** 「9분 12초」. 1초가 안 되면 소수 한 자리까지. */
 export function tookName(ms: number): string {
@@ -42,32 +42,71 @@ export function ToolsPanel({ place }: { place: PanelPlace }): ReactElement | nul
   );
 }
 
-function Tools({ value: { tools, slowest }, talkId }: { value: TalkTools; talkId: string }): ReactElement {
+function Tools({ value, talkId }: { value: TalkTools; talkId: string }): ReactElement {
   const { t } = useTranslation();
   const { masked } = usePrivacyAlias();
+  const narrow = useNarrow();
   const [all, setAll] = useState(false);
-  const spent = tools.reduce((sum, tool) => sum + (tool.ms ?? 0), 0);
-  const left = tools.length - ROWS;
-  const nameOf = ({ kind, name }: Pick<TalkTool, 'kind' | 'name'>): string => (kind === 'use' ? name ?? '' : t(KINDS[kind]));
+  const [seek, setSeek] = useState('');
+  // 한글을 치는 중의 글자로는 찾지 않는다(PaneSearch 와 같다).
+  const [typing, setTyping] = useState<string | null>(null);
+  // 가운데의 목록(TalkBody)과 같은 값을 본다. 따로 쥐면 새 기록이 올 때 두 수가 어긋난다.
+  const [kept, put] = useKept<TalkTools>(viewKey('talk-tools', talkId));
+  useBeforePaint(() => put(value), [value]);
+  const { tools, slowest, of } = kept ?? value;
+  const pick = useSift(talkId);
 
+  const word = seek.trim().toLowerCase();
+  const picked = pick && 'tool' in pick ? tools.find((tool) => tool.key === pick.tool) : undefined;
+  const group = pick && 'group' in pick ? pick.group : picked ? groupOf(picked) : null;
+  const fits = tools.filter((tool) => (word ? toolName(t, tool).toLowerCase().includes(word) : group === null || groupOf(tool) === group))
+    .sort((a, b) => b.turns.length - a.turns.length);
+  const shown = all || word || group ? fits : fits.slice(0, ROWS);
+  const most = Math.max(1, ...fits.map((tool) => tool.turns.length));
+  const canSift = of > 1;
+  const choose = (tool: TalkTool): void => {
+    // 좁은 창에서는 패널이 남은 요청을 덮는다.
+    if (toggleSift(talkId, { tool: tool.key }) && narrow) unfoldPanels(false);
+  };
+
+  const row = (tool: TalkTool): ReactElement => (
+    <>
+      <span className="panel-pair"><b>{toolName(t, tool)}</b><span>{of > 0 && t('ui:panels.tool-asks', { n: tool.turns.length.toLocaleString(), count: tool.turns.length })}</span></span>
+      {of > 0 && <span className="meter"><b style={{ width: `${(tool.turns.length / most) * 100}%` }} /></span>}
+      <small>{[t('ui:panels.times', { n: tool.calls.toLocaleString() }), tool.failed > 0 && t('ui:panels.tool-failed', { n: tool.failed }), tool.ms ? tookName(tool.ms) : null].filter(Boolean).join(' · ')}</small>
+    </>
+  );
   return (
     <>
+      <p className="tool-what">{t('ui:panels.tool-what')}</p>
+      <input
+        type="text" {...PLAIN_FIELD} className="tool-find" value={typing ?? seek} placeholder={t('ui:panels.tool-find')} aria-label={t('ui:panels.tool-find')}
+        onChange={(e) => { const composing = (e.nativeEvent as InputEvent).isComposing; setTyping(composing ? e.target.value : null); if (!composing) setSeek(e.target.value); }}
+        onCompositionEnd={(e) => { setTyping(null); setSeek(e.currentTarget.value); }}
+        onKeyDown={(e) => {
+          // 적은 것이 있으면 Esc 는 그것만 지운다. 거른 것까지 함께 풀지 않는다.
+          if (e.key !== 'Escape' || !seek || e.nativeEvent.isComposing) return;
+          e.stopPropagation();
+          setSeek('');
+        }}
+      />
+      <div className="tool-groups" role="group" aria-label={t('ui:panels.tool-title')}>
+        {TOOL_GROUPS.map((g) => <button key={g} type="button" aria-pressed={g === group} disabled={!canSift || !tools.some((tool) => groupOf(tool) === g)} onClick={() => { setSeek(''); toggleSift(talkId, { group: g }); }}>{groupName(t, g)}</button>)}
+      </div>
       <ul className="tool-rows">
-        {(all ? tools : tools.slice(0, ROWS)).map((tool) => (
-          <li key={`${tool.kind} ${tool.name ?? ''}`}>
-            <div className="panel-pair">
-              <span>{nameOf(tool)}<small>{t('ui:panels.times', { n: tool.calls.toLocaleString() })}{tool.failed > 0 && ` · ${t('ui:panels.tool-failed', { n: tool.failed })}`}</small></span>
-              {tool.ms ? <b>{tookName(tool.ms)}</b> : null}
-            </div>
-            {tool.ms ? <div className="meter"><b style={{ width: `${(tool.ms / spent) * 100}%` }} /></div> : null}
+        {shown.map((tool) => (
+          <li key={tool.key}>
+            {canSift && tool.turns.length > 0 ? <button type="button" aria-pressed={tool === picked} onClick={() => choose(tool)}>{row(tool)}</button> : <div>{row(tool)}</div>}
           </li>
         ))}
       </ul>
-      {left > 0 && !all && <button type="button" className="panel-do" onClick={() => setAll(true)}>{t('ui:panels.more', { n: left })}</button>}
+      {shown.length === 0 && <p className="panel-say">{t('ui:panels.tool-no-match')}</p>}
+      {fits.length > shown.length && <button type="button" className="panel-do" onClick={() => setAll(true)}>{t('ui:panels.more', { n: fits.length - shown.length })}</button>}
+      {of === 1 && <p className="panel-say">{t('ui:panels.tool-one')}</p>}
       {slowest && (
         <Link className="tool-slow" to={sessionTurnPath(talkId, slowest.turnId)}>
           <small>{t('ui:panels.tool-slowest')}</small>
-          <span className="panel-pair"><span>{masked ? nameOf({ kind: slowest.kind, name: null }) : slowest.name}</span><b>{tookName(slowest.ms)}</b></span>
+          <span className="panel-pair"><span>{masked ? toolName(t, { kind: slowest.kind, name: null }) : slowest.name}</span><b>{tookName(slowest.ms)}</b></span>
         </Link>
       )}
     </>

@@ -38,6 +38,8 @@ export interface PictureProps<K extends PictureKind> {
   onOpen?: (item: PictureItem) => void;
   /** 밖(목록, 찾기)에서 고른 것. 바뀔 때마다 따른다. */
   pick?: Picked | null;
+  /** 거르고 남은 요청의 칸(첫 차례의 id). 나머지는 바탕에 가깝게 옅어진다. null 이면 거르지 않았다. 대화의 그림에만 준다. */
+  lit?: readonly string[] | null;
   /** 위에 얹힌 것이 덮는 너비. 바뀌면 있던 그림에 알리기만 한다. 안 주면 칸 안에 그린다. */
   inset?: Partial<Inset>;
   /** 되감기. 하루 그림에만 준다. data 도 그 시각까지로 잘라 준다. */
@@ -56,6 +58,7 @@ interface Live<K extends PictureKind> {
   inset: Inset | undefined;
   dark: boolean;
   pick: Picked | null;
+  lit: readonly string[] | null;
   text: PictureText;
   /** 눈금의 글. 이것이 바뀌면(언어) 새로 그린다 — 값이 같으면 테마는 글만 바뀐 것을 모른다. */
   word: object;
@@ -85,7 +88,7 @@ function placeOf(handle: PictureHandle<never>, { kind, id, at }: PictureItem, { 
 /** 화면이 바뀌는 동안 잠깐 재어지는 작은 크기. 테마의 하루 그림은 여기서 던질 수 있고, 한 번 던지면 비어 남는다. */
 const DAY_LEAST = 64;
 
-export function Picture<K extends PictureKind>({ kind, data, label, onOpen, pick, inset: given, rewind, note }: PictureProps<K>) {
+export function Picture<K extends PictureKind>({ kind, data, label, onOpen, pick, lit = null, inset: given, rewind, note }: PictureProps<K>) {
   const { t } = useTranslation();
   const { name: theme, pictures, unread, dark, attributes } = useTheme();
   const { asking, ask } = useReconnect();
@@ -179,8 +182,8 @@ export function Picture<K extends PictureKind>({ kind, data, label, onOpen, pick
     if (!live.current) {
       const at = (pace.current ??= paceNow());
       attempt(pictures, () => {
-        const handle = pictures[kind](stage.current!, values, { ...size, inset: insetGiven, dark, pick: shownPick, pace: at, motion: at !== 'still', seat: seatLabels, text });
-        live.current = { handle, pictures, kind, values, size, inset: insetGiven, dark, pick: shownPick, text, word };
+        const handle = pictures[kind](stage.current!, values, { ...size, inset: insetGiven, dark, pick: shownPick, lit, pace: at, motion: at !== 'still', seat: seatLabels, text });
+        live.current = { handle, pictures, kind, values, size, inset: insetGiven, dark, pick: shownPick, lit, text, word };
       });
       return;
     }
@@ -192,13 +195,14 @@ export function Picture<K extends PictureKind>({ kind, data, label, onOpen, pick
       ...(at.inset !== laidOut && { inset: laidOut }),
       ...(at.dark !== dark && { dark }),
       ...(at.pick !== shownPick && { pick: shownPick }),
+      ...(at.lit !== lit && { lit }),
       ...(at.text !== text && { text }),
     };
     attempt(pictures, () => {
       if (Object.keys(changed).length) at.handle.set(changed);
       if (at.values !== values) at.handle.update(values);
     });
-    Object.assign(at, { values, size, inset: laidOut, dark, pick: shownPick, text });
+    Object.assign(at, { values, size, inset: laidOut, dark, pick: shownPick, lit, text });
   });
   useBeforePaint(seat);
   // 처음에는 솟아오르며 자리를 잡는다. 다 선 뒤에 한 번 더 맞춘다.

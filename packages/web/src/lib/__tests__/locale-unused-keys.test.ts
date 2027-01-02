@@ -147,6 +147,8 @@ export function dynamicValues(src: string): Record<string, string[]> {
     'ui:anomaly.context-saturation.': [...cross(['warn', 'critical'], ['label', 'tooltip', 'modal']), ...cross(['awaiting'], ['label', 'tooltip'])],
     // app/window/WindowHead.tsx: 기간(FRAME_RANGES)
     'ui:frame.': ['day', 'week', 'month'],
+    // components/panels/talk-sift.ts: 도구의 종류(TOOL_GROUPS)
+    'ui:panels.tool-group.': ['file', 'run', 'search', 'agent', 'linked'],
     // hooks/use-tooltip.tsx: data-*-tooltip 값 → <ns>.<값>.title/.desc
     'ui:cache-panel.': cross(attr('cache-panel'), ['title', 'desc']),
     'ui:stat-tooltip.': cross([...attr('stat'), ...attr('ctx')], ['title', 'desc']),

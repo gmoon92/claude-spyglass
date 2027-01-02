@@ -6,9 +6,10 @@
  */
 import { useRef, useState, type ReactElement, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
-import type { AgainResponse, Talk, TalkStepPart, TalkTurn, TalkTurnStep, TurnAsk } from '@spyglass/types';
+import type { AgainResponse, Talk, TalkStepPart, TalkTool, TalkTurn, TalkTurnStep, TurnAsk } from '@spyglass/types';
 import { againPath } from '../../app/browse-route';
 import { useLeave } from '../../app/window/use-return';
+import { isDoneWith } from '../../components/panels/talk-sift';
 import { clockName, momentName, usedName } from '../../components/picture/words';
 import { useBeforePaint } from '../../hooks/use-before-paint';
 import { copyTarget } from '../../lib/copy-target';
@@ -30,7 +31,7 @@ const FILES = new Set<TalkTurnStep['kind']>(['read', 'edit', 'write']);
 /** 이만큼 나눠 일했으면 왜 많이 썼는지 말할 거리가 된다. */
 const SPLIT = 3;
 
-const nameOf = (privacy: PrivacyAlias, { kind, name }: TalkTurnStep): string => (FILES.has(kind) ? privacy.path(name) : privacy.content(name));
+export const stepName = (privacy: PrivacyAlias, { kind, name }: Pick<TalkTurnStep, 'kind' | 'name'>): string => (FILES.has(kind) ? privacy.path(name) : privacy.content(name));
 
 /** 문서에 넣을 글이라 `이름` 꼴의 표가 들어 있다. 화면에서만 코드로 그린다. */
 const codeWords = (text: string): ReactNode[] => text.split(/`([^`\n]+)`/).map((part, i) => (i % 2 === 1 ? <code key={i}>{part}</code> : part));
@@ -86,20 +87,20 @@ function StepBody({ id, step }: { id: string; step: TalkTurnStep }): ReactElemen
   return <div className="talks-step-body">{side(t('ui:talks.step-body.given'), body.given)}{side(t('ui:talks.step-body.got'), body.got)}</div>;
 }
 
-function Step({ id, step, first }: { id: string; step: TalkTurnStep; /** 이 오류가 처음 난 줄인가. */ first: boolean }): ReactElement {
+function Step({ id, step, first, fits }: { id: string; step: TalkTurnStep; /** 이 오류가 처음 난 줄인가. */ first: boolean; /** 거르려고 고른 도구인가. */ fits: boolean }): ReactElement {
   const { t } = useTranslation();
   const privacy = usePrivacyAlias();
   const [asked, setAsked] = useState(false);
   const open = asked && !privacy.masked;
   const line = (
     <>
-      <b>{t(`ui:talks.step.${step.kind}`)}</b><span>{nameOf(privacy, step)}</span>
+      <b>{t(`ui:talks.step.${step.kind}`)}</b><span>{stepName(privacy, step)}</span>
       {step.error !== null && <em>{t('ui:talks.turn.stuck')}</em>}
       {step.ms !== null && <small className="kit-num">{tookText(step.ms)}</small>}
     </>
   );
   return (
-    <div className="step" data-stuck={step.error !== null || undefined}>
+    <div className="step" data-stuck={step.error !== null || undefined} data-fits={fits || undefined}>
       {privacy.masked ? <p className="talks-did">{line}</p> : <button type="button" className="talks-did" aria-expanded={open} onClick={() => setAsked(!open)}>{line}</button>}
       {open ? <StepBody id={id} step={step} /> : step.error && <code>{privacy.content(step.error)}</code>}
       {step.error && step.wall && first && <Wall wall={step.wall} error={step.error} />}
@@ -154,16 +155,18 @@ function Notices({ rows }: { rows: TalkTurn['notices'] }): ReactElement {
 }
 
 /** 내 말 하나와 그 뒤의 일. 도중의 말은 한 자리에 선다. 그 뒤의 일이 접혀 있으면 펼 때 나온다. */
-function PartWay({ id, part, turn, words, tied, below }: { id: string; part: Part; turn: TalkTurn; words: readonly string[]; /** 뒤에 이어 보낸 말이 있나. */ tied: boolean; /** 답으로 가기. 답이 여기 없을 때만 있다. */ below?: () => void }): ReactElement {
+function PartWay({ id, part, turn, words, tools, tied, below }: { id: string; part: Part; turn: TalkTurn; words: readonly string[]; tools: readonly TalkTool[]; /** 뒤에 이어 보낸 말이 있나. */ tied: boolean; /** 답으로 가기. 답이 여기 없을 때만 있다. */ below?: () => void }): ReactElement {
   const { t } = useTranslation();
   const privacy = usePrivacyAlias();
-  const [all, setAll] = useState(false);
   const { ask, midway } = part;
+  const fits = (step: TalkTurnStep): boolean => isDoneWith(tools, step);
+  // 거르려고 고른 도구가 접힌 데에만 있으면 펴 둔다. 접어 두면 쓰지 않은 요청처럼 보인다.
+  const [all, setAll] = useState(() => part.steps.findIndex(fits) >= STEPS);
   const steps = all ? part.steps : part.steps.slice(0, STEPS);
   const hidden = part.steps.length - steps.length;
   const rest = hidden + (tied ? 0 : turn.more);
   const many = turn.asks.length > 1;
-  const rows: Array<{ at: number; row: ReactElement }> = steps.map((s) => ({ at: s.at, row: <Step key={s.id} id={id} step={s} first={isFirst(turn.steps, s)} /> }));
+  const rows: Array<{ at: number; row: ReactElement }> = steps.map((s) => ({ at: s.at, row: <Step key={s.id} id={id} step={s} first={isFirst(turn.steps, s)} fits={fits(s)} /> }));
   const put = (at: number, row: ReactElement): void => { const to = rows.findIndex((r) => r.at > at); rows.splice(to < 0 ? rows.length : to, 0, { at, row }); };
   const late: ReactElement[] = [];
   const edge = hidden > 0 ? part.steps[steps.length].at : Infinity;
@@ -212,7 +215,7 @@ function NoAnswer({ turn, working, onNext }: { turn: TalkTurn; working: boolean;
   return <div className="none kit-sub">{t(turn.end === 'stopped' ? 'ui:talks.turn.stopped' : isWorkOnly ? 'ui:talks.turn.worked' : 'ui:talks.turn.no-answer')}</div>;
 }
 
-export function TurnWay({ id, turn, talk, words, onNext }: { id: string; turn: TalkTurn; talk: Talk | null; words: readonly string[]; onNext: (() => void) | undefined }): ReactElement {
+export function TurnWay({ id, turn, talk, words, tools, onNext }: { id: string; turn: TalkTurn; talk: Talk | null; words: readonly string[]; /** 거르려고 고른 도구. */ tools: readonly TalkTool[]; onNext: (() => void) | undefined }): ReactElement {
   const { t } = useTranslation();
   const privacy = usePrivacyAlias();
   const end = useRef<HTMLDivElement>(null);
@@ -225,7 +228,7 @@ export function TurnWay({ id, turn, talk, words, onNext }: { id: string; turn: T
     <div className="talks-way">
       {parts.map((part, i) => {
         const tied = part.ask !== null && i < parts.length - 1;
-        return <PartWay key={part.ask?.turnId ?? 'auto'} id={id} part={part} turn={turn} words={words} tied={tied} below={tied && isBelow ? toEnd : undefined} />;
+        return <PartWay key={part.ask?.turnId ?? 'auto'} id={id} part={part} turn={turn} words={words} tools={tools} tied={tied} below={tied && isBelow ? toEnd : undefined} />;
       })}
       <div ref={end} className="talks-end">
         {last && talk?.waiting ? <div className="asks"><Waiting ask={talk.waiting} /></div>

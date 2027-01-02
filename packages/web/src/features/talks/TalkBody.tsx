@@ -3,17 +3,19 @@
  *
  * 차례를 고르면 그림은 띠가 되고 밑에 그 차례가 열린다. 긴 대화는 그림의 한 칸에 차례가 여럿이라, 그때는 그 칸의 내 말을 먼저 고른다.
  * 차례가 하나뿐인 대화는 그림에 읽을 것이 없어 작은 그림과 그 차례를 바로 보인다.
+ * 도구 패널에서 도구를 고르면 그림은 쓴 요청만 밝고, 밑에는 그 요청만 남는다(SiftedTurns). 이전과 다음도 남은 것만 넘긴다.
  * 원본 기록이 정리된 대화는 남은 합계만, 내 요청이 기록에 없는 대화는 남은 사용량과 도구를 보인다.
  *
  * 호출 흐름: TalksScreen → <TalkBody key={대화}/> → TalkTurnView.
  */
-import { useRef, useState, type ReactElement, type UIEvent } from 'react';
+import { useEffect, useMemo, useRef, useState, type ReactElement, type UIEvent } from 'react';
 import { useTranslation } from 'react-i18next';
-import type { Talk, TalkCell, TalkCompaction, TalkShape, TalkTurn } from '@spyglass/types';
+import type { Talk, TalkCell, TalkCompaction, TalkShape, TalkTool, TalkTurn } from '@spyglass/types';
 import type { PaneLink } from '../../components/pane/PaneScreen';
 import { NewTurns } from '../../components/panels/follow/NewTurns';
 import { useFollow } from '../../components/panels/follow/use-follow';
 import { onPanels, togglePanel, unfoldPanels, usePanelsBeside, usePanelsStore } from '../../components/panels/panels-store';
+import { dropSift, siftOf, useSift } from '../../components/panels/talk-sift';
 import { Icon } from '../../components/kit/Icon';
 import { Picture } from '../../components/picture/Picture';
 import { miniWeight } from '../../components/picture/values';
@@ -25,6 +27,7 @@ import { useScreenEffect } from '../../lib/screen-visible';
 import { fetchSessionSummary, type SessionCleaned, type SessionSummaryFacts } from '../../lib/session-summary-api';
 import { useTalkApp } from '../../lib/talk-app';
 import { viewKey } from '../../stores/view-store';
+import { countIn, SiftedCell, SiftedTurns, useToolTurns } from './SiftedTurns';
 import { CopyButton, Facts, Waiting, type Fact } from './talk-parts';
 import { readAsks, readShape, readTools, readTurn, type Gone } from './talks-api';
 import { modelName, percent, spanText, timesOf, type T } from './talks-words';
@@ -37,6 +40,7 @@ const KINDS = [['input', 'ui:today.kind-input'], ['cacheWrite', 'ui:today.kind-c
 /** 이 대화가 만들고 고친 것의 패널(K24). */
 const MADE_PANEL = 'made';
 const NO_TURNS: readonly string[] = [];
+const NO_TOOLS: readonly TalkTool[] = [];
 /** 맨 위나 맨 아래에서 이 안이면 끝에 있는 것으로 본다. */
 const EDGE = 40;
 
@@ -83,12 +87,44 @@ export function TalkBody({ id, talk, name, absent, topToday, turn, cell, asks, w
   const openCell = (i: number): void => { if (cells[i]) onTurn(cells[i].turnId, cells[i].turns > 1); };
   const at = turn === null ? -1 : cell ? cells.findIndex((c) => c.turnId === turn) : cellOf(starts, cells, turn, one);
   const listed = cell && only === null ? cells[at] : undefined;
+
+  // 도구로 거르기. 그림의 밝은 칸, 목록, 이전과 다음이 모두 sift.turns 에서 나온다.
+  const pick = useSift(id);
+  const sifting = pick !== null && cells.length > 0 && only === null;
+  const tools = useRead(sifting ? viewKey('talk-tools', id) : null, readTools(id), again, begin);
+  const sift = sifting && tools ? siftOf(translate, tools, pick) : null;
+  const left = sift && countIn(sift.turns, starts);
+  const litKey = left && cells.flatMap((c, i) => (left[i] > 0 ? [c.turnId] : [])).join('\n');
+  const lit = useMemo(() => litKey?.split('\n') ?? null, [litKey]);
+  const many = at >= 0 && cells[at].turns > 1;
+  const inCell = useToolTurns(id, many ? sift : null, starts[at], starts[at] + (cells[at]?.turns ?? 0) - 1, again);
+  /** 펼친 묶음이 남은 것 가운데 몇 번째인가. 거기에 없으면 0. */
+  const rank = sift && one && one !== 'gone' ? sift.turns.findIndex((place) => place >= (sift.turns.includes(one.place) ? one.place : one.index) && place <= one.last) + 1 : 0;
+  const besideLeft = (step: 1 | -1): (() => void) | undefined => {
+    if (!sift || !left) return undefined;
+    if (listed) {
+      let i = at + step;
+      while (cells[i] && left[i] === 0) i += step;
+      return cells[i] && (() => openCell(i));
+    }
+    if (!one || one === 'gone') return undefined;
+    const place = step > 0 ? sift.turns.find((p) => p > one.last) : sift.turns.findLast((p) => p < one.index);
+    if (place === undefined) return undefined;
+    const i = starts.findLastIndex((n) => n <= place);
+    const to = cells[i].turns === 1 ? cells[i].turnId : inCell?.find((r) => r.place === place)?.turnId;
+    return () => (to === undefined ? openCell(i) : onTurn(to));
+  };
+
   const beside = (step: 1 | -1): (() => void) | undefined => {
+    if (sift) return besideLeft(step);
     if (listed) return cells[at + step] && (() => openCell(at + step));
     const to = one && one !== 'gone' ? (step > 0 ? one.next : one.prev) : null;
     return to === null ? undefined : () => onTurn(to);
   };
   const open = (turn !== null || asks) && only === null;
+  // 펼쳐 둔 요청이 그 도구를 쓰지 않았으면 접고 남은 것을 보인다.
+  const isOut = sift !== null && open && (asks || (listed ? left![at] === 0 : one != null && one !== 'gone' && rank === 0));
+  useEffect(() => { if (isOut) onTurn(null); }, [pick, sift === null]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const move = useRef(beside);
   move.current = beside;
@@ -104,7 +140,7 @@ export function TalkBody({ id, talk, name, absent, topToday, turn, cell, asks, w
     document.addEventListener('keydown', key);
     return () => document.removeEventListener('keydown', key);
   }, [open]);
-  useBeforePaint(() => { if (main.current) main.current.scrollTop = 0; }, [turn, cell, asks]);
+  useBeforePaint(() => { if (main.current) main.current.scrollTop = 0; }, [turn, cell, asks, pick]);
   // 이어 보낸 말의 묶음에서 뒤의 말을 눌렀으면 그 말이 보이는 자리에서 연다.
   const shown = one && one !== 'gone' ? one : null;
   const isLater = shown !== null && shown.turnId === turn && shown.asks.findIndex((a) => a.turnId === turn) > 0;
@@ -130,7 +166,7 @@ export function TalkBody({ id, talk, name, absent, topToday, turn, cell, asks, w
   const onScroll = ({ currentTarget: el }: UIEvent): void => setMidway(el.scrollTop > EDGE && el.scrollHeight - el.clientHeight - el.scrollTop > EDGE);
 
   const top = <Top id={id} talk={talk} name={name} small={only !== null} topToday={topToday} back={back} />;
-  const page = (inner: ReactElement | null): ReactElement => <section ref={main} className="talks-body" data-open={open || undefined} onScroll={onScroll}><NewTurns fresh={fresh} latest={latest} />{inner}</section>;
+  const page = (inner: ReactElement | null): ReactElement => <section ref={main} className="talks-body" data-open={open || undefined} data-sifted={sift !== null || undefined} onScroll={onScroll}><NewTurns fresh={fresh} latest={latest} />{inner}</section>;
   if ((shape === 'gone' || (shape && cells.length === 0)) && facts?.cleaned) return page(<Cleaned left={facts.cleaned} back={back} />);
   if (shape === 'gone') return page(<Blank head={t('ui:talks.gone.head')} back={back} />);
   if (shape && cells.length === 0) return page(<Left id={id} facts={facts} again={again} top={top} back={back} />);
@@ -140,32 +176,33 @@ export function TalkBody({ id, talk, name, absent, topToday, turn, cell, asks, w
   const detail = one === undefined ? null
     : one === null ? <Blank head={t('ui:now.down.head')} action={{ label: t('ui:now.down.button'), run: retry }} />
     : one === 'gone' ? <Blank head={t('ui:talks.turn.gone')} />
-    : <><TurnWay key={one.index} id={id} turn={one} talk={talk} words={words} onNext={beside(1)} /><Facts facts={turnFacts(t, one)} /><TurnSplit turn={one} /></>;
+    : <><TurnWay key={`${one.index} ${sift?.tools.map((x) => x.key).join()}`} id={id} turn={one} talk={talk} words={words} tools={sift?.tools ?? NO_TOOLS} onNext={beside(1)} /><Facts facts={turnFacts(t, one)} /><TurnSplit turn={one} /></>;
   if (only !== null) return page(<>{top}{detail}</>);
 
   const turns = starts.at(-1)! + cells.at(-1)!.turns - 1;
+  const where = !sift || asks ? null : listed ? (left![at] > 0 ? t('ui:talks.sift.title', { tool: sift.name, of: listed.turns, n: left![at] }) : null) : rank > 0 ? t('ui:talks.sift.nth', { tool: sift.name, of: sift.turns.length, n: rank }) : null;
   const light = at < 0 ? null : { kind: 'turn' as const, id: cells[at].turnId };
   return page(
     <>
       {top}
-      {!open && talk && <Ends talk={talk} />}
+      {!open && !sift && talk && <Ends talk={talk} />}
       <div className="talks-life">
-        <Picture kind="talk" data={shape} pick={light} label={t('ui:talks.life')} onOpen={(item) => openCell(cells.findIndex((c) => c.turnId === item.id))}
+        <Picture kind="talk" data={shape} pick={light} lit={lit} label={t('ui:talks.life')} onOpen={(item) => openCell(cells.findIndex((c) => c.turnId === item.id))}
           note={(item) => <CellNote shape={shape} starts={starts} at={cells.findIndex((c) => c.turnId === item.id)} />} />
       </div>
       {open ? (
         <>
           <div className="talks-nav">
-            <h2 className="kit-num">{asks ? t('ui:talks.asks') : listed ? t('ui:talks.turn.many', { at: clockName(listed.at), n: listed.turns, human: listed.human }) : shown === null ? '' : shown.asks.length > 1 ? t('ui:talks.turn.span', { from: shown.index, to: shown.to }) : t('ui:talks.turn.nth', { n: shown.index })}</h2>
+            <h2 className="kit-num">{asks ? t('ui:talks.asks') : listed ? t('ui:talks.turn.many', { at: clockName(listed.at), n: listed.turns, human: listed.human }) : shown === null ? '' : shown.asks.length > 1 ? t('ui:talks.turn.span', { from: shown.index, to: shown.to }) : t('ui:talks.turn.nth', { n: shown.index })}{where && <span className="kit-sub kit-small"> · {where}</span>}</h2>
             <span>
               {!asks && <button type="button" className="kit-btn text" disabled={!beside(-1)} onClick={beside(-1)}>{t('ui:talks.turn.prev')}</button>}
               {!asks && <button type="button" className="kit-btn text" disabled={!beside(1)} onClick={beside(1)}>{t('ui:talks.turn.next')}</button>}
               <button type="button" className="kit-btn text" onClick={() => onTurn(null)}>{t('ui:talks.turn.close')}</button>
             </span>
           </div>
-          {asks ? <CellAsks id={id} from={0} to={Infinity} again={again} onPick={(to) => onTurn(to)} /> : listed ? <CellAsks id={id} from={listed.at} to={cells[at + 1]?.at ?? Infinity} again={again} onPick={(to) => onTurn(to)} /> : detail}
+          {asks ? <CellAsks id={id} from={0} to={Infinity} again={again} onPick={(to) => onTurn(to)} /> : listed && where ? <SiftedCell id={id} rows={inCell} again={again} onPick={(to) => onTurn(to)} /> : listed ? <CellAsks id={id} from={listed.at} to={cells[at + 1]?.at ?? Infinity} again={again} onPick={(to) => onTurn(to)} /> : detail}
         </>
-      ) : <Sum cells={cells} starts={starts} turns={turns} compacted={shape.compactions.length} facts={facts ?? null} live={shape.live} openCell={openCell} onAsks={onAsks} />}
+      ) : sift ? <SiftedTurns id={id} sift={sift} cells={cells} starts={starts} again={again} openCell={openCell} onAll={dropSift} /> : <Sum cells={cells} starts={starts} turns={turns} compacted={shape.compactions.length} facts={facts ?? null} live={shape.live} openCell={openCell} onAsks={onAsks} />}
     </>,
   );
 }

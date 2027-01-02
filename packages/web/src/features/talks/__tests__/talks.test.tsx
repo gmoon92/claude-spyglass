@@ -43,7 +43,7 @@ const cells = (n: number): TalkCell[] => Array.from({ length: n }, (_, i) => ({
 const turnOf = (id: string, turns: number): TalkTurn => {
   const index = Number(id.slice(1));
   return {
-    turnId: id, place: index, at: NOW, index, to: index, turns, prev: index > 1 ? `t${index - 1}` : null, next: index < turns ? `t${index + 1}` : null, origin: 'human', asks: [{ turnId: id, at: NOW, text: `장바구니 합계가 틀려 ${id}` }], notices: [], end: 'done', error: null, answer: `할인을 두 번 뺍니다 ${id}`, midway: null,
+    turnId: id, place: index, at: NOW, index, to: index, last: index, turns, prev: index > 1 ? `t${index - 1}` : null, next: index < turns ? `t${index + 1}` : null, origin: 'human', asks: [{ turnId: id, at: NOW, text: `장바구니 합계가 틀려 ${id}` }], notices: [], end: 'done', error: null, answer: `할인을 두 번 뺍니다 ${id}`, midway: null,
     steps: Array.from({ length: 14 }, (_, i) => ({ id: `s${i}`, at: NOW, kind: 'edit' as const, name: `cart-${i}.ts`, ms: 1000, error: i === 1 ? '파일이 없습니다' : null })),
     more: 0, weight: 700, calls: 5, model: 'claude-opus-4-1', peak: 9, window_max: 100, ms: 74_000,
   };
@@ -571,7 +571,7 @@ describe('화면', () => {
   it('내 요청이 기록에 없는 대화는 남은 사용량과 도구를 말한다. 아무것도 없을 때에만 없다고 한다', async () => {
     turns = 0;
     others = { bare: talk('bare', 5, { name: null, lastAsk: null, tellingAsk: null }) };
-    tools = [{ kind: 'read', name: null, calls: 2, failed: 0, ms: 10 }, { kind: 'run', name: null, calls: 11, failed: 0, ms: 5 }, { kind: 'use', name: 'Made', calls: 1, failed: 0, ms: 0 }];
+    tools = [{ key: 'read', kind: 'read', name: null, calls: 2, failed: 0, ms: 10, turns: [] }, { key: 'run', kind: 'run', name: null, calls: 11, failed: 0, ms: 5, turns: [] }, { key: 'use Made', kind: 'use', name: 'Made', calls: 1, failed: 0, ms: 0, turns: [] }];
     await open('/sessions/bare');
     expect(text('h1')).toBe('ui:talks.file.no-ask');
     const seen = text('.talks-facts')!;
