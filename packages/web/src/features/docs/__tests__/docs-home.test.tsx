@@ -705,6 +705,14 @@ it('에이전트 문서에는 최근 30일의 실행이 나온다. 답이 올 �
 });
 
 it('스킬 문서에는 실행이 나오지 않는다', async () => {
+it('사용된 적 없는 문서도 오른쪽 칸에 제목이 먼저 선다', async () => {
+  answers['/api/docs-health/docs/8/asks'] = { ...ASKS, missed: [], called: [] };
+  answers['/api/docs-health/docs/8/runs'] = { runs: 0, guessed: 0, weight: 0, models: [] };
+  await openDoc('/docs/8');
+  const right = all('.docs-cols').at(-1)!.lastElementChild!.querySelector('section')!;
+  expect([...right.children].map((e) => e.textContent)).toEqual(['ui:docs-detail.asks-called', 'ui:docs-detail.asks-none']);
+});
+
   await openDoc();
   expect([all('.docs-cols').length, all('.docs-runs').length]).toEqual([1, 0]);
 });

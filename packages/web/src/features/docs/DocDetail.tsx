@@ -236,8 +236,10 @@ function Asks({ asks, failed, retry, day, onAll }: { asks: DocAsks | null; faile
   return (
     <div className="again-side">
       {day === null ? null : <p className="docs-day"><b>{dayWords(day)}</b><button type="button" className="kit-btn text" onClick={onAll}>{t('ui:docs-detail.all-days')}</button></p>}
-      {lists.length === 0 || lists.every(([, list]) => list.length === 0) ? <p className="kit-sub">{t('ui:docs-detail.asks-none')}</p>
-        : lists.map(([title, list]) => <AskList key={title} title={t(title)} rows={list.map((a) => ({ key: `${a.sessionId}-${a.turnId}`, ...a }))} />)}
+      {lists.length === 0 ? <p className="kit-sub">{t('ui:docs-detail.asks-none')}</p>
+        : lists.map(([title, list]) => (list.length === 0
+          ? <section key={title}><h2>{t(title)}</h2><p className="kit-sub">{t('ui:docs-detail.asks-none')}</p></section>
+          : <AskList key={title} title={t(title)} rows={list.map((a) => ({ key: `${a.sessionId}-${a.turnId}`, ...a }))} />))}
     </div>
   );
 }
