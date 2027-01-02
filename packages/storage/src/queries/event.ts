@@ -153,6 +153,8 @@ export function getEventsByTypesInRange(db: Database, f: EventRangeFilter): Clau
   if (f.eventTypes.length === 0) return [];
   const ofTypes = `event_type IN (${f.eventTypes.map(() => '?').join(',')})`;
   const rare = f.rareInSession === true && !!f.sessionId;
+  // rare 는 아래에서 고른 rowid 로만 읽는다. 적지 않으면 통계가 있는 DB 에서 그 기간의 모든 행을 읽는 길을 고르기도 한다.
+  const by = rare ? 'NOT INDEXED' : `INDEXED BY ${f.sessionId ? 'idx_events_session_time' : 'idx_events_type_time'}`;
   const where: string[] = [rare
     ? `rowid IN (SELECT rowid FROM claude_events INDEXED BY idx_events_type_time WHERE ${ofTypes}
         INTERSECT SELECT rowid FROM claude_events INDEXED BY idx_events_session_time WHERE session_id = ?)`
@@ -164,7 +166,7 @@ export function getEventsByTypesInRange(db: Database, f: EventRangeFilter): Clau
   if (f.cwdPrefix) { where.push('substr(cwd, 1, ?) = ?'); params.push(f.cwdPrefix.length, f.cwdPrefix); }
   // 같은 시각의 순서는 세션 색인을 거꾸로 읽을 때와 같게 rowid 로 정한다.
   const hot = db.query(
-    `SELECT * FROM claude_events WHERE ${where.join(' AND ')} ORDER BY timestamp DESC${rare ? ', rowid DESC' : ''} LIMIT ?`,
+    `SELECT * FROM claude_events ${by} WHERE ${where.join(' AND ')} ORDER BY timestamp DESC${rare ? ', rowid DESC' : ''} LIMIT ?`,
   ).all(...(params as []), f.limit) as ClaudeEvent[];
 
   let merged = hot;

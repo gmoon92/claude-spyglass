@@ -9,11 +9,11 @@ import type { Database } from 'bun:sqlite';
 import { FOG_FROM, STUCK_GROUP_MS, type DayAlive, type StuckRun } from '@spyglass/types';
 import { usageWeight } from '../domain/usage-weight';
 import { getEventsByTypesInRange, parsePayload } from './event';
-import { indexedBy } from './first-screen-indexes';
 import { FRICTION_MAX_LIMIT, successEndsIn } from './friction';
 import { turnAt } from './now';
 import { inScope, type ProjectScope } from './project-scope';
 import { round } from './request/token-usage';
+import { myTalksBetween } from './session-state';
 import { countEditedFiles } from './talk-asks';
 import { callRows } from './usage/usage-rows';
 import { STEP_MS, usualStep } from './usual-step';
@@ -44,6 +44,11 @@ function liveOf(db: Database, running: string[], now: number): DayAlive['live'] 
   });
 }
 
+/** 그 대화의 그 종류를 색인 둘의 겹침으로 찾는다. 하나만 쓰면 모든 대화의 하루치 행이나 그 대화의 모든 행을 읽는다. */
+const eventIds = (type: string, talk: string, from: string, to: string): string => `
+  SELECT id FROM claude_events INDEXED BY idx_events_type_time WHERE event_type = ${type} AND timestamp >= ${from} AND timestamp <= ${to}
+  INTERSECT SELECT id FROM claude_events INDEXED BY idx_events_session_time WHERE session_id ${talk} AND timestamp >= ${from} AND timestamp <= ${to}`;
+
 // ── 끝난 부탁 ────────────────────────────────────────────────────────
 
 /** 답이 끝난 뒤에도 맡긴 에이전트가 파일을 고칠 수 있는 시간. 이만큼 지난 부탁은 다시 세지 않는다. */
@@ -52,17 +57,16 @@ const filesOf = new WeakMap<Database, Map<string, number>>();
 
 /** 내가 보낸 부탁 뒤에, 다른 말이 오기 전에 답이 끝난 때. 부탁 하나에 한 번이다. */
 function doneIn(db: Database, from: number, now: number): DayAlive['done'] {
-  const prompts = indexedBy(db, 'idx_requests_prompts');
+  const talks = JSON.stringify(myTalksBetween(db, from, now));
   const rows = db.query(`
     SELECT talkId, at, p.turn_id AS turnId, COALESCE(p.turn_id, p.id) AS ask FROM (
       SELECT e.session_id AS talkId, e.timestamp AS at,
-             (SELECT MAX(timestamp) FROM requests ${prompts} WHERE session_id = e.session_id AND type = 'prompt' AND timestamp <= e.timestamp) AS askedAt
-        FROM claude_events e ${indexedBy(db, 'idx_events_main_stop')} WHERE e.event_type = 'Stop' AND e.agent_id IS NULL AND e.timestamp >= ? AND e.timestamp <= ?
-    ) JOIN requests p ${prompts} ON p.session_id = talkId AND p.type = 'prompt' AND p.timestamp = askedAt AND p.prompt_origin = 'human'
-     WHERE p.id = (SELECT MAX(id) FROM requests ${prompts} WHERE session_id = talkId AND type = 'prompt' AND timestamp = askedAt) -- 같은 때의 부탁이 둘이어도 하나
-       AND NOT EXISTS (SELECT 1 FROM sessions WHERE id = talkId AND hub_role = 'worker')
+             (SELECT MAX(timestamp) FROM requests INDEXED BY idx_requests_session_type_ts_asc WHERE session_id = e.session_id AND type = 'prompt' AND timestamp <= e.timestamp) AS askedAt
+        FROM claude_events e NOT INDEXED WHERE e.id IN (${eventIds("'Stop'", 'IN (SELECT value FROM json_each(?1))', '?2', '?3')}) AND e.agent_id IS NULL
+    ) JOIN requests p INDEXED BY idx_requests_session_type_ts_asc ON p.session_id = talkId AND p.type = 'prompt' AND p.timestamp = askedAt AND p.prompt_origin = 'human'
+     WHERE p.id = (SELECT MAX(id) FROM requests INDEXED BY idx_requests_session_type_ts_asc WHERE session_id = talkId AND type = 'prompt' AND timestamp = askedAt) -- 같은 때의 부탁이 둘이어도 하나
      ORDER BY at
-  `).all(from, now) as Array<{ talkId: string; at: number; turnId: string | null; ask: string }>;
+  `).all(talks, from, now) as Array<{ talkId: string; at: number; turnId: string | null; ask: string }>;
   const known = filesOf.get(db);
   const settled = new Map<string, number>();
   const first = new Map<string, DayAlive['done'][number]>();
@@ -143,7 +147,7 @@ function groupsOf(db: Database, { talkId, agentId, tool, fails }: Actor): Group[
   if (!fails.some((f, i) => i >= FOG_FROM - 1 && f.at - fails[i - FOG_FROM + 1]!.at <= STUCK_GROUP_MS)) return [];
   const span = { first_at: fails[0]!.at, last_at: fails.at(-1)!.at + STUCK_GROUP_MS };
   const good = successEndsIn(db, { session_id: talkId, agent_id: agentId, tool_name: tool, ...span }).sort((a, b) => a - b);
-  const batches = (db.query(`SELECT timestamp AS at FROM claude_events WHERE session_id = ? AND event_type = 'PostToolBatch' AND agent_id IS ? AND timestamp >= ? AND timestamp <= ? ORDER BY timestamp`)
+  const batches = (db.query(`SELECT timestamp AS at FROM claude_events NOT INDEXED WHERE id IN (${eventIds("'PostToolBatch'", '= ?1', '?3', '?4')}) AND agent_id IS ?2 ORDER BY timestamp`)
     .all(talkId, agentId, span.first_at, span.last_at) as Array<{ at: number }>).map((b) => b.at);
 
   const groups: Group[] = [];

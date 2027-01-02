@@ -290,7 +290,7 @@ export function successEndsIn(db: Database, span: FailureSpan): number[] {
   type Call = Pick<Request, 'id' | 'timestamp' | 'duration_ms'>;
   // 하위 에이전트 기록에서 옮긴 행(subagent-transcript)은 끝난 훅이 늦게라도 와야 어느 에이전트인지 안다. 모르는 것을 세면 부모의 성공이 된다.
   const hot = db.query<Call, [string, number, number, string, string | null]>(
-    `SELECT id, timestamp, duration_ms FROM requests
+    `SELECT id, timestamp, duration_ms FROM requests INDEXED BY idx_requests_session_type_ts_asc
       WHERE session_id = ? AND type = 'tool_call' AND timestamp >= ? AND timestamp < ?
         AND tool_name = ? AND agent_id IS ?
         AND (event_type IS NULL OR event_type = 'tool')

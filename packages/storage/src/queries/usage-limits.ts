@@ -70,7 +70,7 @@ export interface UsageLimits {
  */
 const LATEST_CANDIDATES = 20;
 const SQL_LATEST_CANDIDATES = `
-  SELECT timestamp, response_time_ms, anthropic_org_id, rate_limit_json FROM proxy_requests
+  SELECT timestamp, response_time_ms, anthropic_org_id, rate_limit_json FROM proxy_requests INDEXED BY idx_proxy_requests_rate_limit
   WHERE rate_limit_json IS NOT NULL
   ORDER BY timestamp DESC
   LIMIT ${LATEST_CANDIDATES}
@@ -140,7 +140,7 @@ function weekResetOf(json: string): number | null {
 
 /** 한 주 넘게 떨어진 것은 바로 앞이 아니다. 창이 바뀌는 사이에 보낸 요청은 새 창의 값을 받아 오므로 건너뛴다. */
 function weekBefore(db: Database, org: string | null, since: number): LimitWeek['last'] {
-  const rows = db.query(`SELECT rate_limit_json AS json FROM proxy_requests
+  const rows = db.query(`SELECT rate_limit_json AS json FROM proxy_requests INDEXED BY idx_proxy_requests_rate_limit
     WHERE rate_limit_json IS NOT NULL AND anthropic_org_id IS ? AND timestamp < ? AND timestamp >= ? ORDER BY timestamp DESC LIMIT ${LATEST_CANDIDATES}`)
     .all(org, since, since - WEEK_MS) as { json: string }[];
   const resetsAt = rows.map((r) => weekResetOf(r.json)).find((at) => at !== null && at < since + WEEK_MS - HOUR_MS);
@@ -157,7 +157,7 @@ const PER_HOUR = 5;
  * 창 안에서 사용률은 줄지 않는다. 그래서 그 시간의 모든 기록을 풀지 않고 마지막 몇 개만 보고, 앞의 값보다 낮으면 앞의 값으로 둔다.
  */
 function weekPoints(db: Database, org: string | null, resetsAt: number, to: number): LimitWeekPoint[] {
-  const lastOf = db.query(`SELECT timestamp AS at, rate_limit_json AS json FROM proxy_requests
+  const lastOf = db.query(`SELECT timestamp AS at, rate_limit_json AS json FROM proxy_requests INDEXED BY idx_proxy_requests_rate_limit
     WHERE rate_limit_json IS NOT NULL AND timestamp >= ? AND timestamp < ? AND anthropic_org_id IS ? ORDER BY timestamp DESC LIMIT ${PER_HOUR}`);
   const points: LimitWeekPoint[] = [];
   const since = resetsAt - WEEK_MS;
@@ -182,7 +182,7 @@ interface Observation { account: string | null; endedAt: number; headers: Record
 
 /** 최근 30분의 한도 헤더 — 응답이 끝난 순. */
 function readPace(db: Database, nowMs: number): Observation[] {
-  const rows = db.query(`SELECT timestamp, response_time_ms, anthropic_org_id, rate_limit_json FROM proxy_requests
+  const rows = db.query(`SELECT timestamp, response_time_ms, anthropic_org_id, rate_limit_json FROM proxy_requests INDEXED BY idx_proxy_requests_rate_limit
     WHERE rate_limit_json IS NOT NULL AND timestamp >= ? AND timestamp <= ?`).all(nowMs - PACE_WINDOW_MS, nowMs) as CandidateRow[];
   return rows.flatMap((r) => {
     try {

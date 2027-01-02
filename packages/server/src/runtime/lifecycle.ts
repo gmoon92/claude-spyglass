@@ -56,7 +56,6 @@ import { createWorkerRunner, type WorkerRunner } from '../docs-health/worker-run
 import { getAnswerCache, setAnswerCache, withLastAnswers } from './answer-cache';
 import { createReadRunner, getReadRunner, setReadRunner } from './read-runner';
 import { startUsageSync } from './usage-sync';
-import { startIndexBuild } from './index-build';
 import { createGraphStart, setGraphStart, type GraphStart } from './graph-start';
 import { startAgainWatch } from '../again/watch';
 import { startAlertWatch } from '../alerts/watch';
@@ -97,7 +96,6 @@ let stopping = false;
 let stopBundleWatch: (() => void) | null = null;
 let stopUsageSync: (() => void) | null = null;
 let stopAgainWatch: (() => void) | null = null;
-let stopIndexBuild: (() => void) | null = null;
 let graphStart: GraphStart | null = null;
 let stopAlertWatch: (() => void) | null = null;
 
@@ -216,7 +214,6 @@ export function startServer(options: {
   // Migration 094: 모델 호출 표를 쓰기 Worker 가 채우고, 새 기록의 표시를 비운다.
   stopUsageSync = startUsageSync(db.instance);
   stopAgainWatch = startAgainWatch(db.instance);
-  stopIndexBuild = startIndexBuild(db.instance);
 
   // Migration 082: 이전 Bash 행의 원문 명령을 배경에서 채운다 — 문서 건강 계산이 행마다 payload 를 읽지 않게. 시작을 막지 않는다.
   {
@@ -393,8 +390,6 @@ export async function stopServer(): Promise<void> {
   stopUsageSync = null;
   stopAgainWatch?.();
   stopAgainWatch = null;
-  stopIndexBuild?.();
-  stopIndexBuild = null;
   graphStart?.stop();
   graphStart = null;
   // 그래프 동기화는 새 tick 만 멈춘다 — timer 가 살아 있으면 DB close 뒤에도 발화한다. 그래프는 맨 뒤(7)에서 닫는다.

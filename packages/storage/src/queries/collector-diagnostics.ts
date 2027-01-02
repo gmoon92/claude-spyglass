@@ -37,11 +37,10 @@ export function getCollectorDiagnosticCounts(db: Database, nowMs: number): Colle
      WHERE timestamp >= ? AND timestamp <= ? AND path = '/v1/messages'
   `).get(nowMs - API_WINDOW_MS, nowMs) as { total: number; rateLimited: number; serverErrors: number; lastRateLimitedAt: number | null };
 
-  // 부분 색인 idx_proxy_requests_rate_limit(timestamp) WHERE rate_limit_json IS NOT NULL 을 탄다.
   const headers = db.query(`
     SELECT COUNT(*)                                   AS responses,
            COALESCE(SUM(rate_limit_json <> '{}'), 0)  AS withHeaders
-      FROM proxy_requests
+      FROM proxy_requests INDEXED BY idx_proxy_requests_rate_limit
      WHERE rate_limit_json IS NOT NULL AND timestamp >= ? AND timestamp <= ?
   `).get(nowMs - LIMIT_HEADER_WINDOW_MS, nowMs) as { responses: number; withHeaders: number };
 
