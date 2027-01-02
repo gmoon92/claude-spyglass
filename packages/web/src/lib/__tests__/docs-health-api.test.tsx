@@ -41,7 +41,7 @@ describe('parseDocsHealth — 응답 정규화', () => {
     expect(d!.rule_hits[0].evidence[0]).toEqual({ session_id: 's-1', turn_id: 't-9', at: FIXTURE_TO - 86_400_000, command_excerpt: 'git push origin main' });
     expect(d!.rule_summary).toEqual({ human_turns: 500, instructed_turns: 0, auto_only_turns: 12, unknown_turns: 7, decoded_commands: 140, held_groups: null });
     expect(d!.overview?.docs.map((r) => r.name)).toEqual(['push', 'pm', 'old-report']);
-    expect(d!.overview?.docs[0].rule).toEqual({ called_turns: 4, manual_turns: 25, held_turns: 2, hit_rate: 4 / 29, broad: false });
+    expect(d!.overview?.docs[0].rule).toEqual({ called_turns: 4, manual_turns: 25, held_turns: 2, compacted_turns: 0, hit_rate: 4 / 29, broad: false });
     expect(d!.overview?.docs[1].actual_models).toEqual([{ model: 'claude-sonnet-5-5', runs: 9 }]);
     expect(d!.overview?.summary).toEqual({ docs: 3, called: 2, unused: 1, unused_90d: 1, ghost_calls: 2, needs_fix: 1 });
     expect(d!.overview?.ghost).toEqual([{ kind: 'skill', name: 'commit-old', calls: 2, last_used_at: FIXTURE_TO - 3 * 86_400_000 }]);
