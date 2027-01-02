@@ -36,6 +36,7 @@ import { collectStorageUsage, dbFilesBytes, defaultStoragePaths, recordCleanupRe
 import { acquireCleanupLock, releaseCleanupLock } from './cleanup-lock';
 import { vacuumOp, type ArchiveOpResult, type RemoveOpResult } from './cleanup-ops';
 import { runInWorker } from './manual-cleanup';
+import { graphMayOpen } from './graph-start';
 
 const MAINTENANCE_INTERVAL_MS = 60 * 60 * 1000; // 1시간마다 조건 체크
 
@@ -193,9 +194,11 @@ export async function runCleanupNow(database: SpyglassDatabase): Promise<Cleanup
   }
   clearCleanupFailures(database.instance);
 
-  await deleteOldGraphData(cutoff).catch((err) => {
-    console.warn('[Maintenance] graph retention skipped:', err);
-  });
+  if (await graphMayOpen()) {
+    await deleteOldGraphData(cutoff).catch((err) => {
+      console.warn('[Maintenance] graph retention skipped:', err);
+    });
+  }
 
   // 그래프 반영이 끝난 outbox 중 보존 기간 밖 행 정리(dead 는 남김). 실패는 흡수.
   try {

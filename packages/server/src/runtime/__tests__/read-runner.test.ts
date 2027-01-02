@@ -99,9 +99,9 @@ describe('조회 나누기', () => {
   it('하다 만 일을 훑는 동안에도 지금 움직일 일은 바로 시작한다. 치운 줄이 남지 않게 마지막 답은 들고 있지 않는다', async () => {
     const left = runner.get(url('/api/now/left'));
     const now = runner.get(url('/api/now'));
-    await until(() => light.got.length === 1 && heavy.got.length === 1);
+    await until(() => FakeWorker.all[2]?.got.length === 1 && heavy.got.length === 1);
     expect(heavy.got[0].get).toEndWith('/api/now/left');
-    light.answer(1);
+    FakeWorker.all[2]!.answer(1);
     heavy.answer(2);
     await Promise.all([left, now]);
     expect(isAggregate('/api/now/left')).toBe(false);
@@ -110,13 +110,13 @@ describe('조회 나누기', () => {
   it('반복되는 문제를 먼저 물어도 지금 움직일 일은 바로 시작한다. 하나를 연 조회는 목록 줄에 남는다', async () => {
     const walls = runner.get(url('/api/again'));
     const now = runner.get(url('/api/now'));
-    await until(() => light.got.length === 1 && heavy.got.length === 1);
-    expect([asked(heavy), asked(light)]).toEqual([['/api/again'], ['/api/now']]);
-    light.answer(1);
+    await until(() => FakeWorker.all[2]?.got.length === 1 && heavy.got.length === 1);
+    expect([asked(heavy), asked(FakeWorker.all[2]!)]).toEqual([['/api/again'], ['/api/now']]);
+    FakeWorker.all[2]!.answer(1);
     heavy.answer(2);
     await Promise.all([walls, now]);
     const one = runner.get(url('/api/again/one?id=w'));
-    await until(() => light.got.length === 2);
+    await until(() => light.got.length === 1);
     light.answer(3);
     await one;
     expect(isAggregate('/api/again')).toBe(false);
@@ -144,22 +144,83 @@ describe('조회 나누기', () => {
     expect(isAggregate('/api/instructions/at-start')).toBe(true);
   });
 
-  it('상태와 한도는 셋째 줄, 「이 컴퓨터」의 이름은 집계 줄에서 돈다 — 그동안 하루 그림과 지금은 기다리지 않고, 상태가 줄의 맨 앞이다', async () => {
+  it('상태와 지금과 한도는 셋째 줄, 「이 컴퓨터」의 이름은 집계 줄에서 돈다 — 그동안 하루 그림은 기다리지 않고, 셋째 줄은 상태, 지금, 한도의 차례다', async () => {
     const names = '/api/this-computer/talks';
     const limits = ['/api/usage/limits/week', '/api/usage/limits'];
     const all = [...[...limits, names].map((p) => runner.get(url(p))), runner.statusFacts(7), runner.get(url('/api/picture/day?range=day')), runner.get(url('/api/now'))];
     await until(() => FakeWorker.all[2]?.got.length === 1);
     const third = FakeWorker.all[2]!;
     light.answer(1);
-    light.answer(2);
-    expect(asked(light)).toEqual(['/api/picture/day?range=day', '/api/now']);
+    expect(asked(light)).toEqual(['/api/picture/day?range=day']);
     third.send({ id: third.got.at(-1)!.id, facts: {} });
-    for (let i = 0; i < 2; i += 1) third.answer(i);
-    expect(asked(third)).toEqual(['status', ...limits]);
+    for (let i = 0; i < 3; i += 1) third.answer(i);
+    expect(asked(third)).toEqual(['status', '/api/now', ...limits]);
     expect(asked(heavy)).toEqual([names]);
     heavy.answer(1);
     await Promise.all(all);
     expect(isAggregate(names)).toBe(false);
+  });
+
+  it('하루 그림이 도는 동안에도 지금과 작은 그림은 바로 시작한다', async () => {
+    const day = runner.get(url('/api/picture/day?range=day'));
+    const card = [runner.get(url('/api/now?since=1')), runner.get(url('/api/picture/talk-mini?ids=a'))];
+    await until(() => FakeWorker.all[2]?.got.length === 1);
+    const third = FakeWorker.all[2]!;
+    third.answer(1);
+    third.answer(2);
+    await Promise.all(card);
+    expect(asked(third).sort()).toEqual(['/api/now?since=1', '/api/picture/talk-mini?ids=a']);
+    expect(asked(light)).toEqual(['/api/picture/day?range=day']); // 아직 도는 중이다
+    light.answer(3);
+    await day;
+  });
+
+  it('긴 대화를 통째로 읽는 중이면 지금은 목록 줄에서 바로 시작하고, 기다리기만 하는 긴 대화보다는 셋째 줄에서 앞선다', async () => {
+    const limits = runner.get(url('/api/usage/limits'));
+    await until(() => FakeWorker.all[2]?.got.length === 1);
+    const third = FakeWorker.all[2]!;
+    const big = runner.get(url('/api/sessions/big/turns?payload=0'));
+    const first = runner.get(url('/api/now?since=1'));
+    third.answer(1);
+    third.answer(2);
+    await Promise.all([limits, first]);
+    expect(asked(third)).toEqual(['/api/usage/limits', '/api/now?since=1', '/api/sessions/big/turns?payload=0']);
+    const card = ['/api/now?since=2', '/api/picture/talk-mini?ids=a'].map((p) => runner.get(url(p)));
+    light.answer(3);
+    light.answer(4);
+    await Promise.all(card);
+    expect(asked(light).sort()).toEqual(['/api/now?since=2', '/api/picture/talk-mini?ids=a']);
+    third.answer(5);
+    await big;
+  });
+
+  it('긴 대화를 다 읽어 지금의 줄이 바뀔 때도 도는 것 하나, 기다리는 것 하나이고, 나중에 물은 답이 나중에 간다', async () => {
+    const big = runner.get(url('/api/sessions/big/turns?payload=0'));
+    await until(() => FakeWorker.all[2]?.got.length === 1);
+    const third = FakeWorker.all[2]!;
+    const day = runner.get(url('/api/picture/day?range=day'));
+    const gone = new AbortController();
+    const left = runner.get(url('/api/picture/talk-mini?ids=a'), gone.signal);
+    const waiting = [runner.get(url('/api/now')), runner.get(url('/api/now'))];
+    third.answer(1); // 여기서부터 셋째 줄은 비어 있다
+    await big;
+    waiting.push(runner.get(url('/api/now')));
+    gone.abort();
+    await left;
+    light.answer(2);
+    await day;
+    const later = runner.get(url('/api/now'));
+    expect(asked(light)).toEqual(['/api/picture/day?range=day', '/api/now']);
+    light.answer('old');
+    for (const r of waiting) expect(await json(r)).toEqual({ success: true, data: 'old' });
+    light.answer('new');
+    expect(await json(later)).toEqual({ success: true, data: 'new' });
+    expect(asked(light)).toEqual(['/api/picture/day?range=day', '/api/now', '/api/now']);
+
+    const after = runner.get(url('/api/now'));
+    expect(asked(third).at(-1)).toBe('/api/now');
+    third.answer(3);
+    await after;
   });
 
   const turns50 = (id: string): string => `/api/sessions/${id}/turns?payload=0&reminders=new&limit=50`;
@@ -182,9 +243,9 @@ describe('조회 나누기', () => {
     await home;
   });
 
-  it('큰 대화의 한 일과 길이를 세는 동안에도 지금과 대화 목록, 그 대화의 부탁은 바로 시작한다', async () => {
+  it('큰 대화의 한 일과 길이를 세는 동안에도 대화 목록과 그 대화의 부탁은 바로 시작한다', async () => {
     const deep = ['did', 'length'].map((what) => runner.get(url(`/api/talks/${what}?id=big`)));
-    const quick = ['/api/now', '/api/sessions?limit=10', '/api/talks/asks?id=big', '/api/talks/steps?id=big&turn=t1'];
+    const quick = ['/api/sessions?limit=10', '/api/talks/asks?id=big', '/api/talks/steps?id=big&turn=t1'];
     const all = quick.map((path) => runner.get(url(path)));
     for (const path of quick) light.answer(path);
     await Promise.all(all);

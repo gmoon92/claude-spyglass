@@ -7,6 +7,7 @@
  */
 import type { Database } from 'bun:sqlite';
 import { localDay } from './find';
+import { indexedBy } from './first-screen-indexes';
 import { projectNameIn } from './project-alias';
 import { scopeSql, type ProjectScope } from './project-scope';
 
@@ -22,7 +23,7 @@ export function countMyAsks(db: Database, from: number, now: number, project: Pr
   if (ended.unknown > 0) return null;
   const scope = project ? scopeSql(project, 'r.session_id') : null;
   const { n } = db.query(`
-    SELECT COUNT(*) AS n FROM requests r
+    SELECT COUNT(*) AS n FROM requests r ${indexedBy(db, 'idx_requests_human_prompts')}
      WHERE r.type = 'prompt' AND r.prompt_origin = 'human' AND r.timestamp >= ? AND r.timestamp <= ?
        AND NOT EXISTS (SELECT 1 FROM sessions s WHERE s.id = r.session_id AND s.hub_role = 'worker') ${scope ? `AND ${scope.sql}` : ''}
   `).get(last === null ? from : Math.min(nextDay(last), today), now, ...(scope?.params ?? [])) as { n: number };

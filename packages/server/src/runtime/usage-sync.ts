@@ -7,7 +7,7 @@
 import type { Database } from 'bun:sqlite';
 import {
   backfillApiCalls, backfillDayTotals, backfillFindTexts, collectCodeEdits, countSaid, countTalkTools, countWalls, drainRecountQueue,
-  isHookToolsAsked, keepTrimmedSums, RECOUNT_KINDS,
+  isHookToolsAsked, keepTrimmedSums, keepUsualStep, RECOUNT_KINDS,
 } from '@spyglass/storage';
 import { countHookRuns } from '../hook-times/count';
 import { runtimeWorkerSpec } from './worker-code';
@@ -34,6 +34,7 @@ const BACKFILLS: Array<[what: string, step: (db: Database) => boolean]> = [
   // 아래 둘은 그 패널을 처음 본 때부터, 1분에 한 번까지
   ['tools in talks', (db) => !isHookToolsAsked(db) || countTalkTools(db)],
   ['hook runs', (db) => !isHookToolsAsked(db) || countHookRuns(db)],
+  ['usual speed of the day', (db) => { keepUsualStep(db); return true; }],
   ['collect of code edits', (db) => collectCodeEdits(db)], // 새로 들어온 것도 여기서 모은다
 ];
 

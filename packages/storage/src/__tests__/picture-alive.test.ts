@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'bun:test';
 import { Database } from 'bun:sqlite';
 import { runMigrations } from '../migrator';
 import { getDayAlive } from '../queries/picture-alive';
+import { keepUsualStep } from '../queries/usual-step';
 import { RECOUNT_KINDS } from '../queries/usage/recount-kinds';
 import { drainRecountQueue } from '../queries/usage/recount-queue';
 
@@ -50,6 +51,17 @@ describe('속도', () => {
     days(6, 100);
     call('a', NOW - MIN, 900);
     expect(read(NOW, ['a']).live).toEqual([{ talkId: 'a', rate: 1 / 3, times: null }]);
+  });
+
+  it('적어 둔 평소는 그날만 쓰고, 날이 바뀌면 다시 센다', () => {
+    days(8, 100);
+    keepUsualStep(db, NOW);
+    db.run('DELETE FROM api_calls');
+    days(8, 300);
+    call('a', NOW - MIN, 300);
+    expect(read(NOW, ['a']).live).toMatchObject([{ times: 3 }]);
+    call('a', NOW + DAY - MIN, 300);
+    expect(read(NOW + DAY, ['a']).live).toMatchObject([{ times: 1 }]);
   });
 });
 

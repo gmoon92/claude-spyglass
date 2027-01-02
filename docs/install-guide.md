@@ -613,7 +613,7 @@ spyglass 가 사용하는 모든 로컬 데이터는 `~/.spyglass/` 하위에 �
 
 ### 9.2 그래프 DB 동작
 
-그래프는 항상 켜져 있습니다. 서버가 부팅하면 sync worker 가 SQLite 기록을 그래프로 옮기고,
+그래프는 항상 켜져 있습니다. 서버가 켜지고 첫 화면이 다 차면(늦어도 10초 뒤) sync worker 가 SQLite 기록을 그래프로 옮기고,
 그래프 조회가 실패하면 회로 차단기가 열려 SQLite 경로로 자동 폴백합니다. 사용자가 고를 모드는 없습니다.
 
 > 이전 버전의 `SPYGLASS_GRAPH_MODE`(`off`·`shadow`·`primary`) 는 v4.3.x 에서 제거됐습니다.

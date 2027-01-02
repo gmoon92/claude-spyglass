@@ -157,6 +157,8 @@ export { getClaudeHomes, getRunningTalks, type RunningTalkRow } from './queries/
 // 모델 호출 표(Migration 094) — 쓰기 Worker 가 뒤에서 채우고 비운다(server runtime/usage-sync.ts).
 export { backfillApiCalls, keepTrimmedSums } from './queries/usage/api-calls';
 export { backfillFindTexts, retryLockedFindTexts } from './queries/find-texts'; // 찾을 글만 모은 표(Migration 098)
+export { createIndex, FIRST_SCREEN_INDEXES, hasIndex, readForIndex, type FirstScreenIndex } from './queries/first-screen-indexes';
+export { keepUsualStep } from './queries/usual-step';
 export { findTexts, parseBefore, foundSpan } from './queries/find';
 export { getFileHistory } from './queries/find-history';
 export { collectCodeEdits } from './queries/code-edits'; // 코드 한 줄을 찾는 표(Migration 103)

@@ -1,26 +1,23 @@
 /**
  * 그림을 움직이는 값 — 지금 도는 대화의 속도, 끝난 부탁, 이어 막힌 묶음. 응답의 모양은 @spyglass/types picture.ts 의 DayAlive.
  *
- * 1분에 한 번 넘게 불린다. 그래서 평소 속도는 하루에 한 번만 셈하고, 막힘은 지난번에 읽은 곳 뒤의 기록만 읽어 잇는다.
+ * 1분에 한 번 넘게 불린다. 그래서 막힘은 지난번에 읽은 곳 뒤의 기록만 읽어 잇는다.
  * 날씨로 바꾸는 금은 @spyglass/types weather.ts 에 있다.
  * 호출자: queries/picture-day.ts
  */
 import type { Database } from 'bun:sqlite';
 import { FOG_FROM, STUCK_GROUP_MS, type DayAlive, type StuckRun } from '@spyglass/types';
-import { USAGE_WEIGHT, usageWeight } from '../domain/usage-weight';
+import { usageWeight } from '../domain/usage-weight';
 import { getEventsByTypesInRange, parsePayload } from './event';
+import { indexedBy } from './first-screen-indexes';
 import { FRICTION_MAX_LIMIT, successEndsIn } from './friction';
 import { turnAt } from './now';
 import { inScope, type ProjectScope } from './project-scope';
-import { localDayStart, median, round } from './request/token-usage';
+import { round } from './request/token-usage';
 import { countEditedFiles } from './talk-asks';
-import { covers } from './usage/api-calls';
 import { callRows } from './usage/usage-rows';
+import { STEP_MS, usualStep } from './usual-step';
 
-const STEP_MS = 5 * 60_000;
-const DAY_MS = 24 * 60 * 60_000;
-const USUAL_DAYS = 30;
-const USUAL_MIN_DAYS = 7;
 /** 평소의 몇 배부터 1 인가. */
 const FULL = 3;
 
@@ -47,26 +44,6 @@ function liveOf(db: Database, running: string[], now: number): DayAlive['live'] 
   });
 }
 
-const usualOf = new WeakMap<Database, { day: number; step: number | null }>();
-
-/** 한 대화가 쓰는 동안 5분에 쓰는 양의 가운뎃값. 기록이 이레가 안 되면 null. */
-function usualStep(db: Database, now: number): number | null {
-  const day = localDayStart(now);
-  const kept = usualOf.get(db);
-  if (kept?.day === day) return kept.step;
-  const from = day - USUAL_DAYS * DAY_MS;
-  if (!covers(db, from)) return null; // 표를 채우는 중이다. 다 찬 뒤의 값을 하루 동안 쓴다
-  const { input, output, cacheCreation, cacheRead } = USAGE_WEIGHT;
-  const steps = db.query(`
-    SELECT ts / ${STEP_MS} AS step, SUM(tokens_input * ${input} + tokens_output * ${output} + cache_creation_tokens * ${cacheCreation} + cache_read_tokens * ${cacheRead}) AS weight
-      FROM api_calls WHERE ts >= ? AND ts < ? AND session_id <> '' GROUP BY session_id, step HAVING weight > 0
-  `).all(from, day) as Array<{ step: number; weight: number }>;
-  const days = new Set(steps.map((s) => localDayStart(s.step * STEP_MS)));
-  const step = days.size >= USUAL_MIN_DAYS ? median(steps.map((s) => s.weight)) : null;
-  usualOf.set(db, { day, step });
-  return step;
-}
-
 // ── 끝난 부탁 ────────────────────────────────────────────────────────
 
 /** 답이 끝난 뒤에도 맡긴 에이전트가 파일을 고칠 수 있는 시간. 이만큼 지난 부탁은 다시 세지 않는다. */
@@ -75,13 +52,15 @@ const filesOf = new WeakMap<Database, Map<string, number>>();
 
 /** 내가 보낸 부탁 뒤에, 다른 말이 오기 전에 답이 끝난 때. 부탁 하나에 한 번이다. */
 function doneIn(db: Database, from: number, now: number): DayAlive['done'] {
+  const prompts = indexedBy(db, 'idx_requests_prompts');
   const rows = db.query(`
     SELECT talkId, at, p.turn_id AS turnId, COALESCE(p.turn_id, p.id) AS ask FROM (
       SELECT e.session_id AS talkId, e.timestamp AS at,
-             (SELECT id FROM requests WHERE session_id = e.session_id AND type = 'prompt' AND timestamp <= e.timestamp ORDER BY timestamp DESC LIMIT 1) AS promptId
-        FROM claude_events e WHERE e.event_type = 'Stop' AND e.agent_id IS NULL AND e.timestamp >= ? AND e.timestamp <= ?
-    ) JOIN requests p ON p.id = promptId AND p.prompt_origin = 'human'
-     WHERE NOT EXISTS (SELECT 1 FROM sessions WHERE id = talkId AND hub_role = 'worker')
+             (SELECT MAX(timestamp) FROM requests ${prompts} WHERE session_id = e.session_id AND type = 'prompt' AND timestamp <= e.timestamp) AS askedAt
+        FROM claude_events e ${indexedBy(db, 'idx_events_main_stop')} WHERE e.event_type = 'Stop' AND e.agent_id IS NULL AND e.timestamp >= ? AND e.timestamp <= ?
+    ) JOIN requests p ${prompts} ON p.session_id = talkId AND p.type = 'prompt' AND p.timestamp = askedAt AND p.prompt_origin = 'human'
+     WHERE p.id = (SELECT MAX(id) FROM requests ${prompts} WHERE session_id = talkId AND type = 'prompt' AND timestamp = askedAt) -- 같은 때의 부탁이 둘이어도 하나
+       AND NOT EXISTS (SELECT 1 FROM sessions WHERE id = talkId AND hub_role = 'worker')
      ORDER BY at
   `).all(from, now) as Array<{ talkId: string; at: number; turnId: string | null; ask: string }>;
   const known = filesOf.get(db);
