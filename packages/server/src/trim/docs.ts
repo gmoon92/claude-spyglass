@@ -22,7 +22,7 @@ import { canonicalProject } from '../docs-health/doc-effect';
 import { docUses, lastDocUses } from '../docs-health/doc-uses';
 import type { DocHealthRow, DocsOverview } from '../docs-health/overview';
 import { unusedDocs } from '../docs-health/unused-docs';
-import { openDocFiles, ruleFileText } from '../hit-rate/service';
+import { openDocFiles, ruleFileText, withUnread } from '../hit-rate/service';
 import { printOf } from './print';
 import { QUIET_DAYS, type Fate, type Found } from './seen';
 import { sentencesOf } from './sentences';
@@ -43,7 +43,7 @@ export interface RepeatedFound extends Found { kind: 'repeated-rule'; place: str
 export interface DocTwig { key: string; name: string; days: number | null; days_30: number | null; last: string | null; /** 규칙의 것은 묶을 때 정한다(trim/answer.ts). */ item: string | null }
 
 export interface TrimDocs {
-  /** 읽지 못한 글이 있어 어느 문서가 후보인지 모른다. 이때 unused 는 비어 있다. */
+  /** 읽지 못한 글이 있다. 그 글에 이름이 있을 수 있어 unused 는 비고, repeated 는 읽은 글의 것만 있다. */
   unread: boolean;
   unused: UnusedFound[];
   left_out: Record<TrimLeftOut, number>;
@@ -108,7 +108,7 @@ export async function trimDocs(db: Database, input: TrimDocsInput, now: number, 
   const useOf = new Map(uses.docs.map((u) => [docKey(u.kind, u.name), u.days]));
   const items = new Set(found.map((f) => f.key));
   return {
-    unread: unused.texts_unread, unused: found, repeated, start_tokens: tokensAtStart(db, now - START_MS, now + 1),
+    unread: unused.texts_unread || repeated.unread, unused: found, repeated: repeated.found, start_tokens: tokensAtStart(db, now - START_MS, now + 1),
     left_out: unused.left_out,
     rules: getRulesAtStart(db, { from, to: now }).filter((r) => isThere(r.path)).map((r): DocTwig => ({
       key: `rule:${printOf(r.path)}`, name: basename(r.path), days: null, days_30: null, last: null, item: null,
@@ -154,7 +154,7 @@ const sentencesIn = (path: string): string[] | null => {
 };
 
 /** 30일에 한 대화에 함께 실린 두 문서에 똑같이 있는 문장. 같은 파일의 사본과 작업 복사본은 보지 않는다. */
-async function repeatedRules(db: Database, from: number, opened: () => void): Promise<RepeatedFound[]> {
+async function repeatedRules(db: Database, from: number, opened: () => void): Promise<{ found: RepeatedFound[]; unread: boolean }> {
   const isCopy = copyTest(db);
   const talks = talksByInstruction(db, from);
   const files = new Map<string, string[]>();
@@ -162,15 +162,17 @@ async function repeatedRules(db: Database, from: number, opened: () => void): Pr
   // 내용이 같으면 경로가 짧은 것이 원본이다. 저장소 옆에 만든 작업 복사본은 이름 차례로는 원본보다 앞에 선다.
   const paths = [...talks.keys()].filter((p) => !isCopy(p));
   await openDocFiles(paths, opened);
-  for (const path of paths.sort((x, y) => x.length - y.length || (x < y ? -1 : 1))) {
-    const sentences = sentencesIn(path);
-    if (!sentences?.length) continue;
-    // 링크로 이어진 같은 파일도 내용이 같아 여기서 빠진다.
-    const print = ruleFileText(path)!.hash!;
-    if (known.has(print)) continue;
-    known.add(print);
-    files.set(path, sentences);
-  }
+  const { unread } = withUnread(() => {
+    for (const path of paths.sort((x, y) => x.length - y.length || (x < y ? -1 : 1))) {
+      const file = ruleFileText(path);
+      // 링크로 이어진 같은 파일도 내용이 같아 여기서 빠진다.
+      if (!file?.hash || known.has(file.hash)) continue;
+      const sentences = sentencesOf(file.text);
+      if (sentences.length === 0) continue;
+      known.add(file.hash);
+      files.set(path, sentences);
+    }
+  });
   const holders = new Map<string, string[]>();
   for (const [path, sentences] of [...files].sort(([x], [y]) => (x < y ? -1 : 1))) for (const s of sentences) holders.set(s, [...(holders.get(s) ?? []), path]);
   const pairs = new Map<string, RepeatedFound>();
@@ -183,7 +185,8 @@ async function repeatedRules(db: Database, from: number, opened: () => void): Pr
       else pairs.set(key, { key, kind: 'repeated-rule', name: basename(b), place: b, places: [a, b], sentences: [sentence], prints: null, tokens: null });
     }
   }
-  return [...pairs.values()].map((p) => ({ ...p, tokens: textTokens(p.sentences.join('\n')), prints: JSON.stringify({ places: p.places, sentences: p.sentences.map(printOf) }) }));
+  const found = [...pairs.values()].map((p) => ({ ...p, tokens: textTokens(p.sentences.join('\n')), prints: JSON.stringify({ places: p.places, sentences: p.sentences.map(printOf) }) }));
+  return { found, unread };
 }
 
 // ── 후보였던 것의 지금 ──────────────────────────────────────────────────────

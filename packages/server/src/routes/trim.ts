@@ -2,6 +2,7 @@
  * /api/trim 라우트 — 「문서」의 보기 「다듬기」. 모양은 @spyglass/types trim.ts.
  *
  *   - GET  /api/trim                               → { success, data: Trim }. 아직 세는 것이 있으면 바깥에 status 'stale', retry_after_ms
+ *     문서를 세지 못해도 200 이다. 다시 읽게 하다가, 이어서 실패하면 data.gap 이 'failed' 이고 status 는 없다
  *   - POST /api/trim/excluded { key, on: boolean } → { success, data: { key, on } }. 목록에서 제외하거나 되돌린다
  *     400: JSON 아님, key 가 비었거나 KEY_MAX 를 넘거나 모르는 종류, on 이 참거짓이 아님
  *
@@ -13,7 +14,7 @@ import type { Database } from 'bun:sqlite';
 import { listTrimExcluded, listTrimSeen, logVerbose, saveTrimSeen, setTrimExcluded } from '@spyglass/storage';
 import type { ThisComputer } from '@spyglass/types';
 import { createWorkerMemo } from '../docs-health/worker-memo';
-import { DOCS_HEALTH_CACHE_TTL_MS, getDocsHealthState } from '../hit-rate/service';
+import { DOCS_HEALTH_CACHE_TTL_MS, getDocsHealthState, unreadRetryMs } from '../hit-rate/service';
 import { asFound, foundIn, trimAnswer } from '../trim/answer';
 import { placesByKey, type TrimDocs } from '../trim/docs';
 import type { TrimRecords } from '../trim/records';
@@ -31,8 +32,12 @@ const FILLING_RETRY_MS = 3_000;
 
 const memo = createWorkerMemo<TrimDocs>('trim', (d) => d.unread, DOCS_HEALTH_CACHE_TTL_MS);
 const fatesMemo = createWorkerMemo<Record<string, Fate>>('trim-fates', () => false);
+/** 이어서 이만큼 실패하면 스스로 다시 세지 않고 못 셌다고 알린다. */
+const DOCS_TRIES = 3;
+/** 값 없이 이어진 실패. */
+let docsFailures = 0;
 /** 시험이 셈을 새로 하게 할 때. */
-export const clearTrimMemo = (): void => { memo.clear(); fatesMemo.clear(); };
+export const clearTrimMemo = (): void => { memo.clear(); fatesMemo.clear(); docsFailures = 0; };
 
 /** 문서 건강의 셈이 끝나야 시작한다. value 가 null 이면 아직 없다. retry 가 0 이면 다시 읽지 않아도 된다. */
 function docsPart(db: Database, now: number): { value: ReturnType<typeof docsNow> | null; retry: number } {
@@ -54,9 +59,23 @@ function docsPart(db: Database, now: number): { value: ReturnType<typeof docsNow
   return { value: docsNow(state.data, fates.data), retry: waits.length === 0 ? 0 : Math.min(...waits) };
 }
 
+/** 세지 못해도 문서가 아닌 후보는 보이도록 던지지 않는다. */
+function docsOrFailure(db: Database, now: number): ReturnType<typeof docsPart> & { failed: boolean } {
+  try {
+    const part = docsPart(db, now);
+    if (part.value) docsFailures = 0;
+    return { ...part, failed: false };
+  } catch (err) {
+    docsFailures++;
+    logVerbose(`[trim] docs not counted (${docsFailures}): ${err instanceof Error ? err.message : String(err)}`);
+    const failed = docsFailures >= DOCS_TRIES;
+    return { value: null, retry: failed ? 0 : unreadRetryMs(docsFailures), failed };
+  }
+}
+
 async function readTrim(db: Database, read: ReadInside): Promise<Response> {
   const now = Date.now();
-  const { value, retry: docsRetry } = docsPart(db, now);
+  const { value, retry: docsRetry, failed: docsFailed } = docsOrFailure(db, now);
   const docs = value?.docs ?? null;
   const [records, computer] = await Promise.all([
     read(new URL('http://x/api/trim/records')).then(async (res) => {
@@ -81,8 +100,9 @@ async function readTrim(db: Database, read: ReadInside): Promise<Response> {
   } catch (err) {
     logVerbose(`[trim] seen not saved: ${err instanceof Error ? err.message : String(err)}`);
   }
-  const data = trimAnswer({ docs, records, computer, closed, excluded: listTrimExcluded(db), seen: seen.rows, now });
-  const retry = docsRetry || (records.filling ? FILLING_RETRY_MS : 0);
+  const data = trimAnswer({ docs, docsFailed, records, computer, closed, excluded: listTrimExcluded(db), seen: seen.rows, now });
+  // 못 셌다고 알린 뒤에는 훅과 도구를 모으는 중이어도 다시 읽게 하지 않는다. 읽을 때마다 문서를 또 센다.
+  const retry = docsFailed ? 0 : docsRetry || (records.filling ? FILLING_RETRY_MS : 0);
   return jsonResponse({ success: true, ...(retry > 0 ? { status: 'stale', retry_after_ms: retry } : {}), data });
 }
 

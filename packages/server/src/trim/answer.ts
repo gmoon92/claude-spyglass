@@ -20,6 +20,8 @@ const ORDER: readonly TrimKind[] = ['unused-doc', 'unused-tool', 'repeated-rule'
 export interface TrimParts {
   /** 세는 중이거나 읽지 못했으면 null. */
   docs: TrimDocs | null;
+  /** 몇 번 다시 세어도 문서를 세지 못했다. 이때 docs 는 null 이다. */
+  docsFailed: boolean;
   records: TrimRecords;
   /** 이 컴퓨터를 재지 못했으면 null. */
   computer: Pick<ThisComputer, 'talks' | 'asOf'> | null;
@@ -111,7 +113,7 @@ function hideItem(item: TrimItem): TrimItem {
 }
 
 export function trimAnswer(parts: TrimParts): Trim {
-  const { docs, records, computer, excluded, seen, now } = parts;
+  const { docs, docsFailed, records, computer, excluded, seen, now } = parts;
   const unused_from = unusedFrom(records.since, now);
   const all = itemsOf(parts, unused_from !== null);
   const items = all.filter((i) => !excluded.has(i.key));
@@ -132,7 +134,7 @@ export function trimAnswer(parts: TrimParts): Trim {
   for (const d of done) if (d.before !== null && d.after !== null) { const at = d.kind === 'repeated-rule' ? d.from! : d.key; cuts.set(at, Math.max(cuts.get(at) ?? 0, d.before - d.after)); }
   const cut = [...cuts.values()];
   return {
-    since: records.since, unused_from, waiting: docs === null || docs.unread,
+    since: records.since, unused_from, waiting: docs === null && !docsFailed, gap: docsFailed ? 'failed' : docs?.unread ? 'unread' : null,
     start: {
       tokens: docs?.start_tokens ?? null, before_tokens: tokensBefore(seen),
       docs: docs && standing.length,
