@@ -15,6 +15,8 @@ export type FrameRange = (typeof FRAME_RANGES)[number];
 export interface FrameDay {
   /** 고른 기간을 기다리는 동안에는 앞 기간의 값이 남는다. 무엇의 값인지는 value.range 로 안다. */
   value: DayPicture | null;
+  /** value 가 어느 프로젝트의 것인가. 고른 프로젝트를 기다리는 동안에는 앞 프로젝트다. */
+  project: string | null;
   waiting: boolean;
   /** 못 읽었고 보일 값도 없다. */
   failed: boolean;
@@ -38,7 +40,7 @@ export interface FrameState {
 
 export const FRAME_START: FrameState = {
   range: 'day', project: null, talk: null, pick: null, over: null, navHidden: false,
-  day: { value: null, waiting: true, failed: false, again: () => undefined },
+  day: { value: null, project: null, waiting: true, failed: false, again: () => undefined },
 };
 
 export const isRange = (v: unknown): v is FrameRange => FRAME_RANGES.includes(v as FrameRange);

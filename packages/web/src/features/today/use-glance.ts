@@ -3,7 +3,7 @@
  *
  * 그림의 값(/api/picture/day)과 기다리는 일(/api/now)은 창의 뼈대가 이미 읽어 두었다. 여기서는 나머지만 읽는다.
  */
-import { useMemo } from 'react';
+import { useMemo, useRef } from 'react';
 import { useLocation } from 'react-router-dom';
 import type { AgainResponse, AgainRow, NowLeftResponse, NowResponse, NowWaiting, TalkMinis } from '@spyglass/types';
 import { useFrameStore } from '../../components/frame/frame-store';
@@ -57,7 +57,12 @@ export function useGlance(away: Away | null): Glance {
   const minis = useLiveRead<TalkMinis>(ids ? `/api/picture/talk-mini?${new URLSearchParams({ ids })}` : null, true);
 
   const usage = useMemo(() => (today.value ? parseUsageToday(today.value) : null), [today.value]);
-  const sum = useMemo(() => (day.value && usage ? sumOf(day.value, usage) : null), [day.value, usage]);
+  const fresh = useMemo(() => (day.value && usage ? sumOf(day.value, usage) : null), [day.value, usage]);
+  // 프로젝트를 바꾸면 수와 그림의 답이 따로 온다. 그림이 앞 프로젝트의 것인 동안에는 수도 앞의 것을 두어 한 장에 함께 바뀐다.
+  const ours = day.project === project;
+  const last = useRef<Sum | null>(null);
+  if (ours) last.current = fresh;
+  const sum = last.current;
   const asks = useMemo(() => (now?.waiting ?? []).filter(notAway(put)).sort((a, b) => a.at - b.at), [now, put]);
   const unsure = { again: walls.waiting, cards: away ? missed.waiting || left.waiting : now === null };
   return {

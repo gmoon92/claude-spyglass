@@ -73,7 +73,7 @@ beforeEach(() => {
   })));
   useStandStore.setState(STAND_START);
   usePanelsStore.setState({ on: {}, delegated: false, unfolded: false, tight: false });
-  useFrameStore.setState({ ...FRAME_START, day: { value: day, waiting: false, failed: false, again: () => undefined } });
+  useFrameStore.setState({ ...FRAME_START, day: { value: day, project: null, waiting: false, failed: false, again: () => undefined } });
   useNowStore.setState({ data: null, blank: null, stopped: null, away: {}, refresh: () => undefined });
   host = document.body.appendChild(document.createElement('div'));
   root = createRoot(host);

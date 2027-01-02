@@ -78,7 +78,7 @@ beforeEach(() => {
     const data = path === '/api/picture/asks' ? answer(new URLSearchParams(query)) : others[path];
     return Promise.resolve(new Response(JSON.stringify({ success: !!data, data }), { status: data ? 200 : 404 }));
   }));
-  useFrameStore.setState({ ...FRAME_START, day: { value: day, waiting: false, failed: false, again: () => undefined } });
+  useFrameStore.setState({ ...FRAME_START, day: { value: day, project: null, waiting: false, failed: false, again: () => undefined } });
   useNowStore.setState({ data: null, blank: null, away: {}, refresh: () => undefined });
   box = document.body.appendChild(document.createElement('div'));
   root = createRoot(box);
