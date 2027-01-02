@@ -142,6 +142,9 @@
 .talks-body[data-open] .talks-way .answer .say { font-size: var(--text-body); }
 .talks-way .kit-btn { margin-top: var(--space-2); margin-inline-start: calc(-1 * var(--space-3)); }
 /* 단추의 왼쪽 여백만큼 당겨 글자를 줄 맞춘다 */
+/* 글 옆에 선 단추: 당긴 만큼 글 뒤를 띄운다. 단추가 아랫줄로 내려가도 글자의 왼쪽이 맞는다 */
+.talks-way .none:not([data-stuck]) > span { margin-inline-end: var(--space-3); }
+.talks-way .none:not([data-stuck]) > span + .kit-btn { margin-top: 0; }
 .talks-wall { max-width: 620px; margin-top: var(--space-2); }
 .talks-wall:empty { display: none; }
 .talks-way .talks-wall p { display: block; }
