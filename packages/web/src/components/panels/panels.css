@@ -140,7 +140,10 @@
 /* 그림을 되감은 동안 패널은 지금의 것이다. 내용만 옅고 「지금」은 또렷하다 */
 .panel > :not(header) { transition: opacity var(--move); }
 /* 값은 읽은 뒤에 옅은 데서 나타난다 */
-@starting-style { .panel > :not(header, .panel-say) { opacity: 0; } }
+@starting-style { .panel > :not(header, .panel-say, .panel-part), .panel-part:not([data-came]) > :not(.panel-say) { opacity: 0; } }
+.panel-part { display: contents; }
+.panel-part > * { transition: opacity var(--quick); }
+.panel-part[data-phase=coming] { display: none; }
 .panels[data-past] .panel > :not(header) { opacity: .5; }
 .panel-now { flex: none; color: var(--ink); font-size: var(--text-small); font-weight: var(--w-mid); }
 

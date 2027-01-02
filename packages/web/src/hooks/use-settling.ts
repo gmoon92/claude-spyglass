@@ -11,7 +11,8 @@ import { canMove, EASE, EASE_SHUT, msOf } from '../lib/opening';
 
 /** 보이던 바탕. 베낀 것은 이름표(고른 줄, 패널)를 떼므로 그것으로 정해지던 바탕을 함께 잃는다. */
 type Ground = Record<'backgroundColor' | 'boxShadow' | 'backdropFilter', string>;
-interface Seen { el: HTMLElement; box: DOMRect; dim: number; scrolled: [number, number][]; ground?: Ground }
+/** cut: 접고 펴는 도중이면 속의 밑에서 아직 가려진 높이. */
+interface Seen { el: HTMLElement; box: DOMRect; dim: number; scrolled: [number, number][]; cut?: number; ground?: Ground }
 type Looked = Map<string, Seen>;
 
 const moving = new WeakMap<Element, Animation[]>();
@@ -23,13 +24,15 @@ const play = (el: HTMLElement, frames: Keyframe[], length: '--move' | '--quick',
   moving.set(el, [...(moving.get(el) ?? []), run]);
   return run;
 };
+/** 접혀서 테두리가 줄고 있는 패널. */
+const shrinking = new WeakMap<Element, Animation>();
 const stop = (el: Element): void => { moving.get(el)?.forEach((a) => a.cancel()); moving.delete(el); };
 
 /** 지금 보이는 자리와 짙기. 떼이면 굴린 만큼을 잃으므로 함께 적는다. */
 function see(el: HTMLElement): Seen {
-  const { opacity, backgroundColor, boxShadow, backdropFilter = '' } = getComputedStyle(el);
+  const { opacity, clipPath = '', backgroundColor, boxShadow, backdropFilter = '' } = getComputedStyle(el);
   return {
-    el, box: el.getBoundingClientRect(), dim: moving.has(el) ? Number(opacity) : 1, ground: { backgroundColor, boxShadow, backdropFilter },
+    el, box: el.getBoundingClientRect(), dim: moving.has(el) ? Number(opacity) : 1, cut: Number(/^inset\(\S+ \S+ ([\d.]+)px/.exec(clipPath)?.[1] ?? 0), ground: { backgroundColor, boxShadow, backdropFilter },
     scrolled: [...el.querySelectorAll('*')].flatMap((n, i): [number, number][] => (n.scrollTop ? [[i, n.scrollTop]] : [])),
   };
 }
@@ -111,28 +114,41 @@ function look(els: Iterable<HTMLElement>, nameOf: (el: HTMLElement) => string, p
   return seen;
 }
 
-/** 본 것에서 지금 있는 것으로 잇는다. from 은 새것이 나타나는 모습이고, 안 주면 옅은 데서 나타난다. */
-function settle(was: Looked, els: readonly HTMLElement[], nameOf: (el: HTMLElement) => string, place: Element, from?: Keyframe): void {
+const isSame = (a: DOMRect, b: DOMRect): boolean => Math.abs(a.top - b.top) < 1 && Math.abs(a.left - b.left) < 1;
+
+/**
+ * 본 것에서 지금 있는 것으로 잇는다.
+ * @param how.from 새것이 나타나는 모습. 안 주면 옅은 데서 나타난다.
+ * @param how.isCut 속을 잘라 보여 겹치지 않는다. 비치는 패널에서 네모가 보이지 않게 줄에 바탕을 입히지 않는다.
+ */
+function settle(was: Looked, els: readonly HTMLElement[], nameOf: (el: HTMLElement) => string, place: Element, { from, isCut = false }: { from?: Keyframe; isCut?: boolean } = {}): void {
   const view = windowOf(place);
   els.forEach(stop);
   const now = els.map((el): [HTMLElement, DOMRect] => [el, el.getBoundingClientRect()]);
   const stays = new Set(els.map(nameOf));
+  const isNew = (el: HTMLElement): boolean => { const seen = was.get(nameOf(el)); return !seen || !isIn(seen.box, view); };
+  const fresh = from || isCut ? [] : now.filter(([el]) => isNew(el)).map(([, box]) => box);
   const left: DOMRect[] = [];
   for (const [name, seen] of was) {
     const isGhost = ghosts.has(seen.el);
-    if (isGhost && stays.has(name)) gone(seen.el);
+    // 바로 그 자리에 새 줄이 서면 둘을 함께 옅게 하지 않는다. 두 글이 포개진다.
+    if (isGhost && (stays.has(name) || fresh.some((box) => isSame(box, seen.box)))) gone(seen.el);
+    else if (!stays.has(name) && fresh.some((box) => isSame(box, seen.box))) continue;
     else if (!isGhost && !stays.has(name) && !seen.el.isConnected && isIn(seen.box, view)) { fade(seen, place, name); left.push(seen.box); }
   }
-  const ground = groundOf(place);
+  const ground = isCut ? '' : groundOf(place);
+  const stood = [...was.values()].filter((seen) => isIn(seen.box, view) && !now.some(([el, box]) => el === seen.el && isIn(box, view))).map((seen) => seen.box);
   for (const [el, box] of now) {
     if (!canMove(el) || !isIn(box, view)) continue;
     const seen = was.get(nameOf(el));
     const worn = ground && solidOf(getComputedStyle(el).backgroundColor) === 0 ? { backgroundColor: ground } : {};
     if (!seen && from) { play(el, [from, { transform: 'none', opacity: 1 }], '--move'); continue; }
     // 긴 목록의 먼 데서 오는 줄은 미끄러지지 않는다. 빠진 줄의 자리에 서면 바탕으로 덮어 두 글이 포개지지 않게 한다.
-    if (!seen || (!from && !isIn(seen.box, view))) {
+    if (!seen || (!from && isNew(el))) {
+      // 줄이 거의 다 바뀌는 정렬에서 목록이 비어 보이지 않게, 줄이 있던 자리는 반쯤 짙은 데서 시작한다.
+      const dim = fresh.length > 0 && stood.some((b) => isSame(b, box)) ? .5 : 0;
       const over = left.some((b) => Math.abs(b.top - box.top) < box.height && Math.abs(b.left - box.left) < box.width) ? worn : {};
-      play(el, [{ opacity: 0, ...over }, { opacity: 1, ...over }], '--quick');
+      play(el, [{ opacity: dim, ...over }, { opacity: 1, ...over }], '--quick');
       continue;
     }
     const [x, y] = [seen.box.left - box.left, seen.box.top - box.top];
@@ -201,26 +217,47 @@ function below(el: Element, until: string): HTMLElement[] {
 }
 
 /**
- * 접고 펴기. 누른 줄은 그대로 있고, 펴면 밑의 것이 옛 자리에서 미끄러지고 속은 옅게 나타난다. 접으면 바로 바뀐다.
+ * 접고 펴기. 누른 줄은 그대로 있고, 밑의 것이 옛 자리에서 미끄러지고, 속은 그만큼만 열려 보인다.
  * @param fold 누르는 줄과 속을 함께 담은 칸. 속은 이 칸의 마지막 자식이다.
  * @param until 밑의 것을 어디까지 볼까. 함께 굴리는 칸의 선택자.
  */
 export function useFoldSlide(fold: RefObject<HTMLElement>, open: boolean, until: string): void {
   const names = useRef(new Map<HTMLElement, string>());
+  const tall = useRef(0);
   const inner = (): HTMLElement[] => [...(fold.current?.children ?? [])].filter((el): el is HTMLElement => el instanceof HTMLElement && !ghosts.has(el)).slice(1);
   const nameOf = (el: HTMLElement): string => names.current.get(el) ?? 'in';
+  const cardOf = (el: Element): HTMLElement | null => el.closest<HTMLElement>(`${until} > *`);
   useSettle(String(open), () => {
     if (!fold.current) return null;
     const under = below(fold.current, until);
     names.current = new Map(under.map((el, i) => [el, String(i)]));
+    tall.current = cardOf(fold.current)?.getBoundingClientRect().height ?? 0;
     return look([...under, ...inner()], nameOf, fold.current);
   }, (was) => {
-    if (!fold.current) return;
-    const els = [...names.current.keys()].filter((el) => el.isConnected).concat(inner());
-    // 접으면 패널의 테두리가 바로 줄어 미끄러지는 글이 밖에 보인다. 그래서 접을 때는 바로 바뀐다.
-    if (open) settle(was, els, nameOf, fold.current);
-    else els.forEach(stop);
+    const at = fold.current;
+    if (!at) return;
+    settle(was, [...names.current.keys()].filter((el) => el.isConnected).concat(inner()), nameOf, at, { isCut: true });
+    const before = was.get('in');
+    const body = open ? inner()[0] : [...ghosts].find(([, of]) => of.place === at)?.[0];
+    if (body && canMove(body)) {
+      const shut = body.getBoundingClientRect().height;
+      const [from, to] = open ? [before?.cut ?? shut, 0] : [before?.cut ?? 0, shut];
+      play(body, [{ clipPath: `inset(0 0 ${from}px)` }, { clipPath: `inset(0 0 ${to}px)` }], '--move');
+    }
+    const card = cardOf(at);
+    if (card) shrink(card, open ? 0 : tall.current - (before?.cut ?? 0));
   });
+}
+
+/** 접으면 패널은 바로 줄고 밑의 줄은 아직 올라오는 중이다. 테두리를 줄과 함께 줄이고, 늘린 만큼 바깥 여백에서 빼서 아래를 밀지 않는다. */
+function shrink(card: HTMLElement, from: number): void {
+  shrinking.get(card)?.cancel();
+  const more = from - card.getBoundingClientRect().height;
+  if (more <= 0 || !canMove(card)) return;
+  const { paddingBottom, marginBottom } = getComputedStyle(card);
+  const at = (by: number): Keyframe => ({ paddingBottom: `${(parseFloat(paddingBottom) || 0) + by}px`, marginBottom: `${(parseFloat(marginBottom) || 0) - by}px` });
+  // 위가 접혀 미끄러지던 패널일 수 있으므로 moving 에 넣지 않는다. 넣으면 그 미끄러짐과 함께 멈춘다.
+  shrinking.set(card, card.animate([at(more), at(0)], { duration: msOf(card, '--move'), easing: EASE }));
 }
 
 const panelName = (el: HTMLElement): string => el.dataset.panel ?? '';
@@ -241,7 +278,7 @@ export function usePanelSlide(scene: string, shown: string[]): void {
   }, (was) => {
     alone.current?.remove();
     const place = document.querySelector('.panels');
-    if (place) { settle(was, panelsNow(), panelName, place, { transform: 'translateX(100%)', opacity: 0.3 }); return; }
+    if (place) { settle(was, panelsNow(), panelName, place, { from: { transform: 'translateX(100%)', opacity: 0.3 } }); return; }
     // 마지막 패널을 끄면 담던 칸도 없다. 그 칸이 남으면 본문이 계속 비켜 있으므로, 본문 위에 뜨는 모습(data-over)으로 베껴 세운다.
     if (!shell.current || !canMove(shell.current)) return;
     const holder = shell.current.cloneNode(false) as HTMLElement;

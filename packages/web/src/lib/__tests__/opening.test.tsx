@@ -62,6 +62,22 @@ it('접히는 동안 다른 것을 열면 접히던 것은 바로 사라진다',
   expect(ghosts()).toEqual([]);
   expect(host.querySelector('.detail')!.textContent).toBe('b');
 });
+it('앞 상세를 둔 채 다음 것을 읽는 동안은 다시 펼치지 않고, 닫으면 보이던 것이 접힌다', async () => {
+  function Two({ opened, phases }: { opened: string | null; phases: Record<string, string | undefined> }): ReactElement {
+    const place = useRef<HTMLDivElement>(null);
+    useOpenFromPress(place, '.detail:not([data-phase=coming])', opened, '.band');
+    return <div ref={place}><div className="band" />{opened && Object.entries(phases).map(([k, phase]) => <div key={k} className="detail" data-phase={phase}>{k}</div>)}</div>;
+  }
+  press();
+  await show(<Two opened="a" phases={{ a: undefined }} />);
+  expect(moves).toHaveLength(1);
+  press();
+  await show(<Two opened="b" phases={{ a: 'leaving', b: 'coming' }} />);
+  expect(moves, '이미 열려 있다').toHaveLength(1);
+  await show(<Two opened="b" phases={{ b: undefined }} />);
+  await show(<Two opened={null} phases={{}} />);
+  expect(ghosts().map((g) => g.textContent)).toEqual(['b']);
+});
 it('다른 것으로 바꿔 열거나, 자판으로 열었거나, 「동작 줄이기」면 접지 않는다', async () => {
   await show(<Today opened="key" />);
   await show(<Today opened={null} />);
