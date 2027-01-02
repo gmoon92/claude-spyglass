@@ -54,6 +54,11 @@ describe('진단 정보', () => {
     ]) expect(out).toContain(needle);
   });
 
+  it('그래프를 쓰지 않는 서버면 그래프 칸이 없다', () => {
+    const off = { ...diag, graph: { ...diag.graph, client: { state: 'off' as const, error: null } } };
+    expect(text({ ...all, diag: off, ladybug: { ...ladybug, installed: false } })).not.toMatch(/engine:|circuit:|sync:/);
+  });
+
   it('상태 항목은 id·level·reason 과 detail 을 그대로 담는다', () => {
     expect(text()).toContain('proxy: warn (bypassed) {"lastRequestAt":1765262380000,"bypassedSessions":3');
   });

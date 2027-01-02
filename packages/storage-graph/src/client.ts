@@ -39,6 +39,7 @@ import {
   failedCheckpointStamp, hasFailedCheckpoint, hasRoomToCheckpoint, hasWalToMerge, isHalfMergedMainFile, isInterruptedCheckpoint, isWalReplayFailure, lowDiskReason, mainFileStamp,
   removeMergedCheckpoint, removeResumeCopies, resumeInterruptedCheckpoint, setAsideWal,
 } from './runtime/checkpoint-files';
+import { GRAPH_ENABLED } from './runtime/enabled';
 import { isHeldByOtherProcess } from './runtime/file-lock';
 import { isPermissionDenied, loadNativeModule } from './runtime/native-module';
 import { beginMoveAside, finishMoveAside, hasRoomToRebuild, hasUnfinishedMove } from './runtime/rebuild-files';
@@ -706,9 +707,9 @@ export async function waitForPendingCloses(waitMs: number = PENDING_CLOSE_WAIT_M
 
 let globalClient: LadybugClient | null = null;
 
-/** 클라이언트 상태 — idle: 아직 열지 않음(또는 다시 시작으로 닫힘), ready, failed: 열지 못함(다시 시작 전까지 그대로). */
+/** 클라이언트 상태 — off: 이 서버는 그래프를 쓰지 않음(enabled.ts), idle: 아직 열지 않음(또는 다시 시작으로 닫힘), ready, failed: 열지 못함(다시 시작 전까지 그대로). */
 export interface LadybugClientStatus {
-  state: 'idle' | 'ready' | 'failed' | 'closed';
+  state: 'off' | 'idle' | 'ready' | 'failed' | 'closed';
   /** 열지 못한 사유 한 줄 — failed 이거나, 디스크 부족처럼 풀리면 열리는 이유로 아직 못 연 때. */
   error: string | null;
   /** 이 서버가 WAL 끝을 버리고 연 적이 있으면 그 기록. */
@@ -733,6 +734,7 @@ function errorText(err: unknown): string {
 
 /** 지금 클라이언트 상태 — 연결을 시도하지 않는다(native import 를 일으키지 않음). */
 export function getLadybugClientStatus(): LadybugClientStatus {
+  if (!GRAPH_ENABLED) return { state: 'off', error: null };
   const status = globalClient ? globalClient.status() : { state: 'idle' as const, error: null };
   return lastWalRecovery ? { ...status, walRecovery: lastWalRecovery } : status;
 }
@@ -745,6 +747,7 @@ export function getLadybugClientStatus(): LadybugClientStatus {
  * 여는 도중 closeLadybugClient() 가 불리면 LadybugUnavailableError 를 던진다 — 닫힌 연결을 돌려주지 않는다.
  */
 export async function getLadybugClient(): Promise<LadybugClient> {
+  if (!GRAPH_ENABLED) throw new LadybugUnavailableError('the graph is not used in this build');
   if (globalClient?.canReopen()) closeLadybugClient();
   const client = (globalClient ??= new LadybugClient());
   if (client.isReady()) return client;

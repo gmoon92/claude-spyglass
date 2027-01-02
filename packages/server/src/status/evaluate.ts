@@ -105,7 +105,7 @@ export interface StatusInputs {
    * 그동안 그래프 API 는 빈 결과를 주므로, 여기서 드러내지 않으면 화면이 "호출 이력이 아직 없습니다" 로 오해한다.
    */
   graph: {
-    client: 'idle' | 'ready' | 'failed' | 'closed';
+    client: 'off' | 'idle' | 'ready' | 'failed' | 'closed';
     error: string | null;
     circuit: string;
   };
@@ -137,7 +137,7 @@ export interface StatusInputs {
 
 const LEVEL_RANK: Record<StatusLevel, number> = { ok: 0, warn: 1, error: 2 };
 
-/** 입력 → 항목 7개(순서 고정, graph·limits 는 4.17 에 맨 뒤로 더함) + 가장 나쁜 level. */
+/** 입력 → 항목 7개(순서 고정, graph·limits 는 4.17 에 맨 뒤로 더함) + 가장 나쁜 level. 그래프를 쓰지 않는 서버면 graph 는 없다. */
 export function evaluateStatus(input: StatusInputs): StatusReport {
   const items = [
     evaluateVersion(input),
@@ -145,7 +145,7 @@ export function evaluateStatus(input: StatusInputs): StatusReport {
     evaluateProxy(input),
     evaluateDisk(input),
     evaluateConfig(input),
-    evaluateGraph(input),
+    ...(input.graph.client === 'off' ? [] : [evaluateGraph(input)]),
     evaluateLimits(input),
   ];
   const overall = items.reduce<StatusLevel>((worst, it) => (LEVEL_RANK[it.level] > LEVEL_RANK[worst] ? it.level : worst), 'ok');

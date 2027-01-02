@@ -35,6 +35,7 @@ import { getOpenDatabase, logVerbose } from '@spyglass/storage';
 import { getCircuitBreaker } from '../runtime/circuit-breaker';
 import { getLadybugClient, getLadybugClientStatus, closeLadybugClient, LadybugUnavailableError } from '../client';
 import { lowDiskReason } from '../runtime/checkpoint-files';
+import { GRAPH_ENABLED } from '../runtime/enabled';
 import { getGraphDbPath } from '../runtime/paths';
 import { removeOlderMovedGraphs } from '../runtime/rebuild-files';
 import { getSyncCursor, type SyncCursor } from './cursor';
@@ -123,13 +124,13 @@ export function resetSyncWorkerStateForTests(): void {
 }
 
 /**
- * 부팅 시점에 한 번 호출. 그래프는 항상 켜진 상태로 고정 — Ladybug 미설치/회로 OPEN
+ * 부팅 시점에 한 번 호출. 그래프를 쓰지 않는 서버(runtime/enabled.ts)면 아무것도 하지 않는다 — Ladybug 미설치/회로 OPEN
  * 같은 안전망은 tick/circuit-breaker 가 독립적으로 처리한다.
  *
  * ready 를 주면 true 로 끝날 때까지 그래프를 열지 않는다. 그 전에 화면이 열었으면 기다리지 않고 넣는다.
  */
 export function startGraphSyncWorker(ready?: Promise<boolean>): void {
-  if (timer !== null) return; // 멱등.
+  if (!GRAPH_ENABLED || timer !== null) return; // 멱등.
   early = ready !== undefined;
   void ready?.then((may) => { if (may) early = false; });
   logVerbose(`[graph-sync] worker starting (tick=${TICK_INTERVAL_MS}ms)`);

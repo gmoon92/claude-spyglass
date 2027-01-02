@@ -33,6 +33,7 @@ import type { Database } from 'bun:sqlite';
 import { projectNameIn } from '@spyglass/storage';
 import { jsonResponse, pathPart } from './_shared';
 import {
+  GRAPH_ENABLED,
   getCircuitBreaker,
   getSyncWorkerStatus,
   getLadybugClient,
@@ -217,6 +218,9 @@ async function handleUnifiedFlow(url: URL, db: Database): Promise<Response> {
   //   - depthRaw 존재 → [1, 30] clamp.
   const depth = depthRaw ? Math.max(1, Math.min(30, parseInt(depthRaw, 10) || 30)) : 30;
 
+  if (!GRAPH_ENABLED) {
+    return jsonResponse({ success: true, data: emptyUnifiedFlow(centerKind, centerName, 'graph is not used in this build', true) });
+  }
   const breaker = getCircuitBreaker();
   if (!breaker.allowsTraffic()) {
     return jsonResponse({

@@ -109,6 +109,11 @@ describe('graph (P2) — 읽지 못함을 정상처럼 보이지 않는다', () 
     expect(pick(withPatch({ graph: { client: 'idle' } }), 'graph')).toEqual({ level: 'ok', reason: 'ready', fix: null });
     expect(pick(withPatch({ graph: { circuit: 'HALF_OPEN' } }), 'graph').level).toBe('ok');
   });
+  it('그래프를 쓰지 않는 서버는 항목이 없다 — 주의도 정상도 아니다', () => {
+    const r = evaluateStatus(withPatch({ graph: { client: 'off' } }));
+    expect(r.items.map((i) => i.id)).toEqual(['version', 'hooks', 'proxy', 'disk', 'config', 'limits']);
+    expect(r.overall).toBe('ok');
+  });
 });
 
 describe('limits (F04, ADR-003 결정 1) — 한도 도달은 헤더 rejected 일 때만(CON-009)', () => {

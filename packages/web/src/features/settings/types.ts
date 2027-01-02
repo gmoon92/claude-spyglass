@@ -83,15 +83,14 @@ export interface GraphSyncStatus {
 
 /**
  * /api/settings/diag 응답 data.graph — Storage 패널 "관계 흐름 그래프" 섹션이 읽는 형태.
- * 그래프는 항상 켜진 상태로 고정(v4.3.x) — mode/source 개념 제거. 안전망(circuit/sync) 상태와
- * 캐시 크기·경로·설정 파일 경로만 노출. diag 엔드포인트가 항상 반환하는 필드라 전부 필수.
+ * 안전망(circuit/sync) 상태와 캐시 크기·경로·설정 파일 경로만 노출. diag 엔드포인트가 항상 반환하는 필드라 전부 필수.
  */
 export interface GraphData {
   configFile: string;
   circuit: { state: string; consecutiveFailures: number; fallbackRate: number };
   sync: GraphSyncStatus;
-  /** 그래프 DB 클라이언트 — failed 면 회로·동기화가 정상이어도 읽지 못한다(P2). 옛 서버는 없음. */
-  client?: { state: 'idle' | 'ready' | 'failed' | 'closed'; error: string | null };
+  /** 그래프 DB 클라이언트 — off 면 이 서버는 그래프를 쓰지 않고, failed 면 회로·동기화가 정상이어도 읽지 못한다(P2). 옛 서버는 없음. */
+  client?: { state: 'off' | 'idle' | 'ready' | 'failed' | 'closed'; error: string | null };
   cacheDir: string;
   cacheSizeBytes: number | null;
 }

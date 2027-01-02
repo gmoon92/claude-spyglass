@@ -240,6 +240,8 @@ export function conditionalLines(diag: DiagData | null, ladybug: LadybugStatus |
       action: cmds.length > 0 ? { kind: 'copy', labelKey: `${K}.action.copy-command`, text: cmds.join('\n') } : undefined,
     });
   }
+  // 그래프를 쓰지 않는 서버(설치본)는 줄을 두지 않는다.
+  if (diag.graph.client?.state === 'off') return lines;
   // 관계 그래프 — 늘 한 줄(5.0.1 대조 ST2, 시안 진단 카드 첫 줄). 정상이면 '정상 / 동기화 중', 엔진이 없으면 설치 버튼,
   //   멈췄으면 [다시 시작](확인 한 번 — SettingsSheet).
   //   회로가 열리면 1시간 뒤에야 저절로 다시 시도하고, 동기화가 서 있으면 서버를 다시 띄울 때까지 멈춘 채라 버튼을 둔다.

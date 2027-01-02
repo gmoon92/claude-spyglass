@@ -34,9 +34,11 @@
 // Runtime — circuit breaker, paths
 // =============================================================================
 
+export { GRAPH_ENABLED } from './runtime/enabled';
+
 // 영속 설정 — server-config.json SSoT.
 //   다른 영속 설정 (port, plugin enabled 등) 도 향후 본 파일에 통합 예정.
-//   (graph mode 는 v4.3.x 에서 제거됨 — 그래프는 항상 켜진 상태로 고정.)
+//   (graph mode 는 v4.3.x 에서 제거됨 — 켜는지는 runtime/enabled.ts 가 정한다.)
 export {
   loadServerConfig,
   saveServerConfig,

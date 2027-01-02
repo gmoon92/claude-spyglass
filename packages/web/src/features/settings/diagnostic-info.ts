@@ -150,7 +150,7 @@ function collectSections(src: DiagnosticSources): DiagnosticSection[] {
     out.push({ title: 'Storage', rows });
   }
 
-  if (diag || ladybug) {
+  if ((diag || ladybug) && diag?.graph.client?.state !== 'off') {
     const rows: Array<[string, string]> = [];
     if (ladybug) {
       rows.push(['engine', ladybug.installed ? `Ladybug ${ladybug.version ?? ''} (${ladybug.method})`.trim() : `missing${ladybug.error ? ` — ${ladybug.error}` : ''}`]);
