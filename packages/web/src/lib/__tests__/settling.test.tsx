@@ -1,0 +1,180 @@
+/** 누른 뒤 제자리를 찾아가는 모습 — 남는 것은 보이던 자리에서 미끄러지고, 빠지는 것은 눌리지 않는 채 옅어지고, 잇달아 누르면 마지막이 이긴다. */
+import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { act, useRef, type ReactElement } from 'react';
+import { createRoot, type Root } from 'react-dom/client';
+import { useFadeShut, useFoldSlide, usePanelSlide, useRowsSlide } from '../settling';
+
+interface Move { el: HTMLElement; name: string; frames: Keyframe[]; cancelled: boolean; onfinish: (() => void) | null; cancel: () => void }
+
+let root: Root;
+let host: HTMLElement;
+let calm: boolean;
+let moves: Move[];
+/** 움직이는 도중에 누른 것처럼, 지금 보이는 자리를 제자리에서 이만큼 벗어나게 한다. */
+let drift: Record<string, number>;
+let scrolled: number;
+
+const show = (node: ReactElement) => act(async () => { root.render(node); });
+const ghosts = () => [...document.querySelectorAll<HTMLElement>('[data-closing]')];
+const since = async (run: () => Promise<unknown>): Promise<Move[]> => { moves = []; await run(); return moves.filter((m) => !m.cancelled); };
+const slid = (of: Move[]) => of.flatMap((m) => (m.frames[0].transform ? [[m.name, m.frames[0].transform]] : []));
+const cameIn = (of: Move[]) => of.flatMap((m) => (m.frames[0].opacity === 0 ? [m.name] : []));
+const wentOut = (of: Move[]) => of.flatMap((m) => (m.frames.at(-1)!.opacity === 0 ? [m.name] : []));
+
+/** 줄의 높이는 10 이고 차례대로 놓인다. 칸은 0~100 만 보인다. */
+function boxOf(el: Element): DOMRect {
+  const row = el as HTMLElement;
+  if (row.dataset.closing !== undefined) return new DOMRect(0, parseFloat(row.style.top) || 0, 50, 10);
+  const name = row.dataset.slides ?? row.dataset.panel ?? row.dataset.at;
+  if (name === undefined) return new DOMRect(0, 0, 100, 100);
+  const all = [...document.querySelectorAll('[data-slides], [data-panel], [data-at]')].filter((n) => !n.closest('[data-closing]'));
+  return new DOMRect(0, all.indexOf(row) * 10 - scrolled + (drift[name] ?? 0), 50, 10);
+}
+
+beforeEach(() => {
+  (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+  [moves, calm, drift, scrolled] = [[], false, {}, 0];
+  vi.stubGlobal('matchMedia', (query: string) => ({ matches: query.includes('motion') && calm, addEventListener: () => undefined, removeEventListener: () => undefined }));
+  Object.defineProperty(HTMLElement.prototype, 'animate', { configurable: true, value(this: HTMLElement, frames: Keyframe[]) {
+    const move: Move = { el: this, name: this.textContent ?? '', frames, cancelled: false, onfinish: null, cancel() { move.cancelled = true; drift = {}; } };
+    moves.push(move);
+    return move;
+  } });
+  vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function (this: Element) { return boxOf(this); });
+  host = document.body.appendChild(document.createElement('div'));
+  root = createRoot(host);
+});
+afterEach(() => {
+  act(() => root.unmount());
+  host.remove();
+  delete (HTMLElement.prototype as { animate?: unknown }).animate;
+  vi.restoreAllMocks();
+  vi.unstubAllGlobals();
+});
+
+function Rows({ rows, by }: { rows: string[]; by: string }): ReactElement {
+  const box = useRef<HTMLDivElement>(null);
+  useRowsSlide(box, by);
+  return <div ref={box} style={{ background: 'rgb(1, 2, 3)', overflowY: 'auto' }}>{rows.map((r) => <p key={r} data-slides={r} id={r}>{r}</p>)}</div>;
+}
+
+it('남는 줄은 옛 자리에서 미끄러지고, 빠지는 줄은 옅어지고, 새 줄은 옅게 나타난다', async () => {
+  await show(<Rows by="1" rows={['a', 'b', 'c']} />);
+  const now = await since(() => show(<Rows by="2" rows={['c', 'a', 'd']} />));
+  expect(slid(now)).toEqual([['c', 'translate(0px, 20px)'], ['a', 'translate(0px, -10px)']]);
+  expect(cameIn(now)).toEqual(['d']);
+  expect(wentOut(now)).toEqual(['b']);
+});
+it('빠지는 줄은 눌리지도 읽히지도 않고, 맨 밑 겹에 있고, 다 옅어지면 사라진다', async () => {
+  await show(<Rows by="1" rows={['a', 'b']} />);
+  const now = await since(() => show(<Rows by="2" rows={['b']} />));
+  const [ghost] = ghosts();
+  expect([ghost.textContent, ghost.style.pointerEvents, ghost.getAttribute('aria-hidden'), ghost.hasAttribute('inert'), ghost.id, ghost.previousSibling]).toEqual(['a', 'none', 'true', true, '', null]);
+  expect(now.find((m) => m.name === 'b')!.frames[0].backgroundColor, '올라오는 줄은 목록의 바탕색을 입는다').toBe('rgb(1, 2, 3)');
+  now.find((m) => m.el === ghost)!.onfinish!();
+  expect(ghosts()).toEqual([]);
+});
+it('새 기록이 들어와 밀린 줄은 움직이지 않는다', async () => {
+  await show(<Rows by="1" rows={['a', 'b']} />);
+  expect(await since(() => show(<Rows by="1" rows={['new', 'a', 'b']} />))).toEqual([]);
+});
+it('움직이는 도중에 또 누르면 앞의 것을 버리고 지금 보이는 자리에서 간다', async () => {
+  await show(<Rows by="1" rows={['a', 'b']} />);
+  const first = await since(() => show(<Rows by="2" rows={['b', 'a']} />));
+  drift = { a: -4 };
+  const second = await since(() => show(<Rows by="3" rows={['b', 'a']} />));
+  expect(first.every((m) => m.cancelled)).toBe(true);
+  expect(slid(second)).toEqual([['a', 'translate(0px, -4px)']]);
+});
+it('옅어지던 줄이 돌아오면 사라지던 모습은 없어지고 그 짙기에서 잇는다', async () => {
+  await show(<Rows by="1" rows={['a', 'b']} />);
+  await show(<Rows by="2" rows={['b']} />);
+  ghosts()[0].style.opacity = '0.4';
+  const now = await since(() => show(<Rows by="3" rows={['a', 'b']} />));
+  expect(ghosts()).toEqual([]);
+  expect(now.find((m) => m.name === 'a' && 'opacity' in m.frames[0])!.frames[0].opacity).toBe(0.4);
+});
+it('목록이 짧아져 굴린 자리가 당겨지면 화면에서 보이던 자리로 견준다', async () => {
+  const many = Array.from({ length: 20 }, (_, i) => `r${i}`);
+  scrolled = 100;
+  await show(<Rows by="1" rows={many} />);
+  // 앞의 열 줄이 빠지고 굴린 자리도 그만큼 당겨진다. 보이던 줄은 화면에서 그대로다.
+  const box = vi.mocked(Element.prototype.getBoundingClientRect);
+  const before = box.getMockImplementation()!;
+  box.mockImplementation(function (this: Element) { scrolled = document.querySelectorAll('[data-slides="r0"]').length ? 100 : 0; return before.call(this); });
+  expect(slid(await since(() => show(<Rows by="2" rows={many.slice(10)} />)))).toEqual([]);
+});
+it('화면 밖에서 오는 줄은 미끄러지지 않고 옅게 나타난다', async () => {
+  const many = Array.from({ length: 20 }, (_, i) => `r${i}`);
+  await show(<Rows by="1" rows={many} />);
+  const now = await since(() => show(<Rows by="2" rows={[...many].reverse()} />));
+  expect(slid(now)).toEqual([]);
+  expect(cameIn(now)).toHaveLength(10);
+});
+it('「동작 줄이기」면 바로 바뀐다', async () => {
+  calm = true;
+  await show(<Rows by="1" rows={['a', 'b']} />);
+  expect(await since(() => show(<Rows by="2" rows={['b']} />))).toEqual([]);
+  expect(ghosts()).toEqual([]);
+});
+
+function Menu({ open }: { open: boolean }): ReactElement {
+  const menu = useRef<HTMLDivElement>(null);
+  useFadeShut(menu, open);
+  return <div>{open && <div ref={menu} data-at="menu" role="menu">고르기</div>}</div>;
+}
+it('떠 있는 고르기는 닫으면 그 자리에서 옅어지고, 다시 열면 사라지던 것은 바로 없어진다', async () => {
+  await show(<Menu open={false} />);
+  expect(await since(() => show(<Menu open />))).toEqual([]);
+  const now = await since(() => show(<Menu open={false} />));
+  expect(wentOut(now)).toEqual(['고르기']);
+  expect(ghosts()[0].style.pointerEvents).toBe('none');
+  await show(<Menu open />);
+  expect(ghosts()).toEqual([]);
+});
+it('옅어지는 동안 그 부품이 떼이면 함께 없어진다', async () => {
+  await show(<Menu open />);
+  await show(<Menu open={false} />);
+  await show(<p />);
+  expect(ghosts()).toEqual([]);
+});
+
+function Fold({ open }: { open: boolean }): ReactElement {
+  const fold = useRef<HTMLDivElement>(null);
+  useFoldSlide(fold, open, '.scroll');
+  return <div className="scroll"><p data-at="up">위</p><div><div ref={fold}><button type="button" data-at="head">누른 줄</button>{open && <div data-at="in">속</div>}</div><p data-at="next">다음</p></div><p data-at="last">끝</p></div>;
+}
+it('펴면 속은 옅게 나타나고 밑의 것만 미끄러진다. 접으면 거꾸로다', async () => {
+  await show(<Fold open={false} />);
+  const opened = await since(() => show(<Fold open />));
+  expect(cameIn(opened)).toEqual(['속']);
+  expect(slid(opened)).toEqual([['다음', 'translate(0px, -10px)'], ['끝', 'translate(0px, -10px)']]);
+  const shut = await since(() => show(<Fold open={false} />));
+  expect(wentOut(shut)).toEqual(['속']);
+  expect(slid(shut)).toEqual([['다음', 'translate(0px, 10px)'], ['끝', 'translate(0px, 10px)']]);
+});
+
+function Side({ scene, on }: { scene: string; on: string[] }): ReactElement | null {
+  usePanelSlide(scene, on);
+  return on.length === 0 ? null : <div className="panels">{on.map((id) => <p key={id} data-panel={id}>{id}</p>)}</div>;
+}
+it('켠 패널만 오른쪽에서 들어오고, 장면을 옮기면 밀지 않는다', async () => {
+  await show(<Side scene="today" on={['a']} />);
+  const now = await since(() => show(<Side scene="today" on={['a', 'b']} />));
+  expect(slid(now)).toEqual([['b', 'translateX(100%)']]);
+  expect(await since(() => show(<Side scene="talk" on={['c']} />))).toEqual([]);
+});
+it('끈 패널은 옅어지고 남은 패널은 미끄러진다', async () => {
+  await show(<Side scene="today" on={['a', 'b']} />);
+  const now = await since(() => show(<Side scene="today" on={['b']} />));
+  expect(wentOut(now)).toEqual(['a']);
+  expect(slid(now)).toEqual([['b', 'translate(0px, 10px)']]);
+});
+it('마지막 패널을 끄면 본문을 밀지 않는 칸에서 옅어지고, 다 옅어지면 칸도 없어진다', async () => {
+  await show(<Side scene="today" on={['a']} />);
+  const now = await since(() => show(<Side scene="today" on={[]} />));
+  expect(document.querySelectorAll('.panels:not([data-over])')).toHaveLength(0);
+  expect(wentOut(now)).toEqual(['a']);
+  now[0].onfinish!();
+  expect(document.querySelectorAll('.panels')).toHaveLength(0);
+});

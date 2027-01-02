@@ -1,8 +1,8 @@
-/** 열리고 닫히는 모습 — 누른 자리로 접히고, 빠르게 누르면 마지막이 이긴다. 메뉴와 패널은 바뀐 것만 미끄러진다. */
+/** 열리고 닫히는 모습 — 누른 자리로 접히고, 빠르게 누르면 마지막이 이긴다. 메뉴는 바뀐 것만 미끄러진다. */
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { act, useRef, type ReactElement } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
-import { useMenuSlide, useOpenFromPress, usePanelSlide } from '../opening';
+import { useMenuSlide, useOpenFromPress } from '../opening';
 
 let root: Root;
 let host: HTMLElement;
@@ -82,12 +82,4 @@ it('메뉴가 접히면 본문이 옛 자리에서 미끄러져 온다. 처음�
   expect(moves).toEqual([]);
   await show(<Win left={84} />);
   expect(moves.map((m) => [m.el.className || m.el.tagName, m.frames[0].transform])).toEqual([['today-lead', 'translateX(116px)'], ['I', 'translateX(12px)']]);
-});
-it('켠 패널만 오른쪽에서 들어오고, 장면을 옮기면 밀지 않는다', async () => {
-  const Side = ({ scene, on }: { scene: string; on: string[] }): ReactElement => { usePanelSlide(scene, on); return <div className="panels">{on.map((id) => <p key={id} data-panel={id} />)}</div>; };
-  await show(<Side scene="today" on={['a']} />);
-  await show(<Side scene="today" on={['a', 'b']} />);
-  expect(moves.map((m) => (m.el as HTMLElement).dataset.panel)).toEqual(['b']);
-  await show(<Side scene="talk" on={['c']} />);
-  expect(moves).toHaveLength(1);
 });
