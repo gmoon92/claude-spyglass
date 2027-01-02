@@ -65,6 +65,9 @@ export function DocDetail({ id, day, recorded, notify, onDay, onDoc, onMoved, on
   // 곧 오면 한 번에 그리고, 늦으면 찾는 중이라고 적는다.
   const [shown, setShown] = useState(false);
   if (!shown && (late || !waiting)) setShown(true);
+  // 한 번 선 아래 칸은 다시 읽는 동안에도 둔다.
+  const [ready, setReady] = useState(false);
+  if (!ready && !waiting) setReady(true);
 
   const first = days ? firstCell(days.from, recorded) : 0;
   const row = useMemo(() => {
@@ -102,7 +105,7 @@ export function DocDetail({ id, day, recorded, notify, onDay, onDoc, onMoved, on
       <div className="docs-around">
         <DocFlow read={around} idOf={(d) => docs?.find((o) => keyOf(o) === keyOf(d))?.id ?? null} onDoc={onDoc} />
       </div>
-      {doc && !waiting ? (
+      {doc && ready ? (
         <div className="docs-cols">
           <div className="again-side">
             <Describe asks={asks.value} path={docPathOf(doc)} word={word} onWord={setWord} notify={notify} />
