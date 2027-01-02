@@ -7,7 +7,7 @@ function projectOf(path: string): string {
   const short = shortenPath(path);
   const inside = short.lastIndexOf('/.claude/');
   const folder = short.slice(0, inside < 0 ? short.lastIndexOf('/') : inside);
-  return folder === '~' ? '~/.claude' : folder.split('/').at(-1)!;
+  return folder === '~' && inside >= 0 ? '~/.claude' : folder.split('/').at(-1)!;
 }
 
 const isAlone = (all: readonly string[], x: string): boolean => all.indexOf(x) === all.lastIndexOf(x);

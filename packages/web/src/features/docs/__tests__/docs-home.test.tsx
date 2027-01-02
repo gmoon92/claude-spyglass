@@ -393,6 +393,7 @@ it('이름이 같은 문서만 곁에 프로젝트를 적고, 프로젝트도 �
   expect(docPlaces(docs('/Users/me/shop/CLAUDE.md', '/Users/me/.claude/CLAUDE.md', '/Users/me/shop/.claude/rules/shell.md'))).toEqual(['shop', '~/.claude', null]);
   expect(docPlaces(docs('/Users/me/shop/.claude/rules/shell.md', '/Users/me/blog/.claude/rules/a/shell.md'))).toEqual(['shop', 'blog']);
   expect(docPlaces(docs('/Users/me/shop/CLAUDE.md', '/Users/me/shop/.claude/CLAUDE.md', '/Users/me/blog/CLAUDE.md'))).toEqual(['~/shop/CLAUDE.md', '~/shop/.claude/CLAUDE.md', 'blog']);
+  expect(docPlaces(docs('/Users/me/CLAUDE.md', '/Users/me/.claude/CLAUDE.md', '/Users/me/shop/CLAUDE.md'))).toEqual(['~', '~/.claude', 'shop']);
 });
 
 it('문서를 고르는 목록에서 「CLAUDE.md」 둘이 다르게 읽힌다. 이름을 가리면 곁의 말도 없다', async () => {
