@@ -13,6 +13,17 @@
 | 글자 | [type.md](type.md) |
 | 단추, 칸, 패널, 모서리, 간격 | [parts.md](parts.md) |
 | 한 장에 모은 것 | [overview.svg](overview.svg) |
+| 간격과 모서리(쓰는 수) | [spacing.md](spacing.md) |
+| 선 굵기 | [lines.md](lines.md) |
+| 그림자 | [shadows.md](shadows.md) |
+| 커서 | [cursors.md](cursors.md) |
+| 누를 것의 크기와 상태, 입력칸 | [states.md](states.md) |
+| 움직임의 길이 | [durations.md](durations.md) |
+| 창 너비마다 달라지는 것 | [widths.md](widths.md) |
+| 화살표와 글자 기호 | [symbols.md](symbols.md) |
+| 줄 높이와 글자 사이 | [type-detail.md](type-detail.md) |
+| 하지 않는 것의 본보기 | [dont.md](dont.md) |
+| 값 이름으로 찾기 | [names.md](names.md) |
 
 ## 읽은 값 파일
 
@@ -32,6 +43,8 @@
 - `packages/web/src/components/panels/Panels.tsx`
 - `packages/web/src/components/panels/this-computer/ComputerPanel.tsx`
 
+값 이름이 없는 것(선, 커서, 상태 같은 것)은 지금의 앱이 쓰는 css 와 코드를 모두 읽어 센다.
+
 ## 다시 만들기
 
 ```bash
@@ -39,4 +52,4 @@ bun tools/design-samples/design-samples.mjs
 bun tools/design-samples/design-samples.mjs --check
 ```
 
-값 파일을 고치면 첫 줄로 다시 만든다. 둘째 줄은 견본이 옛것이면 0 이 아닌 값으로 끝난다.
+값이나 css 를 고치면 첫 줄로 다시 만든다. 둘째 줄은 값이 새로 생기거나 바뀌거나 없어졌는데 견본이 그대로면 0 이 아닌 값으로 끝난다. 쓰인 수와 파일 목록은 견주지 않는다.

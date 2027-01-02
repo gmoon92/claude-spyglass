@@ -5,6 +5,7 @@
 import { mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { stable, valueTables } from './value-tables.mjs';
 
 // ───── 자리: 값 파일이 옮겨 가면 여기만 고친다. 모두 저장소 루트에서 센다 ─────
 const WEB = 'packages/web/src';
@@ -120,7 +121,7 @@ function parseIcons(source) {
 
 // ───── 쓰는 곳 ─────
 /** 테마의 값을 쓰는 폴더만 읽는다: 제 css 가 있는 폴더와 WITHOUT_CSS. 옛 화면까지 다 열면 시험이 몇십 초 걸린다. */
-const WITHOUT_CSS = ['components/frame'];
+const WITHOUT_CSS = ['components/frame', 'lib'];
 const sources = list(WEB, { recursive: true }).filter((f) => /\.(css|tsx?|js)$/.test(f) && !/__tests__|test-support/.test(f)).sort();
 const themed = [...new Set([...sources.filter((f) => f.endsWith('.css')).map(dirname), ...WITHOUT_CSS])];
 const code = sources.filter((f) => themed.some((folder) => f.startsWith(`${folder}/`)))
@@ -550,14 +551,18 @@ function overviewSvg() {
   return svg(1200, y, '한눈에 보는 색, 글꼴, 기호', [rect(0, 0, 1200, y, env['--face']), ...body]);
 }
 
+const more = valueTables({ WEB, appFiles: code.map(([file]) => file), usedToken, NOWHERE, LOCALE: 'packages/web/locales/ko/ui.json', read, list, MARK, FONT, baseVars, themes, envOf, px, color, paint, resolveVar, text, rect, svg, box, icon, styleOf, exact });
+
 const indexMd = () => [
   '# 견본', '', '이 글이 답하는 물음: 색, 기호, 글자, 부품을 눈으로 보려면 어디를 여나?', '', MARK, '',
   '| 보고 싶은 것 | 견본 |', '|---|---|',
   ...themes.map((t) => `| ${t.name} 테마의 색 | [color-${t.id}.md](color-${t.id}.md) |`),
   '| 기호 | [icons.md](icons.md) |', '| 글자 | [type.md](type.md) |', '| 단추, 칸, 패널, 모서리, 간격 | [parts.md](parts.md) |', '| 한 장에 모은 것 | [overview.svg](overview.svg) |',
+  ...more.index.map(([label, name]) => `| ${label} | [${name}](${name}) |`),
   '', '## 읽은 값 파일', '', ...[...SOURCES.base, ...themes.map((t) => `${SOURCES.themes}/${t.id}/tokens.css`), ...SOURCES.icons].map((p) => `- \`${p}\``),
+  '', '값 이름이 없는 것(선, 커서, 상태 같은 것)은 지금의 앱이 쓰는 css 와 코드를 모두 읽어 센다.',
   '', '## 다시 만들기', '', '```bash', COMMAND, `${COMMAND} --check`, '```', '',
-  '값 파일을 고치면 첫 줄로 다시 만든다. 둘째 줄은 견본이 옛것이면 0 이 아닌 값으로 끝난다.',
+  '값이나 css 를 고치면 첫 줄로 다시 만든다. 둘째 줄은 값이 새로 생기거나 바뀌거나 없어졌는데 견본이 그대로면 0 이 아닌 값으로 끝난다. 쓰인 수와 파일 목록은 견주지 않는다.',
 ].join('\n') + '\n';
 
 // ───── 내기 ─────
@@ -565,6 +570,7 @@ const files = new Map([
   ['README.md', indexMd()], ['overview.svg', overviewSvg()], ['icons.svg', iconSvg()], ['icons.md', iconMd()],
   ['type.svg', typeSvg()], ['type.md', typeMd()], ['parts.md', partsMd()],
   ...themes.flatMap((t) => [[`color-${t.id}.svg`, colorSvg(t)], [`color-${t.id}.md`, colorMd(t)], [`parts-${t.id}.svg`, partsSvg(t)]]),
+  ...more.files,
 ]);
 const dir = join(ROOT, OUT);
 const existing = () => { try { return list(OUT).filter((f) => /\.(svg|md)$/.test(f)); } catch (error) { if (error.code === 'ENOENT') return []; throw error; } };
@@ -572,7 +578,7 @@ const unnamed = icons.map((i) => i.name).filter((n) => !ICON_USE[n]);
 
 /** 처음 달라진 줄. 어느 값이 바뀌었는지 여기서 보인다. */
 function firstChange(saved, now) {
-  const [a, b] = [saved.split('\n'), now.split('\n')];
+  const [a, b] = [stable(saved).split('\n'), stable(now).split('\n')];
   const n = b.findIndex((line, i) => line !== a[i]);
   return `${n < 0 ? b.length + 1 : n + 1}째 줄`;
 }
@@ -581,7 +587,7 @@ export function check() {
   return [
     ...[...files].flatMap(([name, body]) => {
       const saved = readOr(`${OUT}/${name}`, null);
-      return saved === body ? [] : [saved === null ? `없음: ${OUT}/${name}` : `값과 다름: ${OUT}/${name} ${firstChange(saved, body)}`];
+      return stable(saved ?? undefined) === stable(body) ? [] : [saved === null ? `없음: ${OUT}/${name}` : `값과 다름: ${OUT}/${name} ${firstChange(saved, body)}`];
     }),
     ...existing().filter((name) => !files.has(name)).map((name) => `남은 옛 견본: ${OUT}/${name}`),
     ...unnamed.map((name) => `쓰는 자리가 없는 기호: ${name} (도구의 ICON_USE 에 적는다)`),
