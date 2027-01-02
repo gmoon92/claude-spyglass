@@ -32,6 +32,8 @@ export interface DocUse {
 
 export interface DocUses {
   docs: DocUse[];
+  /** 이름만 바꾼 문서(docKey) → 옛 이름과 그 이름으로 사용된 날(오래된 것부터). 사용된 적이 없는 옛 이름은 없다. */
+  old_names: Map<string, Array<{ name: string; days: string[] }>>;
   /** 읽지 못한 규칙이 있다. 글이 실려 있어 따른 것이 빠져 「사용되지 않음」이 많을 수 있다. */
   rules_unread: boolean;
 }
@@ -93,12 +95,20 @@ export function docUses(db: Database, list: Pick<DocsOverview, 'docs' | 'ghost'>
     const recent = (used.at(-1) ?? '') >= first;
     return { kind: kind as MetaDocType, name, state: gone ? 'gone' : recent ? 'used' : unsure.has(key) ? 'unsure' : 'unused', days: used, renamed_to: gone ? renamed.get(key) ?? null : null };
   };
+  const old_names: DocUses['old_names'] = new Map();
+  for (const [old, now] of renamed) {
+    const [kind, name] = old.split('\u0000') as [string, string];
+    const used = [...(days.get(old) ?? [])].sort();
+    const to = docKey(kind, now);
+    if (used.length > 0) old_names.set(to, [...(old_names.get(to) ?? []), { name, days: used }]);
+  }
   const listed = new Set([...list.docs, ...list.ghost].map((d) => docKey(d.kind, d.name)));
   const others = [...called].filter((key) => !listed.has(key)).map((key) => { const [kind, name] = key.split('\u0000') as [string, string]; return { kind, name }; });
   // 원본을 정리하면 지운 이름으로 부른 것이 list.ghost 에서 빠진다. 1년 남는 기록에는 있다.
   const deleted = listDeletedNames(db, docCopyRules(db).isWorkCopy);
   return {
     docs: [...list.docs.map((d) => useOf(d, false)), ...others.map((d) => useOf(d, deleted.has(nameKey(d.kind, d.name)))), ...list.ghost.map((g) => useOf(g, true))].filter((d) => KINDS.has(d.kind)),
+    old_names,
     rules_unread: live.rules_unread,
   };
 }
