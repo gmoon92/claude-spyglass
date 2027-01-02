@@ -32,9 +32,9 @@ const call = (talk: string, turn: string, at: number, name: string, p: Record<st
   req(talk, at, { turn_id: turn, type: 'tool_call', tool_name: 'Skill', event_type: 'tool', tool_detail: name, tool_use_id: `t${++seq}`, ...p });
 const batch = (talk: string, at: number, agent_id: string | null = null): void =>
   createEvent(db, { event_id: `e${++seq}`, event_type: 'PostToolBatch', session_id: talk, timestamp: at, agent_id, payload: '{}' } as never);
-const forked = (talk: string, at: number, name: string): void => {
+const forked = (talk: string, at: number, name: string, agent_id: string | null = null): void => {
   recordForkedSkills(db, { session_id: talk, timestamp: at }, { tool_calls: [{ tool_name: 'Skill', tool_use_id: `f${++seq}`, tool_input: { skill: name }, tool_response: `Skill "${name}" completed (forked execution).\n\nResult:\n끝` }] });
-  batch(talk, at);
+  batch(talk, at, agent_id);
 };
 const read = async <T>(path: string): Promise<T> => ((await (await apiRouter(new Request(`http://x/api/docs-health/${path}`), db)).json()) as { data: T }).data;
 const short = ({ from, to, ordered, turns }: DocLink): string => `${from.name}${ordered ? '>' : '~'}${to.name} ${turns}`;
@@ -50,7 +50,7 @@ beforeAll(() => {
   db = wrapper.instance;
   const ins = db.query("INSERT INTO meta_documents (type, name, source, source_root, file_path, description) VALUES ('skill', ?, 'projectSettings', ?, ?, '글')");
   for (const name of ['commit', 'push', 'table', 'report', 'words', 'graph']) ins.run(name, ROOT, join(ROOT, '.claude/skills', name === 'words' ? 'word-list' : name, 'SKILL.md'));
-  for (const id of ['hand', 'parent', 'agent', 'fork', 'slash', 'same', 'auto']) createSession(db, { id, project_name: 'hub', started_at: START });
+  for (const id of ['hand', 'parent', 'agent', 'fork', 'slash', 'same', 'auto', 'back']) createSession(db, { id, project_name: 'hub', started_at: START });
 
   // 손으로 올린 요청과, 글이 실려 있어 그대로 따른 요청에는 push 가 없다.
   say('hand', 'hand-1', START); call('hand', 'hand-1', START + 1, 'commit');
@@ -102,6 +102,16 @@ describe('사용으로 세는 것', () => {
     expect(await linksOf('commit', 'report')).toEqual(['commit>report 1']);
     expect(await linksOf('report', 'table')).toEqual(['report~table 1']);
     expect(await linksOf('report', 'graph')).toEqual(['report>graph 1']);
+  });
+
+  it('에이전트가 갈라 부른 스킬은 그사이 끝난 내 대화의 묶음으로 차례를 가르지 않는다', async () => {
+    say('back', 'back-1', START);
+    call('back', 'back-1', START + 10, 'push', { agent_id: 'bg' }); batch('back', START + 11, 'bg');
+    call('back', 'back-1', START + 30, 'table'); batch('back', START + 31);
+    forked('back', START + 50, 'report', 'bg'); // 부른 때는 21
+    clearDocsHealthCache();
+    expect(await linksOf('table', 'report')).toEqual(['report~table 2']); // 하나는 fork-1
+    expect(await linksOf('push', 'report')).toEqual(['push>report 1']);
   });
 
   it('「/폴더이름」이나 폴더 이름으로 부른 것은 그 문서다. 「/이름」은 갈라 실행된 것보다 먼저다', async () => {
