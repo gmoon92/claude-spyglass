@@ -12,13 +12,12 @@
  * 파일은 고치지 않는다.
  */
 import type { Database } from 'bun:sqlite';
-import { basename, dirname } from 'node:path';
-import { docKey, humanDaysByProject, metaDocCallAlias, ranCommands, useWindowStart } from '@spyglass/storage';
+import { docKey, humanDaysByProject, metaDocCallAlias, ranCommands, ranHooks, useWindowStart } from '@spyglass/storage';
 import { readDocTexts } from '../hit-rate/service';
 import { canonicalProject } from './doc-effect';
 import type { DocUse, DocUses } from './doc-uses';
 import { isToFix, type DocHealthRow, type DocsOverview } from './overview';
-import { ranIn } from './ran-folder';
+import { foldersRan, isSkillFile, skillFolders } from './ran-folder';
 
 /** 대화한 날이 이보다 많아야 한다. */
 const MIN_TALK_DAYS = 10;
@@ -45,27 +44,10 @@ const escaped = (text: string): string => text.replace(/[.*+?^${}()|[\]\\]/g, '\
 /** 이름이 낱말로 나오나. 「commit을」처럼 한글이 붙은 것도 나온 것이다. */
 const wordOf = (name: string): RegExp => new RegExp(`(?<![A-Za-z0-9_-])${escaped(name)}(?![A-Za-z0-9_-])`);
 
-const isSkillFile = (path: string): boolean => path.endsWith('/SKILL.md');
-const folderOf = (path: string): string => `${basename(dirname(dirname(path)))}/${basename(dirname(path))}`;
-
-/** 기간 안에 명령이나 훅이 파일을 돌린 스킬 폴더. */
-function foldersRan(db: Database, folders: ReadonlySet<string>, range: { from: number; to: number }): Set<string> {
-  const ran = new Set<string>();
-  if (folders.size === 0) return ran;
-  const left = new Map([...folders].map((f) => [f, ranIn(f)]));
-  const any = new RegExp([...folders].map((f) => escaped(basename(f))).join('|'));
-  for (const command of ranCommands(db, range)) {
-    if (!any.test(command)) continue;
-    for (const [folder, isRan] of left) if (isRan(command)) { ran.add(folder); left.delete(folder); }
-    if (left.size === 0) break;
-  }
-  return ran;
-}
-
 /** @param list 놓친 수(rule)까지 붙은 목록(mergeDocsHealth). 붙지 않았으면 고칠 것을 가르지 못한다. */
 export function unusedDocs(db: Database, list: Pick<DocsOverview, 'docs'>, uses: DocUses, now: number = Date.now()): UnusedDocs {
   const from = useWindowStart(now);
-  const talked = humanDaysByProject(db, { fromTs: from, toTs: now + 1 });
+  const talked = uses.seen?.talked ?? humanDaysByProject(db, { fromTs: from, toTs: now + 1 });
   const everyDay = new Set([...talked.values()].flatMap((days) => [...days]));
   const talkDays = ({ locations }: DocHealthRow): number => {
     const own = locations.filter((l) => !l.work_copy);
@@ -102,11 +84,13 @@ export function unusedDocs(db: Database, list: Pick<DocsOverview, 'docs'>, uses:
     return !named;
   });
 
-  const foldersOf = (d: DocHealthRow): string[] => filesOf(d).filter(isSkillFile).map(folderOf);
-  const ran = foldersRan(db, new Set(unnamed.flatMap(({ doc }) => foldersOf(doc))), { from, to: now });
+  const folders = new Set(unnamed.flatMap(({ doc }) => skillFolders(doc)));
+  const range = { from, to: now };
+  const byCommand = uses.seen?.ran_folders ?? foldersRan(ranCommands(db, range), folders);
+  const byHook = foldersRan(ranHooks(db, range), folders);
   const docs: UnusedDoc[] = [];
   for (const { doc, use, talk_days } of unnamed) {
-    if (foldersOf(doc).some((f) => ran.has(f))) left_out.script_ran++;
+    if (skillFolders(doc).some((f) => byCommand.has(f) || byHook.has(f))) left_out.script_ran++;
     else if (isToFix(doc)) left_out.to_fix++;
     else docs.push({ doc, ...lastUse(use, uses), talk_days });
   }

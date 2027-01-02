@@ -12,12 +12,16 @@ import { localDay } from './find';
 import { BASH_DETAIL_MAX, loadBashCommands } from './hit-rate/events';
 import { TOOL_COMMAND_MAX } from './request/write';
 
-/** 잘려서 적힌 명령은 원문으로 낸다. 풀 수 없는 것은 건너뛴다. */
-export function* ranCommands(db: Database, { from, to }: { from: number; to: number }): Generator<string> {
+function reader(): (text: string | null, algo: string | null) => string | null {
   const key = getActiveKey();
-  const plain = (text: string | null, algo: string | null): string | null => {
+  return (text, algo) => {
     try { return decodeText(text, algo, key); } catch { return null; }
   };
+}
+
+/** Bash 로 돌린 명령. 잘려서 적힌 명령은 원문으로 낸다. 풀 수 없는 것은 건너뛴다. */
+export function* ranCommands(db: Database, { from, to }: { from: number; to: number }): Generator<string> {
+  const plain = reader();
   const ran = iterateRows<{ id: string; detail: string | null; command: string | null; algo: string | null }>(db, `SELECT id, tool_detail AS detail, tool_command AS command, tool_command_algo AS algo FROM requests
     WHERE tool_name = 'Bash' AND timestamp >= ? AND timestamp <= ?`, from, to);
   for (const r of ran) {
@@ -26,6 +30,11 @@ export function* ranCommands(db: Database, { from, to }: { from: number; to: num
     const whole = isCut ? loadBashCommands(db, [r.id]).get(r.id)?.command : null;
     yield whole ?? known;
   }
+}
+
+/** 기간 안에 돈 훅의 명령. */
+export function* ranHooks(db: Database, { from, to }: { from: number; to: number }): Generator<string> {
+  const plain = reader();
   const hooks = iterateRows<{ command: string; algo: string | null }>(db, 'SELECT command, command_algo AS algo FROM hook_names WHERE id IN (SELECT hook_id FROM hook_runs WHERE day >= ? AND day <= ?)', localDay(from), localDay(to));
   for (const h of hooks) yield plain(h.command, h.algo) ?? '';
 }
