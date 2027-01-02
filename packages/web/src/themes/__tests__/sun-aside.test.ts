@@ -93,7 +93,7 @@ it('다른 글을 비키다가 한도 줄로 올라가지 않는다', async () =
   expect((await sunIn('물음이 없는 하루', words, line, 13)).y).toBeGreaterThan(words.bottom + SUN);
 });
 
-it('솟는 동안 온 한도 줄은 다 솟은 뒤에, 해가 옮겨 간 한 장을 겹쳐 비킨다', async () => {
+it('솟는 동안 온 한도 줄은 다 솟은 뒤에 비킨다', async () => {
   const plain = await sunIn('물음이 없는 하루', undefined, undefined, 13);
   const line = lineOver(plain);
   const frames: FrameRequestCallback[] = [];
@@ -114,21 +114,44 @@ it('솟는 동안 온 한도 줄은 다 솟은 뒤에, 해가 옮겨 간 한 장
   } finally { vi.useRealTimers(); document.body.replaceChildren(); }
 });
 
-it('다 선 뒤에 온 한도 줄은 앞의 그림을 깔고 천천히 겹친다', async () => {
+it('기간을 바꿔 산이 이어지는 동안 온 한도 줄은 다 이어진 뒤에 비킨다', async () => {
+  const week = drawings('ko', ko).find((d) => (d.values as { view: string }).view === 'week')!;
+  const plain = await sunIn(week.name);
+  const line = lineOver(plain);
+  const frames: FrameRequestCallback[] = [];
+  vi.stubGlobal('requestAnimationFrame', (go: FrameRequestCallback) => frames.push(go));
+  vi.stubGlobal('cancelAnimationFrame', () => { frames.length = 0; });
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'performance'] });
+  try {
+    const picture = await draw('물음이 없는 하루', INSET, 13);
+    vi.stubGlobal('matchMedia', () => ({ matches: false, addEventListener() {}, removeEventListener() {} }));
+    picture.set({ motion: true, pace: 'full' } as never);
+    picture.update(week.values as never);
+    const drawn = suns().length;
+    picture.set({ inset: { ...INSET, corner: line } });
+    expect(frames, '이어지는 것을 끊지 않는다').toHaveLength(1);
+    expect(suns()).toHaveLength(drawn);
+    vi.advanceTimersByTime(700);
+    frames.shift()!(performance.now());
+    expect(suns().slice(drawn)).toEqual([plain, { x: plain.x, y: line.bottom + SUN + 12 }]);
+    picture.destroy();
+  } finally { vi.useRealTimers(); document.body.replaceChildren(); }
+});
+
+it('다 선 뒤에 온 한도 줄은 앞의 해를 겹치지 않고 새 자리의 해 하나만 그린다', async () => {
   const plain = await sunIn('물음이 없는 하루', undefined, undefined, 13);
   const picture = await draw('물음이 없는 하루', INSET, 13);
   vi.stubGlobal('matchMedia', () => ({ matches: false, addEventListener() {}, removeEventListener() {} }));
   const drawn = suns().length;
   picture.set({ motion: true, pace: 'slow' } as never);
   const before = suns().length;
-  const alphas: unknown[] = [];
+  let laid = 0;
   const page = document.querySelector('canvas')!.getContext('2d')! as unknown as Record<string, unknown>;
-  page.drawImage = () => { alphas.push(page.globalAlpha); };
+  page.drawImage = () => { laid++; };
   picture.set({ inset: { ...INSET, corner: lineOver(plain) } });
   expect(before).toBeGreaterThanOrEqual(drawn);
   expect(suns().slice(before)).toEqual([{ x: plain.x, y: lineOver(plain).bottom + SUN + 12 }]);
-  expect(alphas).toHaveLength(2);
-  expect(alphas[1]).toBeLessThan(.1);
+  expect(laid, '화면에 까는 장은 새것 하나다').toBe(1);
   picture.destroy();
   document.body.replaceChildren();
 });
