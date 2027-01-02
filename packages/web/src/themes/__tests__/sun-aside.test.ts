@@ -1,11 +1,11 @@
-/** sun-aside.test.ts — 풍경의 해와 달은 그림 위에 놓인 글(Inset 의 over)을 비킨다. 글이 안 닿으면 제자리다. */
+/** sun-aside.test.ts — 풍경의 해와 달은 그림 위에 놓인 글(Inset 의 over)과 한도 줄(corner)을 비킨다. 안 닿으면 제자리다. */
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import ko from '../../../locales/ko/ui.json';
 import { seatLabels } from '../../components/picture/seats';
 import { drawings, wordsIn } from '../../test-support/drawn-pictures';
 import { openRoom } from '../../test-support/theme-room';
 import { folders } from '../folders';
-import type { Box, PictureOptions, ThemePictures } from '../types';
+import type { Box, Corner, Inset, PictureHandle, PictureOptions, ThemePictures } from '../types';
 
 const SIZE = { width: 1200, height: 760 };
 /** 이 높이에서의 해의 반지름. */
@@ -25,20 +25,24 @@ beforeEach(() => {
 });
 afterEach(() => { vi.restoreAllMocks(); vi.unstubAllGlobals(); });
 
-async function sunIn(name: string, over?: Box): Promise<{ x: number; y: number }> {
+const INSET: Inset = { left: 220, right: 20, top: 120, bottom: 110 };
+/** 그 시각의 하루를 그린다. 시각을 주지 않으면 그 그림의 지금이다. */
+async function draw(name: string, inset: Inset, hour?: number, more: Partial<PictureOptions> = {}): Promise<PictureHandle<never>> {
   await folders.pictures['./landscape/pictures.js']();
   const { values } = drawings('ko', ko).find((d) => d.name === name)!;
-  const options: PictureOptions = {
-    ...SIZE, inset: { left: 220, right: 20, top: 120, bottom: 110, over }, dark: false, pick: null, motion: false, pace: 'still', seat: seatLabels, text: wordsIn('ko', ko, null),
-  };
+  const at = hour === undefined ? values : { ...(values as object), now: new Date((values as { now: number }).now).setHours(hour, 0, 0, 0) };
+  const options: PictureOptions = { ...SIZE, inset, dark: false, pick: null, motion: false, pace: 'still', seat: seatLabels, text: wordsIn('ko', ko, null), ...more };
   arcs = [];
-  const box = document.body.appendChild(document.createElement('div'));
-  const picture = (window.SpyTheme!.landscape as ThemePictures).day(box, values as never, options);
-  const sun = arcs.find((a) => a.r === SUN);
+  return (window.SpyTheme!.landscape as ThemePictures).day(document.body.appendChild(document.createElement('div')), at as never, options) as never;
+}
+const suns = (): { x: number; y: number }[] => arcs.filter((a) => a.r === SUN).map(({ x, y }) => ({ x, y }));
+
+async function sunIn(name: string, over?: Box, corner?: Corner, hour?: number): Promise<{ x: number; y: number }> {
+  const picture = await draw(name, { ...INSET, over, corner }, hour);
   picture.destroy();
-  box.remove();
-  expect(sun, '해를 그렸다').toBeDefined();
-  return sun!;
+  document.body.replaceChildren();
+  expect(suns()[0], '해를 그렸다').toBeDefined();
+  return suns()[0];
 }
 
 it.each(['물음이 없는 하루', '기록 없는 하루'])('%s: 해의 자리에 글이 놓이면 비킨다', async (name) => {
@@ -52,4 +56,74 @@ it.each(['물음이 없는 하루', '기록 없는 하루'])('%s: 해의 자리�
 it('글이 멀리 있으면 제자리다', async () => {
   const plain = await sunIn('물음이 없는 하루');
   expect(await sunIn('물음이 없는 하루', { left: 220, top: 20, right: 420, bottom: 100 })).toEqual(plain);
+});
+
+/** 그 자리를 덮는 한도 줄. */
+const lineOver = ({ x, y }: { x: number; y: number }): Corner => ({ reach: SIZE.width - x + 40, bottom: y + 10 });
+
+it.each([['낮의 해', 13], ['밤의 달', 23]])('%s: 한도 줄의 너비 안이면 같은 시각의 자리에서 줄의 밑으로 내려간다', async (_, hour) => {
+  const plain = await sunIn('물음이 없는 하루', undefined, undefined, hour);
+  const line = lineOver(plain);
+  expect(await sunIn('물음이 없는 하루', undefined, line, hour)).toEqual({ x: plain.x, y: line.bottom + SUN + 12 });
+});
+
+it.each([[8, 344.58], [13, 232.4], [23, 288.24]])('비킬 것이 없는 보통 창에서 %i시의 자리는 정해져 있다', async (hour, y) => {
+  const sun = await sunIn('물음이 없는 하루', undefined, undefined, hour);
+  expect(sun.x).toBe(1066.5);
+  expect(sun.y).toBeCloseTo(y, 1);
+});
+
+it('한도 줄이 옆이나 위로 떨어져 있으면 제자리다', async () => {
+  const plain = await sunIn('물음이 없는 하루');
+  for (const line of [{ reach: SIZE.width - plain.x - SUN, bottom: plain.y + 10 }, { reach: SIZE.width - plain.x + 40, bottom: plain.y - SUN - 12 }]) {
+    expect(await sunIn('물음이 없는 하루', undefined, line)).toEqual(plain);
+  }
+});
+
+it('다른 글을 비키다가 한도 줄로 올라가지 않는다', async () => {
+  const plain = await sunIn('물음이 없는 하루', undefined, undefined, 13);
+  const words = { left: 220, top: plain.y - 10, right: SIZE.width, bottom: plain.y + 100 };
+  const line = { reach: SIZE.width, bottom: plain.y - SUN - 12 };
+  expect((await sunIn('물음이 없는 하루', words, undefined, 13)).y).toBeLessThan(plain.y);
+  expect((await sunIn('물음이 없는 하루', words, line, 13)).y).toBeGreaterThan(words.bottom + SUN);
+});
+
+it('솟는 동안 온 한도 줄은 다 솟은 뒤에, 해가 옮겨 간 한 장을 겹쳐 비킨다', async () => {
+  const plain = await sunIn('물음이 없는 하루', undefined, undefined, 13);
+  const line = lineOver(plain);
+  const frames: FrameRequestCallback[] = [];
+  vi.stubGlobal('matchMedia', () => ({ matches: false, addEventListener() {}, removeEventListener() {} }));
+  vi.stubGlobal('requestAnimationFrame', (go: FrameRequestCallback) => frames.push(go));
+  vi.stubGlobal('cancelAnimationFrame', () => { frames.length = 0; });
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'performance'] });
+  try {
+    const picture = await draw('물음이 없는 하루', INSET, 13, { motion: true, pace: 'full' as never });
+    const drawn = suns().length;
+    picture.set({ inset: { ...INSET, corner: line } });
+    expect(frames, '솟는 것을 끊지 않는다').toHaveLength(1);
+    expect(suns()).toHaveLength(drawn);
+    vi.advanceTimersByTime(700);
+    frames.shift()!(performance.now());
+    expect(suns().slice(drawn)).toEqual([plain, { x: plain.x, y: line.bottom + SUN + 12 }]);
+    picture.destroy();
+  } finally { vi.useRealTimers(); document.body.replaceChildren(); }
+});
+
+it('다 선 뒤에 온 한도 줄은 앞의 그림을 깔고 천천히 겹친다', async () => {
+  const plain = await sunIn('물음이 없는 하루', undefined, undefined, 13);
+  const picture = await draw('물음이 없는 하루', INSET, 13);
+  vi.stubGlobal('matchMedia', () => ({ matches: false, addEventListener() {}, removeEventListener() {} }));
+  const drawn = suns().length;
+  picture.set({ motion: true, pace: 'slow' } as never);
+  const before = suns().length;
+  const alphas: unknown[] = [];
+  const page = document.querySelector('canvas')!.getContext('2d')! as unknown as Record<string, unknown>;
+  page.drawImage = () => { alphas.push(page.globalAlpha); };
+  picture.set({ inset: { ...INSET, corner: lineOver(plain) } });
+  expect(before).toBeGreaterThanOrEqual(drawn);
+  expect(suns().slice(before)).toEqual([{ x: plain.x, y: lineOver(plain).bottom + SUN + 12 }]);
+  expect(alphas).toHaveLength(2);
+  expect(alphas[1]).toBeLessThan(.1);
+  picture.destroy();
+  document.body.replaceChildren();
 });

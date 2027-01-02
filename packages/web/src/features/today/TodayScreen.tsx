@@ -67,6 +67,8 @@ export function TodayScreen(): ReactElement {
   const { visible } = useScreen();
   const { name: theme, attributes } = useTheme();
   const round = theme === 'clock';
+  /** 하늘에 해와 달이 뜨는 그림인가. */
+  const land = theme === 'landscape';
   const slim = useSlim();
   const place = todayPlace(pathname, search);
   const opened = place.kind !== 'picture';
@@ -91,17 +93,18 @@ export function TodayScreen(): ReactElement {
   const lead = useRef<HTMLDivElement>(null);
   const dock = useRef<HTMLDivElement>(null);
   const middle = useRef<HTMLDivElement>(null);
+  const limitLine = useRef<HTMLButtonElement>(null);
   const plain: NowBlank | 'unread' | null = blank ?? (glance.failed && !glance.sum ? 'unread' : null);
   const bare = plain === 'first' || plain === 'ready' || plain === 'down' || plain === 'unread';
   // 기록이 없을 뿐이면 풍경은 산이 없는 하늘과 물을 깐다. 다른 테마의 빈 그림은 가운데의 글과 겹치고, 못 읽은 것은 없는 것이 아니라 그리지 않는다.
-  const sky = theme === 'landscape' && (plain === 'first' || plain === 'ready');
+  const sky = land && (plain === 'first' || plain === 'ready');
   const asked = glance.asks.length > 0;
   const filled = !!day.value && !!glance.sum;
   const reading = !plain && stopped === null && !(filled && blank !== undefined);
   const shown = [theme, opened, plain, stopped, reading, filled, asked, !!glance.again, glance.cards.length, slim, i18n.language].join();
   const docked = glance.sized ? [opened, !!glance.again, glance.cards.length, slim].join() : null;
   const held = useHeld(day.value !== null, reading && !opened);
-  const measured = useRoom({ lead, dock, blank: middle }, frame, { shown, round, asked, docked, drawn: day.value !== null && !held });
+  const measured = useRoom({ lead, dock, blank: middle, limits: land ? limitLine : undefined }, frame, { shown, round, asked, docked, drawn: day.value !== null && !held });
 
   const up = useStand(opened || bare || stopped !== null || glance.sized);
   const late = useLate(up || reading ? null : 'dock');
@@ -178,7 +181,7 @@ export function TodayScreen(): ReactElement {
               <Used tokens={glance.sum.tokens} label={`${t('ui:today.used')} ${usedName(glance.sum.used)}`} />
             </div>
           )}
-          <LimitLine limits={limits} now={now} />
+          <LimitLine place={limitLine} limits={limits} now={now} />
           {late && <p className="today-wait" role="status">{t('ui:panels.reading')}</p>}
           <Dock
             place={dock} waiting={!up} unsure={glance.unsure} again={glance.again} cards={glance.cards} minis={glance.minis} names={slim} away={away !== null}

@@ -14,15 +14,17 @@ let box: HTMLDivElement;
 /** 지금 지켜보는 칸과 그때 부를 것. 떼어 낸 칸은 크기가 바뀌지 않으므로 부르지 않는다. */
 let watching: { el: Element; tell: () => void }[];
 
-function Scene({ words, height, middle }: { words: 'now' | 'past' | null; height: number; middle?: boolean }): ReactElement {
+function Scene({ words, height, middle, limits }: { words: 'now' | 'past' | null; height: number; middle?: boolean; limits?: string }): ReactElement {
   const lead = useRef<HTMLDivElement>(null);
   const dock = useRef<HTMLDivElement>(null);
   const blank = useRef<HTMLDivElement>(null);
-  room = useRoom({ lead, dock, blank }, FRAME, { shown: 'same', round: false, asked: false, docked: 'same', drawn: true });
+  const line = useRef<HTMLButtonElement>(null);
+  room = useRoom({ lead, dock, blank, limits: line }, FRAME, { shown: 'same', round: false, asked: false, docked: 'same', drawn: true });
   return (
     <section>
       {words && <div key={words} className="lead" ref={lead} data-height={height}><button type="button">글</button></div>}
       {middle && <div className="middle" ref={blank} data-height={762}><button type="button">가운데</button></div>}
+      {limits && <button key={limits} type="button" className="limits" ref={line}><code>{limits}</code></button>}
     </section>
   );
 }
@@ -41,8 +43,10 @@ beforeEach(() => {
   vi.spyOn(HTMLElement.prototype, 'offsetParent', 'get').mockImplementation(function (this: HTMLElement) { return this.parentElement; });
   vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function (this: Element) {
     if (this.tagName === 'SECTION') return rect(10, 20, 1200, 762);
+    if (this.tagName === 'CODE') return rect(1060, 80, 120, 32);
     return this.tagName === 'BUTTON' ? rect(500, 300, 200, 36) : rect(0, 0, 0, 0);
   });
+  vi.spyOn(Element.prototype, 'clientWidth', 'get').mockReturnValue(1200);
   box = document.createElement('div');
   document.body.append(box);
   root = createRoot(box);
@@ -85,4 +89,18 @@ it('글이 없으면 네모도 없고, 값이 같으면 같은 객체다', () =>
   expect(room.over).toBe(was);
   show({ words: null, height: 0 });
   expect(room.over).toBeUndefined();
+});
+
+it('한도 줄은 오른쪽 끝에서 잰 너비와 밑을 주고, 늦게 와도 글의 네모는 같은 객체다', () => {
+  show({ words: 'now', height: 286 });
+  expect(room.corner).toBeUndefined();
+  const was = room.over;
+  show({ words: 'now', height: 286, limits: '46%' });
+  expect(room.corner).toEqual({ reach: 150, bottom: 92 });
+  expect(room.over).toBe(was);
+  const corner = room.corner;
+  show({ words: 'now', height: 286, limits: '47%' });
+  expect(room.corner).toBe(corner);
+  show({ words: 'now', height: 286 });
+  expect(room.corner).toBeUndefined();
 });
