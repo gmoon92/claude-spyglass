@@ -3,7 +3,7 @@
  *
  * 켠 것만 그린다. 그리지 않은 패널은 읽지 않는다. 좁은 창에서는 접어 두고, 펴면 본문을 밀지 않고 위에 뜬다.
  */
-import { Component, Suspense, useEffect, useRef, type KeyboardEvent, type ReactElement, type ReactNode } from 'react';
+import { Component, Suspense, useEffect, useRef, useState, type KeyboardEvent, type ReactElement, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useLeave } from '../../app/window/use-return';
 import { usePanelSlide } from '../../lib/settling';
@@ -113,8 +113,15 @@ function PanelBox({ panel, place, onClose, onUp, onDown }: { panel: Panel; place
 /** 대화 하나의 속. 앞 대화의 것과 새 대화의 것이 잠깐 함께 있다. */
 function Part({ children }: { children: ReactNode }): ReactElement {
   const phase = usePhase();
-  const came = useRef(phase === 'coming').current;
-  return <div className="panel-part" data-phase={phase === 'shown' ? undefined : phase} data-came={came || undefined} {...(phase === 'shown' ? {} : { inert: '' })}>{children}</div>;
+  const el = useRef<HTMLDivElement>(null);
+  const [came, setCame] = useState(phase === 'coming');
+  useEffect(() => {
+    if (!came || phase !== 'shown') return;
+    // 함께 온 것이 한 번 선 뒤에 지운다. 그 뒤에 늦게 온 것은 옅은 데서 나타난다.
+    void el.current?.offsetHeight;
+    setCame(false);
+  }, [came, phase]);
+  return <div ref={el} className="panel-part" data-phase={phase === 'shown' ? undefined : phase} data-came={came || undefined} {...(phase === 'shown' ? {} : { inert: '' })}>{children}</div>;
 }
 
 /** render 안의 오류도 Held 가 받게 한 겹 안에서 부른다. */

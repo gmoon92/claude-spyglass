@@ -3,7 +3,7 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { act, useEffect, useLayoutEffect, useState, type ReactElement } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { LATE_AFTER_MS } from '../../lib/use-late';
-import { OnePiece, TURN_START, useAwaited, usePhase, useTurn } from '../one-piece';
+import { OnePiece, READ_WAIT_MS, TURN_START, useAwaited, usePhase, useTurn } from '../one-piece';
 
 let root: Root;
 let host: HTMLElement;
@@ -22,7 +22,7 @@ function Reads({ part, of }: { part: string; of: string }): ReactElement {
   const [, again] = useState(0);
   useEffect(() => { const t = (): void => again((n) => n + 1); tell.add(t); return () => { tell.delete(t); }; }, []);
   const value = answers.get(`${part}:${of}`);
-  useAwaited(value === undefined);
+  useAwaited(value === undefined, part === '본문');
   useLayoutEffect(() => { seen.push(visible()); });
   return <p data-phase={phase}>{part}-{of}-{value === undefined ? '자리' : value ?? '오류'}</p>;
 }
@@ -58,6 +58,26 @@ it('이미 읽어 둔 대화면 기다리지 않는다', async () => {
   answers.set('본문:b', '2').set('패널:b', '2');
   await open('b');
   expect(visible()).toBe('본문-b-2 패널-b-2');
+});
+it('본문을 읽어 둔 대화면 패널을 0.1초까지만 기다린다. 늦은 패널은 자리만 잡는다', async () => {
+  answers.set('본문:b', '2');
+  await open('b');
+  await pass(READ_WAIT_MS - 1);
+  expect(visible()).toBe(A);
+  await pass(1);
+  expect(visible()).toBe('본문-b-2 패널-b-자리');
+  await answer(['패널:b', '2']);
+  expect(visible()).toBe('본문-b-2 패널-b-2');
+});
+it('읽어 둔 대화를 누르고 곧 처음 여는 대화를 누르면 처음 여는 대화의 기다림이다', async () => {
+  answers.set('본문:b', '2');
+  await open('b');
+  await pass(50);
+  await open('c');
+  await pass(READ_WAIT_MS);
+  expect(visible()).toBe(A);
+  await pass(LATE_AFTER_MS);
+  expect(visible()).toBe('본문-c-자리 패널-c-자리');
 });
 it('0.3초가 지나면 새 대화의 자리로 바꾼다. 앞 대화의 수는 남지 않는다', async () => {
   await open('b');

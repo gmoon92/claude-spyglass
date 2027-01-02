@@ -87,7 +87,7 @@ export function TalkBody({ id, talk, name, absent, topToday, turn, cell, asks, w
   if (opened === null) before.current = undefined;
   else if (read !== undefined) before.current = read;
   const one = before.current;
-  useAwaited(shape === undefined || (opened !== null && read === undefined));
+  useAwaited(shape === undefined || (opened !== null && read === undefined), true);
 
   const starts = startsOf(cells);
   const openCell = (i: number): void => { if (cells[i]) onTurn(cells[i].turnId, cells[i].turns > 1); };
