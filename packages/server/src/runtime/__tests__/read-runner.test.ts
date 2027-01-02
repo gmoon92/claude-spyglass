@@ -6,7 +6,7 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, setDe
 import { chmodSync, mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { createProxyRequest, createRequest, createSession, SpyglassDatabase } from '@spyglass/storage';
+import { createEvent, createProxyRequest, createRequest, createSession, SpyglassDatabase } from '@spyglass/storage';
 import { apiRouter } from '../../api';
 import { clearToolStatsCache } from '../../routes/tool-stats-cache';
 import { invalidateStatusCache } from '../../routes/status';
@@ -549,6 +549,28 @@ describe('진짜 Worker', () => {
     expect((await reader.get(url('/api/sessions'))).status).toBe(503); // 다른 조회의 화면은 이 답을 모른다
     chmodSync(path, 0o600);
     expect((await reader.get(url('/api/again'))).status).toBe(200);
+    reader.stop();
+    own.close();
+  });
+
+  it('하루 그림은 알림 뒤에 끝난 요청이 많으면 먼저 답하고, 답한 뒤에 세어 다음 답에 넣는다', async () => {
+    const path = join(dir, 'picture.db');
+    const own = new SpyglassDatabase({ dbPath: path, autoInit: true });
+    const q = own.instance;
+    createSession(q, { id: 'p', project_name: 'hub', started_at: NOW - 3_600_000 });
+    createEvent(q, { event_id: 'start', event_type: 'SessionStart', session_id: 'p', timestamp: NOW - 3_600_000, payload: '{}' } as never);
+    const prompt = (turn: string, at: number, prompt_origin: string) => createRequest(q, { id: turn, session_id: 'p', turn_id: turn, timestamp: at, type: 'prompt', prompt_origin, payload: '{}' } as never);
+    for (let i = 0; i < 10; i++) {
+      const at = NOW - 3_000_000 + i * 60_000;
+      prompt(`m${i}`, at, 'human');
+      prompt(`n${i}`, at + 20_000, 'auto');
+      createEvent(q, { event_id: `e${i}`, event_type: 'Stop', session_id: 'p', timestamp: at + 40_000, payload: '{}' } as never);
+    }
+    const reader = createReadRunner(path);
+    const count = async (): Promise<number> => ((await json(reader.get(url('/api/picture/day')))) as { data: { alive: { done: unknown[] } } }).data.alive.done.length;
+    expect(await count()).toBe(0);
+    while (await count() < 10) await Bun.sleep(100);
+    expect(await count()).toBe(10);
     reader.stop();
     own.close();
   });

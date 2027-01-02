@@ -12,6 +12,7 @@
  *   던지면 보냄 { id, error }. 「또」(/api/again)만은 DB 파일이 잠깐 안 열린 것이면 202 computing 을 보낸다
  *   받음 { type: 'turn-table', dbPath, turnTable } → 답하지 않는다. 다른 Worker 가 준 판 번호 표를 이어받는다
  *   받음 { type: 'close' } → DB 를 닫고 끝난다
+ *   하루 그림을 답한 뒤에는 그 답이 미룬 셈(fillDayDone)을 조금씩 한다. 그 사이에 온 물음이 먼저다
  *
  * 의존성: routes/read-routes(메인과 같은 라우트 함수), status/db-facts, alerts/facts. api.ts 를 부르지 않는다 — 서버 전체(그래프 네이티브 모듈 포함)가 딸려 온다.
  */
@@ -20,7 +21,7 @@ import { putTurnTable, takeTurnTable, type TurnTable } from '../domain/turn-vers
 import { runReadRoute } from '../routes/read-routes';
 import { readStatusDbFacts } from '../status/db-facts';
 import { readAlertFacts } from '../alerts/facts';
-import { isFileDenied } from '@spyglass/storage';
+import { fillDayDone, isFileDenied } from '@spyglass/storage';
 import { jsonResponse } from '../routes/_shared';
 
 declare const self: Worker;
@@ -51,6 +52,21 @@ async function readOrFilling(url: string, run: () => Promise<Response>): Promise
   }
 }
 
+/** 첫 화면의 다른 조회가 디스크를 먼저 쓰게 조금 기다린다. 그다음은 한 번에 조금씩, 물음이 끼어들 틈을 둔다. */
+const FILL_AFTER_MS = 1_000;
+const FILL_GAP_MS = 50;
+let filling: ReturnType<typeof setTimeout> | null = null;
+function fillLater(waitMs = FILL_AFTER_MS): void {
+  filling ??= setTimeout(() => {
+    filling = null;
+    try {
+      if (db && fillDayDone(db)) fillLater(FILL_GAP_MS);
+    } catch (err) { // 못 센 것은 다음 물음이 다시 남긴다
+      console.warn(`[Server] could not finish the day picture: ${err instanceof Error ? err.message : String(err)}`);
+    }
+  }, waitMs);
+}
+
 type ReadMessage = { id: number } & Opening & ({ get: string } | { statusAt: number } | { alertsAt: number });
 
 self.onmessage = async (event: MessageEvent<ReadMessage | { type: 'close' } | ({ type: 'turn-table'; turnTable: TurnTable } & Opening)>) => {
@@ -76,6 +92,7 @@ self.onmessage = async (event: MessageEvent<ReadMessage | { type: 'close' } | ({
     const res = await readOrFilling(m.get, () => runReadRoute(new Request(m.get), open(m)));
     const body = await res.arrayBuffer();
     self.postMessage({ id: m.id, status: res.status, body, ms: Math.round(performance.now() - start), turnTable: m.movesTurnTable ? takeTurnTable(open(m)) : undefined }, [body]);
+    if (new URL(m.get).pathname.startsWith('/api/picture/')) fillLater();
   } catch (err) {
     self.postMessage({ id: m.id, error: err instanceof Error ? err.message : String(err) });
   }
