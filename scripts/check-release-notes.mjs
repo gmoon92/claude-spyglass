@@ -55,16 +55,16 @@ if (!existsSync(file)) {
       const items = body.filter((l) => /^- \S/.test(l));
       const firstSub = body.findIndex((l) => /^#{3,}\s/.test(l));
       const top = body.slice(0, firstSub < 0 ? body.length : firstSub).filter((l) => /^- \S/.test(l));
-      if (top.length < TOP_ITEMS) wrong.push(`${title}: 작은 제목 앞에 \`- \` 줄이 ${TOP_ITEMS}개 있어야 한다. 지금 ${top.length}개`);
+      if (top.length !== TOP_ITEMS) wrong.push(`${title}: 작은 제목 앞에 \`- \` 줄이 꼭 ${TOP_ITEMS}개여야 한다. 지금 ${top.length}개`);
       for (const l of body) {
         const shown = l.replace(/<!--.*?-->/g, '').replace(/\]\([^)]*\)/g, ']');
         if (never.some((re) => re.test(shown))) wrong.push(`${title}: 다른 언어의 글자가 있다: ${l.trim().slice(0, 60)}`);
       }
       for (const l of items) if (needs && !needs.test(l)) wrong.push(`${title}: 이 언어로 적지 않은 줄: ${l.slice(0, 60)}`);
-      return items.length;
+      return { '`- ` 줄': items.length, '작은 제목': body.filter((l) => /^#{3,}\s/.test(l)).length };
     });
-    if (new Set(counts).size > 1) {
-      wrong.push(`절마다 \`- \` 줄 수가 같아야 한다. 지금: ${SECTIONS.map((s, i) => `${s.title} ${counts[i]}`).join(', ')}`);
+    for (const what of Object.keys(counts[0])) {
+      if (new Set(counts.map((c) => c[what])).size > 1) wrong.push(`절마다 ${what} 수가 같아야 한다. 지금: ${SECTIONS.map((s, i) => `${s.title} ${counts[i][what]}`).join(', ')}`);
     }
   }
   // 철자가 틀리면 앱이 말없이 넘어간다. 숨긴 글은 이 표시 하나뿐이다.

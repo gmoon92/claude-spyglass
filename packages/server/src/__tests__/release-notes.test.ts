@@ -69,6 +69,8 @@ describe('태그를 만들기 전의 검사', () => {
 
   it('줄 수가 다르거나, 첫 세 줄이 작은 제목 아래에 있으면 멈춘다', () => {
     expect(check(good.replace('- ことば 5\n', '')).err).toContain('日本語 4');
+    expect(check(good.replace('### 直したこと\n', '')).err).toContain('작은 제목 수가 같아야');
+    expect(check(good.replace('- **Word 3**', '- **Word 3**\n- **Word 3.5**')).err).toContain('꼭 3개');
     expect(check(good.replaceAll(/(- \*\*.* 3\*\*)\n\n(### .*)\n/g, '$2\n\n$1\n')).err).toContain('작은 제목 앞에');
   });
 
