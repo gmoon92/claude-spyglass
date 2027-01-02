@@ -19,3 +19,12 @@
   --sky-hi: #0d1a20; --sky-lo: #24362a; --dusk: #0a1016; --soil: #1b2218; --soil-2: #141a12; --bark: #8d7059; --bark-2: #a98a6f; --pale: #36483a; --leaf-shade: #06120b; --leaf-shine: #fffbe0; --sun: #e9e2b0; --fruit: #ffbe45; --unripe: #b9cf7a; --rind: rgba(6, 16, 8, .7); --bloom: #ff9dbf; --bloom-heart: #ffe9a0; --hand: #f1f5ea; --spring: #d3ea7c; --autumn: #f0a63c; --snow: #dbe7ea; --ray: #ffe58a; --mist: #8fa39b; --rain: #c4dbe6; --gloom: #020604; --now-leaf: #cbe56a; --far-day: #6d8a5f; --far-night: #557084;
   --shadow: 0 18px 50px rgba(0, 0, 0, .45);
 }
+/* 「문서」의 「다듬기」: 하늘, 땅, 줄기, 잎, 다듬을 것과 다듬은 자리. --soil, --bark, --bloom 은 「오늘」의 나무와 함께 쓴다 */
+[data-theme=tree] {
+  --air-1: #dbe7ea; --air-2: #f5efd8; --disc: #fdf8e2; --soil-low: #b3ab87; --grass: #8aa06b; --bark-lit: #96795f; --tree-ring: #dcc9a8; --leaf-1: #2f6f3f;
+  --leaf-2: #4f9650; --leaf-3: #8bb85a; --dry: #a98d70; --tangle: #96517a; --load: #7c6a58; --sprout: #ffc12e; --sprout-line: #9a6a00; --tree-glow: #ffe48a; --bloom-eye: #fff0b8; --cut: #f0dfc4;
+}
+[data-theme=tree][data-mode=dark] {
+  --air-1: #0d1a20; --air-2: #283b2e; --disc: #2c4636; --soil-low: #0d130c; --grass: #47603d; --bark-lit: #b8987b; --tree-ring: #e2cfae; --leaf-1: #3f8a50;
+  --leaf-2: #63ae68; --leaf-3: #a3cf72; --dry: #d5c2a4; --tangle: #cf8db4; --load: #ab9780; --sprout: #ffd766; --sprout-line: #d09a2a; --tree-glow: #ffcf5c; --bloom-eye: #ffe9a0; --cut: #ecd9ba;
+}
