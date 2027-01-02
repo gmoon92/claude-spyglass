@@ -34,7 +34,7 @@ export function DocFlow({ read: { value, failed, again }, idOf, onDoc }: DocFlow
 
   const head = <h2>{t('ui:docs-flow.title')} <small className="kit-sub">{t('ui:docs-flow.what')}</small></h2>;
   if (failed) return <section className="docs-flow">{head}<p className="kit-sub">{t('ui:unread.head')} <button type="button" className="kit-btn text" onClick={again}>{t('ui:now.down.button')}</button></p></section>;
-  if (!value) return <section className="docs-flow">{head}<p className="kit-sub" role="status">{t('ui:docs-flow.waiting')}</p></section>;
+  if (!value) return <section className="docs-flow">{head}<p className="docs-flow-wait kit-sub" role="status">{t('ui:docs-flow.waiting')}</p></section>;
 
   const { turns: of, before, after, once, unordered } = value;
   const isDrawn = before.docs.length + after.docs.length > 0;
