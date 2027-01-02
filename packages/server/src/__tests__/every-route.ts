@@ -7,7 +7,7 @@
 import { mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import {
-  createEvent, createProxyRequest, createRequest, createSession, splitConversation, type SpyglassDatabase, storeProxyPayloadChunks, upsertSystemPrompt,
+  createEvent, createProxyRequest, createRequest, createSession, getTalkTools, splitConversation, type SpyglassDatabase, storeProxyPayloadChunks, upsertSystemPrompt,
 } from '@spyglass/storage';
 import { apiRouter } from '../api';
 import { clearDocProjectsMemo } from '../docs-health/doc-projects';
@@ -56,7 +56,7 @@ export const probe = {
 /** 글 앞에 붙이는 길이. 저장할 때와 줄일 때 키의 가운데가 잘리게 한다. */
 const PADS = [0, 40, 170, 430, 1_900];
 
-interface Ids { talks: string[]; turns: string[][]; requests: string[]; found: string[]; calls: string[]; prompts: string[]; edits: string[]; events: string[]; again: string[]; docs: string[]; docTalks: string[]; flows: string[]; steps: string[][] }
+interface Ids { talks: string[]; turns: string[][]; requests: string[]; found: string[]; calls: string[]; prompts: string[]; edits: string[]; events: string[]; again: string[]; docs: string[]; docTalks: string[]; flows: string[]; steps: string[][]; tools: string[][] }
 type Make = (ids: Ids) => string[];
 /** 부르지 않는 까닭. */
 interface Skip { skip: string }
@@ -146,6 +146,7 @@ export const ROUTES: Record<string, Make | Skip> = {
   '/api/talks/folds': plain, '/api/talks/file-saved': OUTSIDE,
   '/api/talks/files': byTalk(), '/api/talks/savings': byTalk(), '/api/talks/asks': byTalk(), '/api/talks/did': byTalk(), '/api/talks/tools': byTalk(),
   '/api/talks/reads': byTalk(), '/api/talks/length': byTalk(), '/api/talks/raw': byTalk(),
+  '/api/talks/tool-turns': ({ tools }) => tools.map(([talk, key]) => `?id=${talk}&tool=${e(key!)}&from=1&to=99`),
   '/api/talks/steps': ({ turns }) => turns.map(([talk, turn]) => `?id=${talk}&turn=${e(turn!)}`),
   '/api/talks/step': ({ steps }) => steps.map(([talk, step, at]) => `?id=${talk}&step=${e(step!)}&at=${at}`),
   '/api/talks/turn': ({ turns }) => turns.map(([talk, turn]) => `?id=${talk}&turn=${e(turn!)}`),
@@ -253,6 +254,7 @@ export async function seed(db: SpyglassDatabase, dir: string): Promise<void> {
       ['Skill', { skill: 'made-up', args: key }, { ok: true }],
       ...Array.from({ length: 3 }, (): [string, object, string] => ['Bash', input, `Exit code 1\n${lead}\n${key}\nerror: cannot read the key file`]),
       ...Array.from({ length: 2 }, (): [string, object, string] => ['Bash', input, `error: bad value ${key}`]),
+      ['Bash', { command: key }, 'Exit code 1\nerror: no such command'],
       // 잘린 덩이 바로 뒤에 다른 비밀 칸이 온다
       ['mcp__box__send', { text: key, password: 'Za1'.repeat(3) }, `${key}\nfailed to send`],
     ];
@@ -342,6 +344,7 @@ async function walkAll(db: SpyglassDatabase): Promise<Walked> {
     again: ((await (await read('/api/again')).json()) as { data: { rows: Array<{ id: string }> } }).data.rows.map((r) => r.id),
     steps: db.instance.query(`SELECT session_id, id, timestamp FROM requests WHERE type = 'tool_call'
       UNION ALL SELECT session_id, event_id, timestamp FROM claude_events WHERE event_type = 'PostToolUseFailure'`).values() as string[][],
+    tools: all('SELECT id FROM sessions').flatMap((talk) => getTalkTools(db.instance, talk).tools.map(({ key }) => [talk, key])),
     docs: all('SELECT id FROM meta_documents'), docTalks: all("SELECT id FROM sessions WHERE id LIKE 'docs-%'"),
     flows: ((await (await read('/api/docs-health/flow')).json()) as { data: { edges: Array<{ key: string }> } }).data.edges.map((edge) => edge.key),
   };

@@ -30,7 +30,7 @@ it('빈 답을 보고 지나친 것이 아니다: 부른 주소는 답을 주었
   const texts = [
     '/api/again', '/api/again/one', '/api/code/change', '/api/code/line', '/api/docs-health/docs/*/asks', '/api/docs-health/docs/*/cases', '/api/docs-health/flow/evidence', '/api/events', '/api/find', '/api/find/one', '/api/friction', '/api/now', '/api/now/left', '/api/picture/asks', '/api/picture/day', '/api/picture/rewind',
     '/api/proxy-requests', '/api/proxy-requests/*/messages', '/api/proxy-requests/*/sent', '/api/repeats', '/api/requests', '/api/requests/*/payload', '/api/sessions', '/api/sessions/*/events', '/api/sessions/*/misses', '/api/sessions/*/requests', '/api/sessions/*/turns',
-    '/api/sessions/*/turns/*/payloads', '/api/system-prompts/*', '/api/talks', '/api/talks/asks', '/api/talks/raw', '/api/talks/step', '/api/talks/steps', '/api/talks/turn', '/api/this-computer/talks', '/api/usage/top-asks',
+    '/api/sessions/*/turns/*/payloads', '/api/system-prompts/*', '/api/talks', '/api/talks/asks', '/api/talks/raw', '/api/talks/step', '/api/talks/steps', '/api/talks/tool-turns', '/api/talks/tools', '/api/talks/turn', '/api/this-computer/talks', '/api/usage/top-asks',
   ];
   expect(texts.filter((path) => !walked.hid.has(path))).toEqual([]);
 });
