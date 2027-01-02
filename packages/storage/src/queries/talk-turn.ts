@@ -92,17 +92,18 @@ function lastSaid(db: Database, talkId: string, { from, to }: Range): { at: numb
   return row && text ? { at: row.at, text } : null;
 }
 
-/** 그때 뒤로 한 일이 더 있나. 단계로 세우는 것과 같은 것을 본다. */
-export function hasWorkedAfter(db: Database, talkId: string, at: number): boolean {
-  if (db.query(`SELECT 1 FROM requests r WHERE r.session_id = ? AND r.timestamp > ? AND ${IS_STEP} LIMIT 1`).get(talkId, at)) return true;
+/** 그때 뒤로 to 전까지 한 일이 더 있나. 단계로 세우는 것과 같은 것을 본다. */
+function hasWorkedAfter(db: Database, talkId: string, at: number, to = Number.MAX_SAFE_INTEGER): boolean {
+  if (db.query(`SELECT 1 FROM requests r WHERE r.session_id = ? AND r.timestamp > ? AND r.timestamp < ? AND ${IS_STEP} LIMIT 1`).get(talkId, at, to)) return true;
   // 막힌 것은 본문을 읽어야 사람이 멈춘 것인지 안다. 그때 뒤로 하나도 없으면 읽지 않는다.
-  if (!db.query(`SELECT 1 FROM claude_events INDEXED BY idx_events_session_time WHERE session_id = ? AND timestamp > ? AND event_type = 'PostToolUseFailure' LIMIT 1`).get(talkId, at)) return false;
-  return failuresOf(db, talkId, { from: at + 1, to: Number.MAX_SAFE_INTEGER }).length > 0;
+  if (!db.query(`SELECT 1 FROM claude_events INDEXED BY idx_events_session_time WHERE session_id = ? AND timestamp > ? AND timestamp < ? AND event_type = 'PostToolUseFailure' LIMIT 1`).get(talkId, at, to)) return false;
+  return failuresOf(db, talkId, { from: at + 1, to }).length > 0;
 }
 
 /**
  * 그 대화의 마지막 답. said 는 기록에 남은 마지막 말이다. 그 뒤로 일한 것이 있거나, 말 없이 끝난 요청이 더 있거나, 말이 남지 않았으면
  * 마지막으로 끝날 때 훅이 준 글을 본다. 마지막 요청이 아직 끝나지 않았으면 앞의 답이고, 일한 것이 더 있으면 null.
+ * 끝났는데 글이 없으면 answerBeforeNotices 를 본다.
  */
 export function lastAnswerText(db: Database, talkId: string, said: { at: number; text: string } | null, now: number): string | null {
   const asked = (db.query(`SELECT MAX(timestamp) AS at FROM requests INDEXED BY idx_requests_session_type_ts_asc WHERE session_id = ? AND type = 'prompt' AND timestamp <= ?`).get(talkId, now) as { at: number | null }).at ?? 0;
@@ -112,8 +113,30 @@ export function lastAnswerText(db: Database, talkId: string, said: { at: number;
     WHERE session_id = ?1 AND timestamp <= ?2 AND timestamp >= ?3
       AND agent_id IS NULL AND event_type IN ('Stop', 'StopFailure') ORDER BY timestamp DESC LIMIT 1`).get(talkId, now, asked) as { type: string; at: number; payload: string; algo: string | null } | null;
   if (!end && last) return last.text;
-  return end?.type === 'Stop' && !hasWorkedAfter(db, talkId, end.at) ? saidAtEnd(readable(end.payload, end.algo) ?? '') : null;
+  if (!end || hasWorkedAfter(db, talkId, end.at)) return null;
+  return (end.type === 'Stop' ? saidAtEnd(readable(end.payload, end.algo) ?? '') : null) ?? answerBeforeNotices(db, talkId, now);
 }
+
+/** 답 없이 끝난 자동 알림을 거슬러 올라가 처음 만나는 답. 그 사이에 답 없이 끝난 내 요청이 있으면 앞 요청의 답을 대신 보이지 않고 null. */
+function answerBeforeNotices(db: Database, talkId: string, now: number): string | null {
+  const turns = turnStarts(db, talkId).filter((t) => t.at <= now);
+  for (let i = turns.length - 1; i >= 0;) {
+    const group = groupOf(db, talkId, turns, i);
+    // 묶음의 마지막 차례에 한 말만 답이다. 그 앞 차례의 말은 도중에 한 것이다.
+    const range: Range = { from: turns[group.to]!.at, to: turns[group.to + 1]?.at ?? Number.MAX_SAFE_INTEGER };
+    const said = lastSaid(db, talkId, range);
+    const answer = answerOf(group, said && !hasWorkedAfter(db, talkId, said.at, range.to) ? said.text : null);
+    if (answer !== null) return answer;
+    if (!turns.slice(group.from, group.to + 1).every((t) => isNotice(db, talkId, t.turn_id))) return null;
+    i = group.from - 1;
+  }
+  return null;
+}
+
+/** 자동 알림만으로 열린 차례인가. 누가 보냈는지 모르는 글이 있으면 아니다. */
+const isNotice = (db: Database, talkId: string, turnId: string): boolean =>
+  (db.query(`SELECT COUNT(*) > 0 AND COUNT(*) = COUNT(CASE WHEN prompt_origin = 'auto' THEN 1 END) AS only FROM requests INDEXED BY idx_requests_session_type_turn_ts
+    WHERE session_id = ? AND type = 'prompt' AND turn_id = ?`).get(talkId, turnId) as { only: number }).only === 1;
 
 /** 단계로 세우는 끝난 일. 하위 에이전트가 한 일은 뺀다. */
 const IS_STEP = `r.type = 'tool_call' AND r.agent_id IS NULL AND r.tool_name IS NOT NULL AND (r.event_type IS NULL OR r.event_type = 'tool')`;

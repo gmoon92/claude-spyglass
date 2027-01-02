@@ -166,6 +166,53 @@ it('마지막 요청이 답을 훅에만 남겼으면 대화의 마지막 답도
   expect([last(), (await open('3')).answer]).toEqual([null, null]);
 });
 
+describe('알림이 글 없이 끝났을 때 대화의 마지막 답', () => {
+  const last = (): string | null => getTalk(db, T + 50 * SECOND, s)!.answer;
+  const asked = (): void => { mine('1', 0, '표를 채워 줘'); said('1', 3, '채웠습니다'); event(3, 'Stop'); };
+
+  it('답이 온 뒤의 알림이면 앞의 답이다. 알림이 일을 했거나, 오류로 끝났거나, 잇달아 와도 같다', () => {
+    asked();
+    notice('2', 9); event(10, 'Stop');
+    expect(last()).toBe('채웠습니다');
+    notice('3', 12); tool('3', 13); event(15, 'Stop');
+    expect(last()).toBe('채웠습니다');
+    notice('4', 20); event(21, 'StopFailure', { payload: { error: 'overloaded' } });
+    expect(last()).toBe('채웠습니다');
+  });
+
+  it('앞의 답이 훅에만 남았으면 그 글이고, 앞의 알림이 답했으면 그 답이다', () => {
+    asked();
+    mine('2', 10, '합계는?'); event(14, 'Stop', { payload: { last_assistant_message: '서른입니다' } });
+    notice('3', 20); event(21, 'Stop');
+    expect(last()).toBe('서른입니다');
+    notice('4', 25); said('4', 26, '확인했습니다'); event(26, 'Stop');
+    notice('5', 30); event(31, 'Stop');
+    expect(last()).toBe('확인했습니다');
+  });
+
+  it('알림으로 일하는 중이면 전과 같다', () => {
+    asked();
+    notice('2', 9);
+    expect(last()).toBe('채웠습니다');
+    tool('2', 10);
+    expect(last()).toBeNull();
+  });
+
+  it('내가 또 보낸 요청이 답 없이 끝났으면 그 뒤에 알림이 와도 앞 요청의 답을 보이지 않는다', () => {
+    asked();
+    mine('2', 10, '합계는?'); event(14, 'Stop');
+    expect(last()).toBeNull();
+    notice('3', 20); event(21, 'Stop');
+    expect(last()).toBeNull();
+  });
+
+  it('내 요청을 하는 중에 온 알림이 답 없이 끝났으면 도중의 말도 앞 요청의 답도 아니다', () => {
+    asked();
+    mine('2', 10, '합계는?'); said('2', 11, '이제 합계를 보겠습니다'); notice('3', 13); event(15, 'Stop');
+    expect(last()).toBeNull();
+  });
+});
+
 it('알림이 깨운 일 사이에 내가 말했으면 걸린 시간은 내 말부터이고 쓴 양은 묶음의 것이다', async () => {
   notice('1', 0); said('1', 1, '보겠습니다'); tool('1', 3, 5); mine('2', 5, '합계도'); said('2', 20, '했습니다'); event(20, 'Stop');
   expect(await open('2')).toMatchObject({ answer: '했습니다', at: T, ms: 15 * SECOND, calls: 2 });
