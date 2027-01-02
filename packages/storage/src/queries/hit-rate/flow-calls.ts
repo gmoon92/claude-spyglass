@@ -26,6 +26,8 @@ export interface FlowCallRow {
   timestamp: number;
   tool_use_id: string | null;
   parent_tool_use_id: string | null;
+  /** 끝난 기록이 왔다. 도는 중이거나 멈춘 에이전트는 아니고, 부른 수에도 들지 않는다. */
+  done: boolean;
 }
 
 /** 기간 안 Skill·Agent 호출. 시간 오름차순, tool_use_id 마다 한 행. */
@@ -42,18 +44,23 @@ export function listFlowCalls(db: Database, range: HitRateRange): FlowCallRow[] 
   const rows = db
     .query(
       `SELECT r.session_id, r.turn_id, CASE r.tool_name WHEN 'Skill' THEN 'skill' ELSE 'agent' END AS kind,
-              r.tool_detail AS name, r.timestamp, r.tool_use_id, r.parent_tool_use_id
+              r.tool_detail AS name, r.timestamp, r.tool_use_id, r.parent_tool_use_id,
+              r.event_type IS NULL OR r.event_type != 'pre_tool' AS done
        FROM requests r ${join}
        WHERE r.tool_name IN ('Agent', 'Skill') AND r.tool_detail IS NOT NULL AND ${ACTIVE_REQUEST_FILTER_SQL} AND ${conds.join(' AND ')}
        ORDER BY r.timestamp ASC, r.id ASC`,
     )
-    .all(...params) as FlowCallRow[];
-  const seen = new Set<string>();
-  return rows.filter((r) => {
-    if (!r.tool_use_id) return true;
-    if (seen.has(r.tool_use_id)) return false;
-    seen.add(r.tool_use_id);
-    return true;
+    .all(...params) as Array<Omit<FlowCallRow, 'done'> & { done: number }>;
+  const seen = new Map<string, FlowCallRow>();
+  return rows.flatMap((r) => {
+    const row = { ...r, done: r.done === 1 };
+    const first = r.tool_use_id ? seen.get(r.tool_use_id) : undefined;
+    if (first) {
+      first.done ||= row.done;
+      return [];
+    }
+    if (r.tool_use_id) seen.set(r.tool_use_id, row);
+    return [row];
   });
 }
 

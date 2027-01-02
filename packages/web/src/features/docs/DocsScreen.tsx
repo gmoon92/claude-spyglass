@@ -57,7 +57,7 @@ function DocsScene({ doc }: { doc: number | null }): ReactElement {
   return (
     <div ref={body} className="docs kit" onScroll={(e) => { if (home) top.current = e.currentTarget.scrollTop; }} {...attributes}>
       {doc !== null
-        ? <DocDetail key={doc} id={doc} day={day} recorded={feed.value?.recorded_from ?? null} notify={notify} onDay={(on) => stay(docPath(doc, on))} onMoved={(to) => stay(docPath(to))} onClose={close} />
+        ? <DocDetail key={doc} id={doc} day={day} recorded={feed.value?.recorded_from ?? null} notify={notify} onDay={(on) => stay(docPath(doc, on))} onDoc={(to) => leave(docPath(to))} onMoved={(to) => stay(docPath(to))} onClose={close} />
         : hooks
         ? <HookToolsBoard onClose={close} />
         : id === null

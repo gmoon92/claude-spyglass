@@ -142,6 +142,7 @@ export { lastWeekOf, type LastWeek } from './week';
 export type { TopAsk, TopAsksResponse } from './top-asks';
 export type { LongTalk, LongTalksResponse } from './long-talks';
 export type { ToolCall, ToolCallsResponse } from './tool-calls';
+export type { DocAround, DocLink, DocNear, DocNearSide, DocPairs, PairDoc } from './doc-pairs';
 export { weekLimitOf } from './picture';
 export { FOG_FROM, LOW_FROM, lowOf, RAIN_FROM, seasonOf, skyAt, STUCK_GROUP_MS } from './weather';
 export type { Season, Sky, StuckRun } from './weather';

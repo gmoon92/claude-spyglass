@@ -81,7 +81,7 @@ const OLD_SCREENS = /^(chart|detail-view|docs-health|left-panel|llm-input|main|m
 /** 수가 하나가 될 수 없는 글. */
 const NEVER_ONE = [
   // 둘이나 셋부터만 보인다
-  'alerts.failures-detail', 'living.stuck', 'menubar.stuck', 'now.fail.lead', 'now.fail.lead-same', 'now.missing.lead',
+  'alerts.failures-detail', 'docs-flow.after-tip', 'docs-flow.before-tip', 'living.stuck', 'menubar.stuck', 'now.fail.lead', 'now.fail.lead-same', 'now.missing.lead',
   'settings-pane.disk.todo-stuck', 'settings-view.sheet.diag.cleanup.failed', 'settings-view.sheet.storage.cleanup.done-backups',
   'talks.fact.used-together', 'talks.sift.groups', 'talks.sift.title', 'talks.turn.split', 'talks.wall.again', 'today.why-many', 'tool-stats.blocked-row',
   // 이레가 넘는 기간

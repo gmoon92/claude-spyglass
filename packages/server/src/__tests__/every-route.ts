@@ -91,7 +91,7 @@ export const ROUTES: Record<string, Make | Skip> = {
   '/api/dashboard': plain,
   '/api/docs-health': () => ['', '?shape=packed'],
   ...Object.fromEntries(['cases', 'asks', 'effect', 'name', 'projects'].map((name) => [`/api/docs-health/docs/*/${name}`, ({ docs }: Ids) => docs])),
-  '/api/docs-health/flow': plain, '/api/docs-health/flow/evidence': ({ flows }) => flows.map((key) => `?key=${e(key)}`), '/api/docs-health/verdicts': WRITES,
+  '/api/docs-health/flow': plain, '/api/docs-health/pairs': () => ['', '?doc=skill:commit'], '/api/docs-health/flow/evidence': ({ flows }) => flows.map((key) => `?key=${e(key)}`), '/api/docs-health/verdicts': WRITES,
   '/api/events': plain, '/api/events/stats': plain,
   '/api/events/by-type/*': ({ events }) => events,
   '/api/files/history': () => [`?path=${e(FILE)}`],
