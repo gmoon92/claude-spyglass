@@ -13,7 +13,9 @@
 export const HIDDEN = '[가림]';
 
 /** 아래 모양이 하나라도 있을 때만 자세히 본다 — 거의 모든 글은 여기서 끝난다. */
-const MAYBE = /passw|비밀번호|パスワード|密码|_pass(?![a-z])|passphrase|--pass|secret|token|api[-_ ]?key|bearer|authorization|sk-|gh[pousr]_|github_pat_|xox[a-z]-|A[KS]IA|glpat-|AIza|GOCSPX-|ya29\.|(?:npm|hf)_(?:[a-z0-9]{30}|[a-z0-9]+(?:…|\.{3})?\)?$)|[sr]k_(?:live|test)_|SG\.(?:[\w-]{16}|[\w-]+(?:…|\.{3})?\)?$)|xapp-|\.eyJ|:\/\/[^\s/@"'`]{0,300}@|:\/\/[^\s/@"'`:]{0,100}:(?!\d{1,5}(?:[\s/"'`]|$))[^\s/@"'`]|private key|sshpass|mysql|mariadb|redis-cli|curl|docker login|[a-z0-9+/=]{60}/i;
+const MAYBE = /passw|비밀번호|パスワード|密码|_pass(?![a-z])|passphrase|--pass|secret|token|api[-_ ]?key|bearer|authorization|sk-|gh[pousr]_|github_pat_|xox[a-z]-|A[KS]IA|glpat-|AIza|GOCSPX-|ya29\.|[sr]k_(?:live|test)_|xapp-|\.eyJ|:\/\/[^\s/@"'`]{0,300}@|:\/\/[^\s/@"'`:]{0,100}:(?!\d{1,5}(?:[\s/"'`]|$))[^\s/@"'`]|private key|sshpass|mysql|mariadb|redis-cli|curl|docker login|[a-z0-9+/=]{60}/i;
+/** 대소문자까지 보아야 하는 것. 위에 함께 두면 「msg.length」에도 걸린다. */
+const MAYBE_CASED = /(?:npm|hf)_[A-Za-z0-9]|SG\.[\w-]/;
 
 /** 낱말의 처음. JSON 에 담긴 글은 줄 바꿈이 글자 \n 이라, 그 뒤에 온 것도 줄의 처음이다. 「_」와 터미널 색(ESC[32m) 뒤도 처음으로 본다. */
 const HEAD = String.raw`(?<![A-Za-z0-9](?<!\\[nrt]|\[[\d;]{0,12}[mK]))`;
@@ -66,14 +68,63 @@ const KNOWN_KEY = new RegExp(`${HEAD}(?:${[
   String.raw`eyJ[\w-]{6,}\.eyJ[\w-]*(?:\.[\w-]+)?`,
 ].join('|')})`, 'g');
 
+/*
+ * 가운데에서 잘리고 뒤에 글이 이어진 키. 길이가 모자라 위의 무늬에 들지 않는다.
+ * 다른 규칙이 다 끝난 뒤에 본다 — 이름 붙은 값의 가운데를 먼저 가리면 그 값의 나머지가 남는다.
+ */
+/** 여기서 잘랐다고 적은 글: 「…」, 「... [1234 characters truncated] ...」 */
+const CUT_NOTE = String.raw`(?:…|(?:\s|\\{1,8}[nr]){0,8}(?:\.{3}\s?)?\[[^\]\n\\]{0,40}\b(?:truncated|omitted)\b)`;
+/** 머리글자 뒤로 다섯 자. 안내에 적는 본보기(glpat-example, AIzaxxxxx)는 아니다. */
+const piece = (char: string): string => String.raw`(?:(?!example|your[-_]|[xX]{5})${char}{5,}|${char}+(?=${CUT_NOTE}))`;
+const KEY_PIECE = new RegExp(`${HEAD}(?:${[
+  String.raw`(?:AKIA|ASIA)(?!PACIFIC)${piece('[0-9A-Z]')}`,
+  String.raw`(?:glpat-|AIza|GOCSPX-|ya29\.|xapp-\d-)${piece(String.raw`[\w-]`)}`,
+  String.raw`[sr]k_(?:live|test)_${piece('[A-Za-z0-9]')}`,
+].join('|')})`, 'g');
+/** 그림 같은 긴 base64 덩이의 가운데인가. 「/」와 「+」 뒤에 우연히 머리글자와 같은 글자가 온다. 경로는 소문자가 길게 이어져 아니다. */
+function isInBase64(text: string, start: number, end: number): boolean {
+  if (!/[/+]/.test(text.charAt(start - 1))) return false;
+  const around = /[A-Za-z0-9+/]*$/.exec(text.slice(Math.max(0, start - 80), start))![0] + /^[A-Za-z0-9+/]*/.exec(text.slice(end, end + 80))![0];
+  const lower = around.match(/[a-z]+/g) ?? [];
+  return around.length >= 60 && lower.join('').length < lower.length * 3;
+}
+/** 코드의 이름에도 쓰는 머리글자(sk-learn, npm_token, SG.value). 이름처럼 읽히지 않을 때만 가린다. */
+const MAYBE_KEY = new RegExp(String.raw`${HEAD}(?:(?:sk-|SG\.)([\w-]{5,})|(?:npm|hf)_([A-Za-z0-9]{5,})(?!\w))`, 'g');
+/** 이름의 한 마디: learn, circle12, v1, SK */
+const NAME_PART = /^(?:[a-z]+\d{0,3}|[A-Z]{2}|\d{1,3}[a-z]?)$/;
+/** 객체의 속성: SG.value, SG.getItem, SG.user_id */
+const PROPERTY = /^(?:[a-z]{3,}(?:_[a-z]{2,})*|(?:is|to|on|by|in|[a-z]{3,})(?:[A-Z][a-z]{2,}|Id|On|To|By|ID|JSON|URL)+)$/;
+/** 소리 내어 읽을 수 없는 것: 자음이나 모음이 넷 이어진다. length, light, watch 는 읽힌다. */
+const isUnreadable = (value: string): boolean => /[b-df-hj-np-tv-xz]{4}|[aeiou]{4}/i.test(value.replace(/ngth|ght|tch/g, 'a'));
+const isName = (value: string, property: boolean): boolean => {
+  if (/^x+$/i.test(value)) return true;
+  const parts = value.replace(/[-_]+$/, '').split(/[-_]+/);
+  if (parts.length === 1 && isUnreadable(value)) return false; // 낱말을 이은 이름(sk-work-tree)은 무작위 값에 없는 모양이다
+  return property ? PROPERTY.test(value) : parts.every((part) => NAME_PART.test(part));
+};
+/** 코드의 이름에 흔한 줄임말. 자음뿐이지만 무작위 값이 아니다. */
+const COMMON = /^(?:x?html?|https?|xhr|json[pl]?|sqls?|css|dtls)$/i;
+/** 낱말로 읽히지 않는 것. 코드의 이름(parseJSONToken)은 나누면 낱말이 길고, 무작위 값은 한두 자마다 대소문자가 바뀐다. */
+function isScrambled(value: string): boolean {
+  if (value.length < 8 || !/^[\w-]+$/.test(value) || !/[a-z]/.test(value)) return false; // MAX_RETRY_COUNT 는 상수의 이름이다
+  const words = value.slice(0, 80).match(/[A-Z]+(?![a-z])|[A-Z]?[a-z]+/g) ?? [];
+  const odd = words.filter((word) => /^[A-Z]{6,}$/.test(word) || (word.length > 3 && !COMMON.test(word) && isUnreadable(word))).length;
+  const mean = words.join('').length / words.length;
+  return (words.length >= 4 && mean < 3) || odd >= 2 || (odd === 1 && words.length >= 3 && mean < 4);
+}
+
 const BEARER = new RegExp(String.raw`${HEAD}(Bearer\s+)([\w.~+/=-]{8,})`, 'gi');
 const isBearer = (value: string): boolean => /\d/.test(value) || value.length >= 24 || (value.length >= 16 && isMixed(value));
 const AUTHORIZATION = new RegExp(
   String.raw`(${HEAD}authorization\\*["'\x60]?\s*[:=]\s*\\*["'\x60]?)((?:Basic|Digest|Token|ApiKey|Negotiate)\s+)?([^\s"'\x60\\,;(){}<>]+)`, 'gi');
 
+/** 잘린 값. 낱말인지는 부르는 곳에서 본다. */
+const BEARER_PIECE = new RegExp(String.raw`${HEAD}(Bearer\s+)([\w.~+/=-]{5,})`, 'gi');
 const BEARER_CUT = new RegExp(String.raw`${HEAD}(Bearer\s+)([\w.~+/=-]+)${END}`, 'gi');
 /** 한 낱말로 된 말. 「Bearer authentication」 */
 const PLAIN_WORD = /^[A-Za-z]?[a-z]*$/;
+/** 잘렸다는 표시가 있어도 값이 아닌 말. 「Bearer authentication…」 */
+const AUTH_WORD = /^(?:auth|authentication|authorization|tokens?|credentials?|headers?|scheme|access|realm|format|.{1,4})$/i;
 
 const URL_PASSWORD = /(:\/\/[^\s:@/"'`]{0,100}:)([^\s/"'`]{1,300})@/g;
 /** 한글, 한자, 가나. 비밀번호와 키에는 없다. */
@@ -141,13 +192,15 @@ const AMOUNT = /^[-+]?\d[\d.,_]*[kKmM%]?$/;
 /** 머리말의 방식 이름. 뒤의 값이 잘려 이것만 남은 때가 있다. */
 const SCHEME = /^(?:Basic|Bearer|Digest|Token|ApiKey|Negotiate)$/i;
 
+/** 잘랐다는 표시. 글의 끝이라는 것만으로는 아니다. */
+const NOTED = new RegExp(String.raw`^(?:${CUT_NOTE}|\.{3}\)?$)`);
 const isEnd = (text: string, at: number): boolean => /^(?:…|\.{3})?\)?$/.test(text.slice(at, at + 5));
 const notSecret = (value: string): boolean => value.includes(HIDDEN) || PLAIN.test(value) || REFERENCE.test(value) || OTHER_SCRIPT.test(value);
 
 /** 이름만으로는 안내와 가를 수 없는 자리(표, 꾸민 이름, 「비밀번호:」)의 값. 낱말, SHA-256, k8s-secret-1, 날짜, 경로는 아니다. */
 const looksSecret = (value: string): boolean =>
   /^(?=.*\d)(?=.*[A-Za-z])[^\s()]{8,}$/.test(value) && !/^(?:\d{4}-\d\d|\.{0,2}\/|[a-z]+:\/\/)/i.test(value)
-  && !/^[A-Za-z]+(?:[-_.:/][A-Za-z]+)*[-_.:/]?\d{0,3}$/.test(value.replace(HASH_NAME, 'x')) && !/^[a-z]+\d?[a-z]*(?:[-_.](?:[a-z]+\d?|\d{1,3}))+$/.test(value);
+  && !/^[A-Za-z]+(?:[-_.:/][A-Za-z]+)*[-_.:/]?\d{0,3}$/.test(value.replace(HASH_NAME, 'x')) && (value.length > 200 || !/^[a-z]+\d?[a-z]*(?:[-_.](?:[a-z]+\d?|\d{1,3}))+$/.test(value));
 /** 「8자 이상」, 「8~64자」의 수. */
 const FEW = /^\**\d{1,3}(?:[-~.]\d{1,3})?[%+]?$/;
 /** 값과 한글 사이에 낀 것. */
@@ -174,10 +227,10 @@ export function isSecretName(name: string): boolean {
 }
 
 /** 비밀 칸에 든 글 하나. 자리만 잡아 둔 말이나 안내 글이면 이름으로는 가리지 않고, 그 안에 든 키만 본다. */
-export function hideSecretValue(name: string, value: string): string {
+export function hideSecretValue(name: string, value: string, hide = hideSecrets): string {
   const [, scheme = '', rest = value] = /^((?:Basic|Bearer|Digest|Token|ApiKey|Negotiate)\s+)(.+)$/is.exec(value) ?? [];
   const plain = rest.trim() === '' || notSecret(rest.trim()) || SCHEME.test(rest.trim()) || (AMOUNT.test(rest) && /token/i.test(name));
-  return plain ? hideSecrets(value) : scheme + HIDDEN;
+  return plain ? hide(value) : scheme + HIDDEN;
 }
 
 /*
@@ -220,20 +273,24 @@ const ITEM = new RegExp(String.raw`(${Q})${VALUE}(${SHUT})`, 'g');
 const NUMBER = new RegExp(String.raw`((?=${Q})\2${SECRET_KEY}\2${COLON})-?\d[\d.]*(?=${SPACE}[,}\]]|${END})`, 'gi');
 
 function hideJsonFields(text: string): string {
-  const one = (all: string, head: string, _quote: string, name: string, value: string): string => (isSecretName(name) ? head + hideSecretValue(name, value) : all);
+  const one = (all: string, head: string, _quote: string, name: string, value: string): string => (isSecretName(name) ? head + hideSecretValue(name, value, hideWhole) : all);
   return text
     .replace(PAIR, one)
-    .replace(PAIR_BACK, (all, head: string, _quote, value: string, name: string) => (isSecretName(name) ? head + hideSecretValue(name, value) : all))
+    .replace(PAIR_BACK, (all, head: string, _quote, value: string, name: string) => (isSecretName(name) ? head + hideSecretValue(name, value, hideWhole) : all))
     .replace(UNDER, one)
     .replace(HEADER, one)
     .replace(LIST, (all, head: string, _quote, name: string, items: string) => (!isSecretName(name) ? all
-      : head + items.replace(ITEM, (_, open: string, _quote, item: string, close: string) => open + hideSecretValue(name, item) + close)))
+      : head + items.replace(ITEM, (_, open: string, _quote, item: string, close: string) => open + hideSecretValue(name, item, hideWhole) + close)))
     .replace(NUMBER, (all, head: string, quote: string, name: string) => (isSecretName(name) && !/token/i.test(name) ? head + quote + HIDDEN + quote : all));
 }
 
 /** 글에 든 비밀번호와 키의 값을 가린다. 가릴 것이 없으면 받은 글을 그대로 돌려준다. */
 export function hideSecrets(text: string): string {
-  if (!MAYBE.test(text)) return text;
+  return MAYBE.test(text) || MAYBE_CASED.test(text) ? hidePieces(hideWhole(text)) : text;
+}
+
+/** 잘린 키의 앞 조각만 빼고 모두 가린다. */
+function hideWhole(text: string): string {
   // 한 줄뿐인 긴 글은 이름 뒤에 온 값의 가운데일 수 있어 맨 뒤에 본다. 먼저 가리면 그 값의 앞뒤가 남는다.
   let later = false;
   // 칸의 이름을 보는 것이 먼저다. 값의 일부를 먼저 가리면 나머지가 남는다.
@@ -267,6 +324,25 @@ export function hideSecrets(text: string): string {
     .replace(IN_TABLE, (all, head: string, about: string, value: string) => (ABOUT.test(about) || notSecret(value) || !looksSecret(value) ? all : head + HIDDEN));
   for (const command of COMMANDS) out = out.replace(command, (_, head: string, value: string) => head + (hideOwn(value) ?? value));
   return later ? out.replace(KEY_LINES, (all, url?: string) => (!url && isKeyText(all) ? HIDDEN : all)) : out;
+}
+
+/** 가운데에서 잘린 키의 앞부분. 낱말이나 코드의 이름으로 읽히는 것은 잘렸다고 적혀 있을 때만 가린다. */
+function hidePieces(text: string): string {
+  const noted = (whole: string, end: number): boolean => NOTED.test(whole.slice(end, end + 120));
+  return text
+    .replace(KEY_PIECE, (all, at: number, whole: string) => (isInBase64(whole, at, at + all.length) ? all : HIDDEN))
+    .replace(MAYBE_KEY, (all, dashed: string | undefined, plain: string, at: number, whole: string) => {
+      const sample = /^[a-z]+(?:-[a-z]+){2,}-*$/.test(dashed ?? ''); // sk-sample-not-real-…
+      return isName(dashed ?? plain, all.startsWith('SG.')) && (sample || !noted(whole, at + all.length)) ? all : HIDDEN;
+    })
+    .replace(BEARER_PIECE, (all, head: string, value: string, at: number, whole: string) =>
+      (isScrambled(value) || (noted(whole, at + all.length) && !AUTH_WORD.test(value)) ? head + HIDDEN : all))
+    .replace(AUTHORIZATION, (all, head: string, scheme: string | undefined, found: string, at: number, whole: string) => {
+      const [own, rest] = splitValue(found);
+      const value = own.replace(/…$/, '');
+      const cut = scheme && !AUTH_WORD.test(value) && noted(whole, at + all.length - rest.length - (own.length - value.length));
+      return !notSecret(value) && (cut || isScrambled(value)) ? head + (scheme ?? '') + HIDDEN + own.slice(value.length) + rest : all;
+    });
 }
 
 /**
@@ -345,7 +421,8 @@ function hideNamed(
     return own === '' || FEW.test(own) || notSecret(own) ? all : name + about + (nameQuote ?? '') + sign + quote! + HIDDEN + quoted!.slice(own.length);
   }
   if (notSecret(value)) return all;
-  if (/^(?:token|pass)$/i.test(name) && AMOUNT.test(value)) return all;
+  const noted = NOTED.test(text.slice(at + all.length, at + all.length + 120));
+  if (/^(?:token|pass)$/i.test(name) && AMOUNT.test(value) && !/^\d{8,}\.{3}$/.test(value) && !(value.length >= 8 && noted)) return all;
   const head = name + about + (nameQuote ?? '') + sign;
   if (quoted !== undefined) return head + quote! + HIDDEN;
   if (VARIABLE.test(value)) return all;
@@ -353,11 +430,12 @@ function hideNamed(
   const note = call !== undefined && OTHER_SCRIPT.test(text.charAt(at + all.length)) && !WORD.test(value.replace(HASH_NAME, 'x'));
   if (call && !rest && !note) return all;
   const tight = sign === '=';
-  const end = !rest && isEnd(text, at + all.length);
+  const end = !rest && (noted || isEnd(text, at + all.length));
   // 「/etc/passwd:12:root」 같은 찾기 결과.
-  if (sign === ':' && (/^\d+(?::|$)/.test(value) || !(end || /\d/.test(value)))) return all;
+  const scrambled = isScrambled(value);
+  if (sign === ':' && (/^\d+(?::|$)/.test(value) || !(end || scrambled || /\d/.test(value)))) return all;
   // 「password: letmein」은 설정이고 「token = other,」는 코드다. 낱말 하나뿐이면 줄 끝에 온 설정과 글의 끝에 걸린 것만 값으로 본다.
-  if (!tight && !end && WORD.test(value)) {
+  if (!tight && !end && !scrambled && WORD.test(value)) {
     const after = text.charAt(at + all.length);
     if (rest || !sign.includes(':') || after !== '\n') return all;
   }

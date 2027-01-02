@@ -39,10 +39,8 @@ const AFTER_CUT = ['', '…', '"}', '\\"}"', '\n다음 줄', '\\n다음', ' 다�
 
 /** 가운데에서 잘리고 뒤에 글이 이어질 때 지금 남는 글자 수. 늘면 떨어진다. 줄면 표도 줄인다. 기본 씨앗의 값이라 RANDOM_SEED 를 바꾸면 조금 넘을 수 있다. */
 const PIECES: Record<string, number> = {
-  'sk- 옛것': 15, 'AKIA': 11, 'ASIA': 11, 'AIza(구글)': 29, 'GOCSPX(구글)': 19, 'ya29(구글)': 19, 'npm_': 29, 'hf_': 29,
-  'glpat(깃랩)': 15, 'xapp(슬랙 앱)': 15, 'SG.(센드그리드)': 15, 'sk_live_(스트라이프)': 15, 'sk_test_': 15, 'rk_live_': 15,
-  // 낱말과 가르려고 숫자가 든 것이나 긴 것만 가린다. 숫자가 나오기 전에 잘린 값이 남는다.
-  'aws_secret_access_key': 26, 'Basic': 26, 'x-api-key 머리말': 16, 'Bearer 무작위': 15, 'Bearer JWT': 15, 'yaml 이름: 값': 14,
+  // 표시가 없으면 낱말이나 코드의 이름과 가를 수 없는 것이 남는다.
+  'aws_secret_access_key': 19, 'Basic': 13, 'yaml 이름: 값': 9, 'Bearer JWT': 9, 'Bearer 무작위': 8,
 };
 
 describe.each(KINDS.map(([kind], at) => ({ kind, values: make(at, COUNT) })))('$kind', ({ kind, values }) => {
@@ -71,6 +69,18 @@ describe.each(KINDS.map(([kind], at) => ({ kind, values: make(at, COUNT) })))('$
     expect([...whole]).toEqual([]);
     expect(most).toBeLessThanOrEqual(PIECES[kind] ?? 0);
   });
+});
+
+/** 코드의 이름에도 쓰는 머리글자(sk-learn, npm_token, hf_model, SG.value). 이름처럼 읽히는 앞 조각은 남는다. 200개에 다섯까지다. */
+const ALSO_NAMES = ['sk- 옛것', 'npm_', 'hf_', 'SG.(센드그리드)'];
+const HEADS = KINDS.map(([kind, group], at) => ({ kind, group, at })).filter(({ group }) => group === 'head');
+it.each(HEADS)('머리글자 뒤로 다섯 자가 남지 않는다: $kind', ({ kind, at }) => {
+  const left = (after: string): number => make(at, 200).filter(({ text, secret }) => {
+    const from = text.indexOf(secret);
+    return [5, 6, 8, 11].some((n) => hideSecrets(`앞 ${text.slice(0, from + n)}${after}`).includes(secret.slice(0, n)));
+  }).length;
+  for (const after of ['"}', '\n다음 줄', ' 다음', '을 본다']) expect(left(after)).toBeLessThanOrEqual(ALSO_NAMES.includes(kind) ? 5 : 0);
+  for (const after of ['… 다음', '\n\n... [1234 characters truncated] ...\n', ' [truncated]\n']) expect(left(after)).toBe(0);
 });
 
 /** 이름과 값이 : 나 = 로 이어지지 않거나 모르는 이름이다. 막으면 보통 글까지 가린다. */

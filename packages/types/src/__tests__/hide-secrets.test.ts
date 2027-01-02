@@ -73,6 +73,73 @@ describe('가린다', () => {
   });
 });
 
+describe('가운데에서 잘리고 뒤에 글이 이어진 키', () => {
+  const AFTER = ['"}', '\\"}"', '\n다음 줄', ' 다음', '을 본다', '</out>'];
+  const MARKS = ['… 다음', '…\n다음 줄', '\n\n... [1234 characters truncated] ...\n\n다음', '\\n\\n... [12 characters truncated] ...', ' [truncated] 다음', '\n[Output truncated]\n다음'];
+
+  it.each(['AKIA', 'ASIA', 'glpat-', 'GOCSPX-', 'ya29.', 'AIza', 'sk_live_', 'sk_test_', 'rk_live_', 'xapp-1-'])('머리글자 뒤가 다섯 자면 가린다: %s', (head) => {
+    for (const piece of ['QWMZB', 'QW3ZB7T']) for (const after of [...AFTER, ...MARKS]) expect(hideSecrets(`앞 ${head}${piece}${after}`)).toBe(`앞 ${H}${after}`);
+  });
+
+  it.each(['sk-', 'npm_', 'hf_', 'SG.'])('이름에도 쓰는 머리글자는 이름처럼 읽히지 않을 때 가린다: %s', (head) => {
+    for (const piece of ['qW3zB', 'kQzRt', 'b7Kx2mPq']) for (const after of [...AFTER, ...MARKS]) expect(hideSecrets(`앞 ${head}${piece}${after}`)).toBe(`앞 ${H}${after}`);
+  });
+
+  it.each(['Bearer ', 'Authorization: Basic ', 'password: ', 'x-api-key: ', 'aws_secret_access_key = '])('잘렸다는 표시가 있으면 낱말처럼 읽혀도 가린다: %s', (head) => {
+    // 값에 바로 붙은 「…」는 함께 가려질 때가 있다.
+    for (const after of MARKS) expect(hideSecrets(`앞\n${head}mAdeUpqZ${after}`).replace(`${H}…`, H)).toBe(`앞\n${head}${H}${after.replace(/^…/, '')}`);
+  });
+
+  it('표시가 있으면 한 낱말이나 숫자뿐이어도 가린다', () => {
+    for (const after of MARKS) for (const [head, value] of [['Bearer ', 'qomadefup'], ['Authorization: Basic ', 'Qomadeup'], ['ACCESS_TOKEN=', '10203040']]) expect(hideSecrets(`앞\n${head}${value}${after}`)).not.toContain(value!);
+  });
+
+  it.each(['Bearer ', 'Authorization: Basic ', 'password: ', 'x-api-key: ', 'aws_secret_access_key = '])('표시가 없어도 낱말로 읽히지 않으면 가린다: %s', (head) => {
+    for (const after of ['"}', '\\"}"', '\\n다음', ' 다음']) expect(hideSecrets(`앞\n${head}gLMzAlOgAsMIsmqK${after}`)).toBe(`앞\n${head}${H}${after}`);
+  });
+
+  const CUT_HEADS = ['AIzaQw7Er5Ty', 'AKIAQW7ER5TY', 'ASIAQW7ER5TY'];
+  /** 지어낸 base64. 진짜처럼 대소문자와 숫자가 섞이고 「/」와 「+」가 든다. */
+  const blob = (size: number, seed: number): string => Buffer.from(Uint8Array.from({ length: size }, (_, i) => (i * i * 31 + i * seed + (i >> 3) * 17) % 256)).toString('base64').replace(/=+$/, '');
+
+  it.each(CUT_HEADS)('긴 base64 덩이 가운데에 우연히 온 머리글자는 그대로 둔다: %s', (key) => {
+    for (const [before, after] of [['/', '/'], ['+', '+'], ['/', '+'], ['+', '/']]) {
+      for (const text of [
+        `${blob(60, 7)}${before}${key}${after}${blob(60, 11)}`, `data:image/png;base64,${blob(90, 5)}${before}${key}${after}${blob(300, 3)}`,
+        `{"data":"${blob(60, 13)}${before}${key}"}`, `{"data":"iVBO${before}${key}${after}${blob(90, 9)}"}`,
+      ]) expect(hideSecrets(text)).toBe(text);
+    }
+  });
+
+  it.each(CUT_HEADS)('보통 자리의 잘린 키는 가린다: %s', (key) => {
+    for (const [head, tail] of [
+      ['https://api.example.com/v1/maps?key=', ' 를 연다'], ['https://api.example.com/v1/', '/list 를'], ['files/', '/b.txt'], ['{"k":"', '","n":1}'], ['GOOGLE=', '\nB=1'], ["'", "' 다"], ["'a'+", "+'b'"], ['a+"', '"+b'],
+      ['/Users/kim/work/Projects/private/mapservice/packages/server/config/', '/b'], ['x '.repeat(50), ' y'],
+    ]) expect(hideSecrets(`${head}${key}${tail}`)).toBe(`${head}${H}${tail}`);
+  });
+
+  it('대문자와 밑줄로 된 값도 설정에 적힌 것이면 가린다', () => {
+    for (const text of ['API_KEY=QWZB_TKXR_MNPV', '{"secret": "QWZB_TKXR_MNPV"}', 'password: QWZB_TKXR_MNPV\nport: 1', 'token = "QWZB_TKXR_MNPV"']) expect(hideSecrets(text)).not.toContain('QWZB');
+  });
+
+  it('이름 붙은 값 안에 잘린 키처럼 생긴 조각이 있어도 값을 통째로 가린다', () => {
+    for (const inner of ['glpat-QW3ZB7T', 'AKIAQW3ZB', 'sk-qW3zB', 'Bearer mAdeUpqZxW', 'npm_qW3zB']) {
+      expect(hideSecrets(`{"password": "one ${inner} two", "n": 1}`)).toBe(`{"password": "${H}", "n": 1}`);
+      expect(hideSecrets(`secret = 'one ${inner} two' 를`)).toBe(`secret = '${H}' 를`);
+      if (!inner.startsWith('Bearer')) expect(hideSecrets(`"Authorization": "${inner}[qwzbtkxrmnpv를`)).not.toContain('qwzb');
+      // 표의 칸에 담겨 닫는 따옴표 뒤에 한글이 붙은 것
+      expect(hideSecrets(`\`"token": "${inner}"를\` | \`src/app/start-up.ts\` 가`)).not.toContain(inner.slice(-5));
+    }
+  });
+
+  it.each([
+    'sk-learn 을 쓴다', 'sk-circle12 { top: 0 }', '.sk-fading-circle .sk-circle3 {', 'lang="sk-SK"', '.sk-line--sm .sk-block--inline {', "['sk-or-v1-', 'sk-proj-', 'sk-admin-']", '`sk-sample-not-real-…` 처럼 적는다', 'npm_config_registry=x', 'value: "npm_xxxxxxxxxxxxxxxxxxxx" 로 적는다', 'npm_package_version 과 npm_token 을 본다', 'hf_hub_download(repo)', 'hf_gpt2 와 hf_model3 을 쓴다', 'SG.value, SG.getItem(x)', 'ASIAPACIFIC 지역', 'ASIAN 과 ASIA2024 를 본다', 'AKIA 로 시작한다',
+    'exports.adjustTokenSVGAttrs = adjustTokenSVGAttrs;', 'Bearer authentication… 을 본다', 'SG.userId 와 SG.isOn 을 본다', 'token: MAX_RETRY_COUNT, next', 'secret: DEFAULT_SESSION_SECRET_NAME }', 'Authorization: PROXY_AUTH_HEADER, x', 'sk-work-tree 와 sk-back-trace 를 쓴다', 'token: 12345 까지', 'token: parseJSONToken, secret: readXMLSecret }', 'password: getURLParams }', 'Bearer userAccessToken 을', 'const token = innerHTMLToken;', 'token: refreshing the page [see below]', 'login({ token: authStore.currentUserID })', 'const token = [...list];', 'secret: string, ...rest',
+  ])('이름과 코드는 그대로 둔다: %s', (text) => {
+    for (const whole of [text, `앞\n${text}\n뒤`, JSON.stringify({ out: text })]) expect(hideSecrets(whole)).toBe(whole);
+  });
+});
+
 describe('글로 담긴 JSON 에서 칸의 이름을 보고 가린다', () => {
   const SHAPES: Array<[string, (v: string) => object]> = [
     ['쌍', (v) => [{ name: 'password', value: v }]], ['사이에 칸이 낀 쌍', (v) => [{ key: 'api_key', type: 'textbox', ref: 3, value: v }]], ['차례가 바뀐 쌍', (v) => [{ value: v, type: 'a', name: 'password' }]],
@@ -166,7 +233,7 @@ describe('그대로 둔다', () => {
 });
 
 it('긴 글에서 오래 걸리지 않는다', () => {
-  const shapes = ['token'.repeat(40_000), 'password '.repeat(20_000), '://a'.repeat(50_000), 'mysql '.repeat(30_000), 'mysql \\\n'.repeat(30_000), `curl ${'\\'.repeat(200_000)}`, 'curl -u '.repeat(25_000), '\\'.repeat(200_000) + 'token', '-----BEGIN PRIVATE KEY-----'.repeat(7_000), 'secret="'.repeat(25_000), 'sk-'.repeat(60_000), 'bearer '.repeat(28_000), '--a-'.repeat(50_000),
+  const shapes = ['token'.repeat(40_000), 'password '.repeat(20_000), '://a'.repeat(50_000), 'mysql '.repeat(30_000), 'mysql \\\n'.repeat(30_000), `curl ${'\\'.repeat(200_000)}`, 'curl -u '.repeat(25_000), '\\'.repeat(200_000) + 'token', '-----BEGIN PRIVATE KEY-----'.repeat(7_000), `| token | ${'a'.repeat(20_000)}#1 |\n`.repeat(4), `비밀번호: ${'a'.repeat(20_000)}1b\n`.repeat(4), 'secret="'.repeat(25_000), 'sk-'.repeat(60_000), 'bearer '.repeat(28_000), '--a-'.repeat(50_000),
     `${'aB1'.repeat(21)}\\n`.repeat(4_000), `-----BEGIN PRIVATE KEY-----${'1 '.repeat(100_000)}!`, `${'aB1'.repeat(20)} ${'1 '.repeat(100_000)}!`, 'Proc-Type: '.repeat(20_000)];
   for (const text of shapes) {
     const from = performance.now();
