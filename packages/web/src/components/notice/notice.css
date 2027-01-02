@@ -27,9 +27,10 @@
 
 /* 메뉴 옆에 편 것 */
 .notice-out { position: fixed; z-index: 30; bottom: var(--space-3); left: calc(var(--nav-w) + var(--space-2)); font: var(--w) var(--text-body)/1.5 var(--font); letter-spacing: -.01em; }
-/* 접은 메뉴에서는 왼쪽 아래의 단추 위에 선다 */
 .notice-out[data-beside=slim] { left: calc(var(--nav-slim) + var(--space-2)); }
-.notice-out[data-beside=alone] { left: var(--space-3); bottom: calc(var(--space-6) + var(--space-5)); }
+/* 메뉴가 없으면 왼쪽 아래의 단추 위에 쌓는다. 단추와 한 줄의 높이는 너비와 언어마다 다르다 */
+.notice-stack { position: fixed; z-index: 30; left: var(--space-3); bottom: var(--space-3); display: flex; flex-direction: column; align-items: flex-start; gap: var(--space-2); pointer-events: none; }
+.notice-stack > div { position: static; pointer-events: auto; }
 .notice-card[data-fit=out] { width: 268px; margin: 0; padding: var(--space-4); box-shadow: var(--shadow), 0 0 0 1px var(--line); }
 .notice-card[data-fit=out] .notice-view { height: 104px; }
 

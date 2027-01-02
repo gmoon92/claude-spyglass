@@ -56,7 +56,7 @@ export function SideMenu({ page, todo, note, card = null, asking = false, hidden
     <div className="notice-out" data-beside={hidden ? 'alone' : slim ? 'slim' : 'wide'} {...attributes}><NoticeCard notice={card} fit="out" focus={focus} /></div>
   ) : null;
   const nameOf = (p: Page): string => t((slim && SHORT_NAME_KEYS[p]) || PAGE_NAME_KEYS[p]);
-  if (hidden) return line || chip ? <><div className="win-note-alone" {...attributes}>{line}{chip}</div>{out}</> : null;
+  if (hidden) return line || chip ? <div className="notice-stack">{out}<div className="win-note-alone" {...attributes}>{line}{chip}</div></div> : null;
   const item = (p: Page, name: string, count: number | null): ReactElement => (
     <button key={p} type="button" className="win-nav" data-page={p} aria-current={p === page ? 'page' : undefined} aria-label={p === 'settings' ? t('ui:window.look-say') : undefined} onClick={() => onSelect(p)}>
       <PageIcon page={p} />
