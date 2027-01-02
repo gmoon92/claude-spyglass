@@ -56,9 +56,10 @@ describe('doneOf', () => {
     expect(of(20, { kind: 'repeated-rule', tokens: null })).toMatchObject({ state: null, quiet_days: null, wanted_again: null, before: null, after: null, how: 'sentences_cut' });
   });
 
-  it('다듬기 전날의 값은 마지막으로 다듬은 것의 것이다', () => {
+  it('다듬기 전의 값은 가장 먼저 다듬은 것의 것이고, 비어 있으면 뒤의 것으로 메우지 않는다', () => {
     const row = first[0]!;
-    expect(tokensBefore([{ ...row, gone_at: NOW - 2 * DAY, start_tokens: 20_000 }, { ...row, key: 'b', gone_at: NOW - DAY, start_tokens: 19_000 }, { ...row, key: 'c' }])).toBe(19_000);
+    expect(tokensBefore([{ ...row, gone_at: NOW - 2 * DAY, start_tokens: 20_000 }, { ...row, key: 'b', gone_at: NOW - DAY, start_tokens: 19_000 }, { ...row, key: 'c' }])).toBe(20_000);
+    expect(tokensBefore([{ ...row, gone_at: NOW - 2 * DAY, start_tokens: null }, { ...row, key: 'b', gone_at: NOW - DAY, start_tokens: 19_000 }])).toBeNull();
     expect(tokensBefore([row])).toBeNull();
   });
 });
