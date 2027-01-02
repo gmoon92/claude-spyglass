@@ -63,6 +63,16 @@ describe('getDocsHealthState — 비동기 실행기', () => {
     expect(d.pending).toHaveLength(1);
   });
 
+  it('보일 값이 없으면 앞선 계산이 오래 걸렸어도 곧 다시 묻게 한다', async () => {
+    const d = deferredRunner();
+    setDocsHealthRunner(d.runner);
+    expect(getDocsHealthState(db.instance, 'k', range, 1000)).toEqual({ status: 'computing', retryAfterMs: 500 });
+    await Bun.sleep(600);
+    d.pending[0].resolve(d.value(1));
+    await flush();
+    expect(getDocsHealthState(db.instance, 'other', range, 1000)).toEqual({ status: 'computing', retryAfterMs: 500 });
+  });
+
   it('계산이 끝나면 ready, TTL 이 지나면 옛 값을 stale 로 주며 한 번만 다시 계산', async () => {
     const d = deferredRunner();
     setDocsHealthRunner(d.runner);

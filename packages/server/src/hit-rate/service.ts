@@ -214,9 +214,11 @@ const failures = new Map<string, { at: number; error: string }>();
  * 이보다 오래된 실패는 기다리던 화면이 없던 것(기동 뒤 예열 등)이라 버리고 새로 계산한다.
  */
 export const FAILURE_NOTICE_MS = 30_000;
-/** 직전 계산 시간(ms) — 계산 중 응답의 다시 읽기 간격 추정. */
+/** 직전 계산 시간(ms) — 지난 값을 보이는 동안 다시 읽을 간격. */
 let lastComputeMs: number | null = null;
 const DEFAULT_RETRY_AFTER_MS = 1_500;
+/** 보일 값이 없을 때 다시 읽을 간격. 화면이 비어 있으니 끝나자마자 가까이 받게 한다. 계산을 새로 띄우지 않아 가볍다. */
+const COMPUTING_RETRY_MS = 500;
 
 /** 실행기를 넣는다. null = 동기 계산(기본). */
 export function setDocsHealthRunner(next: DocsHealthRunner | null): void {
@@ -293,7 +295,7 @@ export function getDocsHealthState(
   }
   if (!active) return { status: 'failed', error: 'docs-health worker is not running' };
   kick(active, cacheKey, range, now);
-  return { status: 'computing', retryAfterMs: retryAfterMs() };
+  return { status: 'computing', retryAfterMs: COMPUTING_RETRY_MS };
 }
 
 // -----------------------------------------------------------------------------
