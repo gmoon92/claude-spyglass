@@ -1,0 +1,52 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="760" height="516" viewBox="0 0 760 516">
+<!-- design-samples 가 만든다. 손으로 고치지 않는다 -->
+<title>하지 않는 것의 본보기</title>
+<rect x="0" y="0" width="760" height="516" rx="0" fill="#fafbf7"/>
+<path d="M24 18H736" stroke="#0f2a3f" stroke-opacity="0.13"/>
+<text x="24" y="40" font-family="-apple-system, 'Apple SD Gothic Neo', 'Hiragino Sans', 'PingFang SC', sans-serif" font-size="13" font-weight="650" text-anchor="start" fill="#0f2a3f">으뜸 단추는 하나</text>
+<text x="220" y="40" font-family="-apple-system, 'Apple SD Gothic Neo', 'Hiragino Sans', 'PingFang SC', sans-serif" font-size="11" font-weight="500" text-anchor="start" fill="#46596a">이렇게</text>
+<text x="490" y="40" font-family="-apple-system, 'Apple SD Gothic Neo', 'Hiragino Sans', 'PingFang SC', sans-serif" font-size="11" font-weight="500" text-anchor="start" fill="#cf2f12">이렇게 하지 않는다</text>
+<rect x="220" y="52" width="96" height="36" rx="10" fill="#ffc652"/><text x="268" y="75.4" font-family="-apple-system, 'Apple SD Gothic Neo', 'Hiragino Sans', 'PingFang SC', sans-serif" font-size="15" font-weight="650" text-anchor="middle" fill="#2a1b00">저장</text>
+<rect x="324" y="52" width="96" height="36" rx="10" fill="#ffffff"/><rect x="324.5" y="52.5" width="95" height="35" rx="9.5" fill="#000000" fill-opacity="0" stroke="#0f2a3f" stroke-opacity="0.13" stroke-width="1"/><text x="372" y="75.4" font-family="-apple-system, 'Apple SD Gothic Neo', 'Hiragino Sans', 'PingFang SC', sans-serif" font-size="15" font-weight="650" text-anchor="middle" fill="#0f2a3f">취소</text>
+<rect x="490" y="52" width="96" height="36" rx="10" fill="#ffc652"/><text x="538" y="75.4" font-family="-apple-system, 'Apple SD Gothic Neo', 'Hiragino Sans', 'PingFang SC', sans-serif" font-size="15" font-weight="650" text-anchor="middle" fill="#2a1b00">저장</text>
+<rect x="594" y="52" width="96" height="36" rx="10" fill="#ffc652"/><text x="642" y="75.4" font-family="-apple-system, 'Apple SD Gothic Neo', 'Hiragino Sans', 'PingFang SC', sans-serif" font-size="15" font-weight="650" text-anchor="middle" fill="#2a1b00">취소</text>
+<path d="M24 114H736" stroke="#0f2a3f" stroke-opacity="0.13"/>
+<text x="24" y="136" font-family="-apple-system, 'Apple SD Gothic Neo', 'Hiragino Sans', 'PingFang SC', sans-serif" font-size="13" font-weight="650" text-anchor="start" fill="#0f2a3f">안으로 갈수록 덜 둥글게</text>
+<text x="220" y="136" font-family="-apple-system, 'Apple SD Gothic Neo', 'Hiragino Sans', 'PingFang SC', sans-serif" font-size="11" font-weight="500" text-anchor="start" fill="#46596a">이렇게</text>
+<text x="490" y="136" font-family="-apple-system, 'Apple SD Gothic Neo', 'Hiragino Sans', 'PingFang SC', sans-serif" font-size="11" font-weight="500" text-anchor="start" fill="#cf2f12">이렇게 하지 않는다</text>
+<rect x="220" y="148" width="200" height="76" rx="18" fill="#f1f2ec"/><rect x="220.5" y="148.5" width="199" height="75" rx="17.5" fill="#000000" fill-opacity="0" stroke="#0f2a3f" stroke-opacity="0.13" stroke-width="1"/>
+<rect x="232" y="160" width="176" height="52" rx="10" fill="#ffffff"/><rect x="232.5" y="160.5" width="175" height="51" rx="9.5" fill="#000000" fill-opacity="0" stroke="#0f2a3f" stroke-opacity="0.13" stroke-width="1"/>
+<rect x="490" y="148" width="200" height="76" rx="6" fill="#f1f2ec"/><rect x="490.5" y="148.5" width="199" height="75" rx="5.5" fill="#000000" fill-opacity="0" stroke="#0f2a3f" stroke-opacity="0.13" stroke-width="1"/>
+<rect x="502" y="160" width="176" height="52" rx="18" fill="#ffffff"/><rect x="502.5" y="160.5" width="175" height="51" rx="17.5" fill="#000000" fill-opacity="0" stroke="#0f2a3f" stroke-opacity="0.13" stroke-width="1"/>
+<path d="M24 240H736" stroke="#0f2a3f" stroke-opacity="0.13"/>
+<text x="24" y="262" font-family="-apple-system, 'Apple SD Gothic Neo', 'Hiragino Sans', 'PingFang SC', sans-serif" font-size="13" font-weight="650" text-anchor="start" fill="#0f2a3f">상태는 색과 모양을 함께</text>
+<text x="220" y="262" font-family="-apple-system, 'Apple SD Gothic Neo', 'Hiragino Sans', 'PingFang SC', sans-serif" font-size="11" font-weight="500" text-anchor="start" fill="#46596a">이렇게</text>
+<text x="490" y="262" font-family="-apple-system, 'Apple SD Gothic Neo', 'Hiragino Sans', 'PingFang SC', sans-serif" font-size="11" font-weight="500" text-anchor="start" fill="#cf2f12">이렇게 하지 않는다</text>
+<g transform="translate(220 276) scale(1)" fill="none" stroke="#cf2f12" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 14h7"/><path fill="#cf2f12" stroke="none" d="M10.5 3.5h6a1 1 0 0 1 1 1v6a1 1 0 0 1-1 1h-3.2L10 14.7V4.5a1 1 0 0 1 .5-1z"/></g>
+<g transform="translate(300 276) scale(1)" fill="none" stroke="#cf2f12" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 10h6"/><rect fill="#cf2f12" stroke="none" x="9.5" y="3" width="4" height="14" rx="1.4"/></g>
+<text x="244" y="291" font-family="-apple-system, 'Apple SD Gothic Neo', 'Hiragino Sans', 'PingFang SC', sans-serif" font-size="13" font-weight="500" text-anchor="start" fill="#0f2a3f">입력 필요</text>
+<text x="324" y="291" font-family="-apple-system, 'Apple SD Gothic Neo', 'Hiragino Sans', 'PingFang SC', sans-serif" font-size="13" font-weight="500" text-anchor="start" fill="#0f2a3f">오류</text>
+<rect x="490" y="280" width="12" height="12" rx="6" fill="#cf2f12"/>
+<text x="510" y="291" font-family="-apple-system, 'Apple SD Gothic Neo', 'Hiragino Sans', 'PingFang SC', sans-serif" font-size="13" font-weight="500" text-anchor="start" fill="#0f2a3f">입력 필요</text>
+<rect x="570" y="280" width="12" height="12" rx="6" fill="#cf2f12"/>
+<text x="590" y="291" font-family="-apple-system, 'Apple SD Gothic Neo', 'Hiragino Sans', 'PingFang SC', sans-serif" font-size="13" font-weight="500" text-anchor="start" fill="#0f2a3f">오류</text>
+<path d="M24 320H736" stroke="#0f2a3f" stroke-opacity="0.13"/>
+<text x="24" y="342" font-family="-apple-system, 'Apple SD Gothic Neo', 'Hiragino Sans', 'PingFang SC', sans-serif" font-size="13" font-weight="650" text-anchor="start" fill="#0f2a3f">글자는 여섯 크기 안에서</text>
+<text x="220" y="342" font-family="-apple-system, 'Apple SD Gothic Neo', 'Hiragino Sans', 'PingFang SC', sans-serif" font-size="11" font-weight="500" text-anchor="start" fill="#46596a">이렇게</text>
+<text x="490" y="342" font-family="-apple-system, 'Apple SD Gothic Neo', 'Hiragino Sans', 'PingFang SC', sans-serif" font-size="11" font-weight="500" text-anchor="start" fill="#cf2f12">이렇게 하지 않는다</text>
+<text x="220" y="372" font-family="-apple-system, 'Apple SD Gothic Neo', 'Hiragino Sans', 'PingFang SC', sans-serif" font-size="18" font-weight="650" text-anchor="start" fill="#0f2a3f">제목</text>
+<text x="220" y="396" font-family="-apple-system, 'Apple SD Gothic Neo', 'Hiragino Sans', 'PingFang SC', sans-serif" font-size="15" font-weight="500" text-anchor="start" fill="#0f2a3f">본문과 메뉴</text>
+<text x="220" y="418" font-family="-apple-system, 'Apple SD Gothic Neo', 'Hiragino Sans', 'PingFang SC', sans-serif" font-size="13" font-weight="500" text-anchor="start" fill="#46596a">곁의 설명</text>
+<text x="490" y="390" font-family="-apple-system, 'Apple SD Gothic Neo', 'Hiragino Sans', 'PingFang SC', sans-serif" font-size="22" font-weight="500" text-anchor="start" fill="#0f2a3f">글</text>
+<text x="536" y="390" font-family="-apple-system, 'Apple SD Gothic Neo', 'Hiragino Sans', 'PingFang SC', sans-serif" font-size="19" font-weight="500" text-anchor="start" fill="#0f2a3f">글</text>
+<text x="582" y="390" font-family="-apple-system, 'Apple SD Gothic Neo', 'Hiragino Sans', 'PingFang SC', sans-serif" font-size="17" font-weight="500" text-anchor="start" fill="#0f2a3f">글</text>
+<text x="628" y="390" font-family="-apple-system, 'Apple SD Gothic Neo', 'Hiragino Sans', 'PingFang SC', sans-serif" font-size="16" font-weight="500" text-anchor="start" fill="#0f2a3f">글</text>
+<text x="674" y="390" font-family="-apple-system, 'Apple SD Gothic Neo', 'Hiragino Sans', 'PingFang SC', sans-serif" font-size="14" font-weight="500" text-anchor="start" fill="#0f2a3f">글</text>
+<text x="490" y="418" font-family="-apple-system, 'Apple SD Gothic Neo', 'Hiragino Sans', 'PingFang SC', sans-serif" font-size="11" font-weight="500" text-anchor="start" fill="#46596a">크기가 비슷비슷하면 위아래가 안 보인다</text>
+<path d="M24 426H736" stroke="#0f2a3f" stroke-opacity="0.13"/>
+<text x="24" y="448" font-family="-apple-system, 'Apple SD Gothic Neo', 'Hiragino Sans', 'PingFang SC', sans-serif" font-size="13" font-weight="650" text-anchor="start" fill="#0f2a3f">못 누름은 흐리게</text>
+<text x="220" y="448" font-family="-apple-system, 'Apple SD Gothic Neo', 'Hiragino Sans', 'PingFang SC', sans-serif" font-size="11" font-weight="500" text-anchor="start" fill="#46596a">이렇게</text>
+<text x="490" y="448" font-family="-apple-system, 'Apple SD Gothic Neo', 'Hiragino Sans', 'PingFang SC', sans-serif" font-size="11" font-weight="500" text-anchor="start" fill="#cf2f12">이렇게 하지 않는다</text>
+<g opacity=".38"><rect x="220" y="462" width="96" height="36" rx="10" fill="#ffffff"/><rect x="220.5" y="462.5" width="95" height="35" rx="9.5" fill="#000000" fill-opacity="0" stroke="#0f2a3f" stroke-opacity="0.13" stroke-width="1"/><text x="268" y="485.4" font-family="-apple-system, 'Apple SD Gothic Neo', 'Hiragino Sans', 'PingFang SC', sans-serif" font-size="15" font-weight="650" text-anchor="middle" fill="#0f2a3f">저장</text></g>
+<rect x="490" y="462" width="96" height="36" rx="10" fill="#ffffff"/><rect x="490.5" y="462.5" width="95" height="35" rx="9.5" fill="#000000" fill-opacity="0" stroke="#0f2a3f" stroke-opacity="0.13" stroke-width="1"/><text x="538" y="485.4" font-family="-apple-system, 'Apple SD Gothic Neo', 'Hiragino Sans', 'PingFang SC', sans-serif" font-size="15" font-weight="650" text-anchor="middle" fill="#cf2f12">저장</text>
+</svg>
